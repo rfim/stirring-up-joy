@@ -28,12 +28,14 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+  const APK_URL = 'https://github.com/rfim/stirring-up-joy/releases/download/android-latest/stirring-up-joy.apk';
+  const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => '£' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
@@ -160,6 +162,7 @@
     renderWelcome();
     renderPin();
     renderPw();
+    renderDrawer();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
@@ -167,7 +170,57 @@
     if (S.noConfig) { el.innerHTML = ''; return; }
     el.innerHTML = `${S.admin ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
       <a class="btn small ghost ig" href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" aria-label="Stirring Up Joy on Instagram"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg><span>Instagram</span></a>
-      ${S.authUser ? `<button class="btn small ghost" data-act="signout" title="${esc(S.authUser.email || '')}">Sign out</button>` : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
+      ${S.authUser ? joyButton() : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
+  }
+  function joyButton() {
+    const k = card(S.me), n = need();
+    const ready = S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0;
+    const alert = ready + k.ready;
+    return `<button class="joybtn" data-act="drawer-open" aria-label="Open your Joy Card and orders" aria-haspopup="dialog">
+      <span class="jb-card" aria-hidden="true"><i>Joy</i></span><b>${k.onCard}/${n}</b>${alert ? `<span class="dot">${alert}</span>` : ''}
+    </button>`;
+  }
+  function renderDrawer() {
+    const el = $('#drawer');
+    const show = S.drawer && !!S.authUser && S.view === 'customer';
+    el.hidden = !show;
+    document.body.classList.toggle('drawer-open', show);
+    if (!show) return;
+    const k = card(S.me), n = need();
+    const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
+    const name = S.me?.name || S.authUser.user_metadata?.name || '';
+    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift">FREE</span>` : `<span class="ds"></span>`).join('');
+    el.innerHTML = `<div class="dr-scrim" data-act="drawer-close"></div>
+    <aside class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title">
+      <div class="dr-head">
+        <span class="dr-avatar" aria-hidden="true">${esc((name || S.authUser.email || '?').trim().charAt(0).toUpperCase())}</span>
+        <div><b id="dr-title">${esc(name || 'Your account')}</b><small>${esc(S.authUser.email || '')}</small></div>
+        <button class="dr-x" data-act="drawer-close" aria-label="Close">×</button>
+      </div>
+      <section class="dr-joy">
+        <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
+        <div class="dr-stamps" style="--n:${n}">${stamps}</div>
+        <small>${k.ready ? `Reward ready: ${esc(cfg().reward?.label || 'a free item')}` : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}`}</small>
+      </section>
+      <section class="dr-sec">
+        <div class="dr-h"><b>My orders</b><button class="linkish" data-act="tab" data-v="mine">See all</button></div>
+        ${active.length ? active.map((o) => `<button class="dr-order" data-act="tab" data-v="mine">
+          <span class="dr-pics">${[...new Set((o.lines || []).map((l) => menu().find((m) => m.id === l.id)?.photo).filter(Boolean))].slice(0, 2).map((src) => `<img src="${esc(src)}" alt="">`).join('') || mascot('happy', 34)}</span>
+          <span class="dr-o"><b>${esc(o.code)}</b><small>${esc(String(o.pickup || '').split(' · ')[0])} · ${money(o.total)}</small></span>
+          <span class="pill ${esc(o.status)}">${STATUS[o.status]}</span>
+        </button>`).join('') : `<p class="hint" style="margin:0">No active orders. ${orders.length ? `${orders.length} past order${orders.length > 1 ? 's' : ''}.` : ''}</p>`}
+      </section>
+      ${NATIVE ? '' : `<section class="dr-sec dr-app">
+        <div class="dr-h"><b>Get the app</b></div>
+        ${IS_IOS ? `<p class="hint" style="margin:0">On iPhone: open this page in Safari, tap Share, then <b>Add to Home Screen</b>.</p>` : `<a class="btn" href="${APK_URL}" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download for Android (APK)</a>
+        <p class="hint" style="margin:0">Open the downloaded file and allow installing from your browser.</p>`}
+      </section>`}
+      <section class="dr-sec dr-acc">
+        <button class="btn ghost" data-act="pw-open">${S.authUser.user_metadata?.has_pin ? 'Change PIN' : 'Set a PIN'}</button>
+        <button class="btn ghost" data-act="signout">Sign out</button>
+      </section>
+    </aside>`;
+    setTimeout(() => el.querySelector('.dr-x')?.focus({ preventScroll: true }), 0);
   }
   function renderTabs() {
     const c = card(S.me);
@@ -1009,6 +1062,7 @@
     const a = b.dataset.act;
     if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
+      S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
       // Orders live on the Joy Card page; "mine" opens it at the orders list.
       const toOrders = b.dataset.v === 'mine';
@@ -1032,6 +1086,8 @@
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
+    else if (a === 'drawer-open') { S.drawer = true; render(); }
+    else if (a === 'drawer-close') { S.drawer = false; render(); }
     else if (a === 'copyval') { const v = b.dataset.v; try { navigator.clipboard.writeText(v).then(() => toast('Copied: ' + v), () => toast(v)); } catch { toast(v); } }
     else if (a === 'paid') run(async () => {
       must(await S.sb.from('orders').update({ paid_claimed_at: new Date().toISOString() }).eq('id', b.dataset.id).eq('status', 'new'));
@@ -1062,9 +1118,9 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email first, then tap Forgot PIN.'); document.getElementById('si-email')?.focus(); return; }
       run(async () => { must(await S.sb.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT })); S.linkSent = email; S.linkKind = 'reset'; });
     }
-    else if (a === 'pw-open') { S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
+    else if (a === 'pw-open') { S.drawer = false; S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
     else if (a === 'pw-close') { S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = ''; render(); }
-    else if (a === 'signout') { S.sb.auth.signOut(); }
+    else if (a === 'signout') { S.drawer = false; S.sb.auth.signOut(); }
     else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'copy') {
       const el = document.getElementById('watext'), txt = el?.textContent || '';
@@ -1162,21 +1218,32 @@
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
+    if (S.drawer && e.key === 'Escape') { S.drawer = false; render(); return; }
     if (S.setPw && e.key === 'Escape') { if (!S.forcePin) { S.setPw = false; render(); } return; }
     if (!S.pin) return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }
     else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }
     else if (e.key === 'Escape') { S.pin = null; render(); }
   });
-  // Easter egg: hold the logo for 1.2 s to open the kitchen PIN pad.
+  // Easter egg: hold the logo (or tap it 5 times quickly) to open the kitchen PIN pad.
   (() => {
-    const logo = document.querySelector('.logo'); let t;
+    const logo = document.querySelector('.logo');
     if (!logo) return;
-    const start = () => { clearTimeout(t); t = setTimeout(() => { if (navigator.vibrate) try { navigator.vibrate(30); } catch {} if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' }; render(); }, 1200); };
-    const stop = () => clearTimeout(t);
-    logo.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => logo.addEventListener(ev, stop));
-    logo.addEventListener('contextmenu', (e) => e.preventDefault());
-    logo.style.webkitTouchCallout = 'none'; logo.style.userSelect = 'none'; logo.draggable = false;
+    let holdT, taps = 0, tapT;
+    const open = () => {
+      clearTimeout(holdT); taps = 0;
+      if (S.pin || S.welcome >= 0) return;
+      try { navigator.vibrate && navigator.vibrate(30); } catch {}
+      if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
+      render();
+    };
+    logo.addEventListener('pointerdown', () => { clearTimeout(holdT); holdT = setTimeout(open, 800); });
+    ['pointerup', 'pointerleave'].forEach((ev) => logo.addEventListener(ev, () => clearTimeout(holdT)));
+    // Phones fire contextmenu on a long press; use it instead of the image menu.
+    logo.addEventListener('contextmenu', (e) => { e.preventDefault(); open(); });
+    logo.addEventListener('click', () => { taps++; clearTimeout(tapT); tapT = setTimeout(() => (taps = 0), 1500); if (taps >= 5) open(); });
+    logo.addEventListener('dragstart', (e) => e.preventDefault());
+    logo.draggable = false;
   })();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); render(); } });
   let lastUid;

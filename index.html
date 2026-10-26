@@ -638,6 +638,45 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .mini-joy .mascot { background: #fbe8b4; border-radius: 50%; padding: 2px; }
 @media (min-width: 900px) { .home-tiles { grid-auto-rows: 50px; } }
 .ht .ht-pics, .ht .ht-pics span { opacity: 1; font-size: inherit; }
+/* Joy Card header button + side panel */
+.joybtn { position: relative; display: inline-flex; align-items: center; gap: 8px; border: 0; background: var(--card); box-shadow: var(--shadow-sm); border-radius: 999px; padding: 5px 12px 5px 6px; font-weight: 900; color: var(--ink); }
+.jb-card { width: 34px; height: 24px; border-radius: 6px; background: linear-gradient(135deg, #b02e18, #6e1a0e); display: grid; place-items: center; transform: rotate(-8deg); }
+.jb-card i { font-family: var(--script); font-style: normal; color: #fbeedd; font-size: 12px; }
+.joybtn .dot { position: absolute; top: -4px; right: -4px; margin: 0; }
+#drawer { position: fixed; inset: 0; z-index: 40; }
+#drawer[hidden] { display: none; }
+.dr-scrim { position: absolute; inset: 0; background: rgba(43, 29, 22, .45); }
+.dr-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); background: var(--paper); box-shadow: -20px 0 50px rgba(43, 29, 22, .25); overflow-y: auto; display: grid; align-content: start; gap: 14px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) 16px; border-radius: 28px 0 0 28px; }
+body.drawer-open { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) { .dr-panel { animation: dr-in .28s cubic-bezier(.2, .9, .3, 1); } .dr-scrim { animation: fade .2s; } @keyframes dr-in { from { transform: translateX(100%); } } @keyframes fade { from { opacity: 0; } } }
+.dr-head { display: flex; align-items: center; gap: 12px; }
+.dr-head > div { flex: 1; min-width: 0; display: grid; }
+.dr-head small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--peach); color: var(--sambal); display: grid; place-items: center; font-weight: 900; font-size: 18px; flex: none; }
+.dr-x { border: 0; background: var(--card); width: 38px; height: 38px; border-radius: 50%; font-size: 24px; line-height: 1; color: var(--muted); box-shadow: var(--shadow-sm); }
+.dr-joy { border-radius: 22px; padding: 16px; color: #fbeedd; display: grid; gap: 12px; background: #8f2414; background-image: radial-gradient(circle at 20px 20px, rgba(255,255,255,.07) 5px, transparent 6px), linear-gradient(135deg, #b02e18, #6e1a0e); background-size: 40px 40px, 100% 100%; box-shadow: 0 10px 24px rgba(110, 26, 14, .3); }
+.dr-joy-t { display: flex; justify-content: space-between; align-items: baseline; }
+.dr-joy-t i { font-family: var(--script); font-style: normal; font-size: 28px; }
+.dr-joy-t span { font-weight: 900; }
+.dr-stamps { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 6px; }
+.ds { aspect-ratio: 1; border-radius: 50%; border: 2px dashed rgba(251, 238, 221, .5); display: grid; place-items: center; font-size: 9px; font-weight: 900; }
+.ds.on { border: 0; background: #fbe8b4; }
+.ds.on .mascot { width: 80%; height: 80%; }
+.ds.gift { border: 2px solid #f3c45a; color: #f3c45a; }
+.dr-joy small { opacity: .9; }
+.dr-sec { background: var(--card); border-radius: 22px; padding: 14px; display: grid; gap: 10px; box-shadow: var(--shadow-sm); }
+.dr-h { display: flex; justify-content: space-between; align-items: center; }
+.dr-order { display: flex; align-items: center; gap: 10px; border: 0; background: var(--paper); border-radius: 16px; padding: 8px 10px; text-align: left; width: 100%; color: var(--ink); }
+.dr-pics { display: flex; flex: none; }
+.dr-pics img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--card); }
+.dr-pics img + img { margin-left: -12px; }
+.dr-o { flex: 1; min-width: 0; display: grid; }
+.dr-o small { color: var(--muted); font-size: 12px; }
+.dr-order .pill { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
+.dr-app .btn { text-decoration: none; gap: 8px; }
+.dr-acc { grid-template-columns: 1fr 1fr; background: none; box-shadow: none; padding: 0; }
+.logo { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; cursor: default; }
 </style>
 </head>
 <body>
@@ -659,6 +698,7 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 <div id="welcome" hidden></div>
 <div id="pinpad" hidden></div>
 <div id="pwdlg" hidden></div>
+<div id="drawer" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
