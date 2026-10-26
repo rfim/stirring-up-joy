@@ -53,6 +53,9 @@ select id from auth.users where email = 'you@example.com';
 
 The kitchen opens on **Recap**: revenue (paid and waiting), order status, orders per day, top dishes and pick-up points, with a button to copy the recap for WhatsApp. It is built for a phone.
 
+### Editing the menu
+Changes in **Menu & batch** are not live until they are saved. Each changed field gets a **Changed** mark, the Menu tab gets a dot, and a bar above the tabs shows how many changes are unsaved, with **Save & publish** and **Discard** always in reach (Ctrl/Cmd+S also saves). Leaving the editor with unsaved changes (another tab, the customer view or Log out) asks **Save & publish / Discard / Keep editing**. Unsaved changes are kept on the phone, so a reload, a closed tab or the 30-minute logout doesn't lose them; they come back the next time the editor opens, as long as nobody published a newer menu in between.
+
 ### Instagram reel
 **Make an Instagram reel** (on Recap and on Menu & batch) turns the published batch into a 36-second, 9:16 video with music, ready to post. It shows the dishes, the close date and deal, the pick-up points and the Joy Card, and its last frame matches the first so it loops. `reel.js` draws every frame from the time alone and writes the music in code (120 BPM, every cut on a beat), so nothing is licensed or downloaded. In the browser it records in real time (keep the screen on for 36 s); **Share** opens the phone's share sheet. Instagram needs MP4 with H.264 and AAC: iPhone Safari and Chrome on a phone record that, while some desktop browsers only save WebM. Photos under about 1000 px that look blurry are left out when at least three sharp ones are available, and the dialog says how many.
 

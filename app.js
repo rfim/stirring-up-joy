@@ -131,6 +131,10 @@
     reelStop(); R.mode = 'idle'; R.rec = null; R.el.remove(); R.el = null;
   }
   document.addEventListener('keydown', (e) => { if (R.el && e.key === 'Escape') closeReel(); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && S.view === 'kitchen' && S.ktab === 'menu' && S.draft) { e.preventDefault(); if (isDirty() && !S.busy) publishDraft(false); }
+    if (e.key === 'Escape') { const d = document.getElementById('leavedlg'); if (d) d.remove(); }
+  });
 
   // ---------- kitchen session: locks after 30 minutes without a tap ----------
   const KITCHEN_IDLE = 30 * 60e3;
@@ -146,7 +150,8 @@
   function clearKitchen() { S.kUntil = 0; S.kUid = ''; kSaved = 0; store.set('suj.kuntil', ''); store.set('suj.kuid', ''); }
   // Log out of the kitchen: sign the account out at once; getting back in needs the shortcut and the PIN.
   function lockKitchen(idle) {
-    clearKitchen(); closeReel();
+    clearKitchen(); closeReel(); document.getElementById('leavedlg')?.remove();
+    S.draft = null; S.draftBase = null; // unsaved menu changes stay on this phone and come back next time
     S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
     S.admin = false; S.customers = []; S.custLoaded = false;
     S.sb.auth.signOut();
@@ -291,6 +296,7 @@
     if (!S.enter) { $('#main').classList.remove('enter'); document.body.classList.remove('entering'); }
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
+    paintDirty();
     renderWelcome();
     renderPin();
     renderPw();
@@ -1266,6 +1272,88 @@
     </section>`;
   }
 
+  // ---------- unsaved menu changes ----------
+  // The draft is compared with what is published, field by field, so the kitchen sees what changed,
+  // gets a save bar that is always in reach, and is asked before leaving with unsaved changes.
+  // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
+  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote'];
+  const norm = (k, v) => (k === 'open' ? !!v : ['minItems', 'off', 'stamps'].includes(k) ? +v || 0 : String(v ?? '').trim());
+  const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '']);
+  function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
+  function draftDiff() {
+    const d = S.draft, b = S.draftBase;
+    if (!d || !b) return { keys: new Set(), items: new Set(), removed: 0, count: 0 };
+    const keys = new Set(DKEYS.filter((k) => norm(k, d[k]) !== b.fields[k]));
+    const baseById = new Map(b.items.filter((x) => x.id).map((x) => [x.id, x.key]));
+    const items = new Set();
+    d.menu.forEach((m, i) => { if (!m.id || baseById.get(m.id) !== itemKey(m)) items.add(i); });
+    const ids = new Set(d.menu.map((m) => m.id).filter(Boolean));
+    const removed = b.items.filter((x) => x.id && !ids.has(x.id)).length;
+    return { keys, items, removed, count: keys.size + items.size + removed };
+  }
+  const isDirty = () => draftDiff().count > 0;
+  function ensureDraft() {
+    if (S.draft) return S.draft;
+    S.draft = newDraft(); S.draftBase = snapDraft(S.draft);
+    try {
+      const saved = JSON.parse(store.get('suj.draft') || 'null');
+      if (saved && JSON.stringify(saved.base) === JSON.stringify(S.draftBase) && saved.draft) { S.draft = saved.draft; if (isDirty()) setTimeout(() => toast('Your unsaved menu changes are back.'), 300); }
+    } catch {}
+    return S.draft;
+  }
+  function dropDraft() { S.draft = null; S.draftBase = null; store.set('suj.draft', ''); }
+  let keepT;
+  function keepDraft() { clearTimeout(keepT); keepT = setTimeout(() => { if (S.draft && S.draftBase) store.set('suj.draft', isDirty() ? JSON.stringify({ base: S.draftBase, draft: S.draft }) : ''); }, 300); }
+  // Repaint only the change marks and the save bar, so typing never loses focus.
+  function paintDirty() {
+    const diff = draftDiff(), onMenu = S.view === 'kitchen' && S.ktab === 'menu';
+    if (onMenu) {
+      document.querySelectorAll('#main [data-d]').forEach((el) => { const box = el.closest('.f, .check'); if (box) box.classList.toggle('changed', diff.keys.has(el.dataset.d)); });
+      document.querySelectorAll('#main .edit-item').forEach((el, i) => el.classList.toggle('changed', diff.items.has(i)));
+    }
+    const tab = document.querySelector('#tabs [data-v="menu"]');
+    if (tab && S.view === 'kitchen') tab.classList.toggle('unsaved', diff.count > 0);
+    const bar = $('#savebar'), show = onMenu && diff.count > 0;
+    const was = !bar.hidden;
+    bar.hidden = !show;
+    if (!show) return;
+    if (!was && !REDUCED) { bar.classList.remove('slide-in'); void bar.offsetWidth; bar.classList.add('slide-in'); }
+    const tabs = $('#tabs').getBoundingClientRect();
+    bar.style.bottom = (tabs.top > innerHeight / 2 ? innerHeight - tabs.top + 10 : 16) + 'px';
+    const n = diff.count;
+    bar.innerHTML = `<span class="sb-dot" aria-hidden="true"></span><span class="sb-t"><b>${n} unsaved</b><small>Not live yet</small></span>
+      <button class="btn small ghost" data-act="reset-draft" ${S.busy ? 'disabled' : ''}>Discard</button>
+      <button class="btn small" data-act="save-cfg" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save & publish'}</button>`;
+  }
+  // Ask before leaving the menu editor with unsaved changes. go() is what the tap would have done.
+  function guardLeave(go) {
+    if (!(S.view === 'kitchen' && S.ktab === 'menu' && isDirty())) { go(); return; }
+    const n = draftDiff().count;
+    const el = document.createElement('div'); el.id = 'leavedlg'; el.className = 'just-open';
+    el.innerHTML = `<div class="pin-card" role="alertdialog" aria-modal="true" aria-labelledby="lv-t" aria-describedby="lv-d">
+      ${mascot('wow', 64)}<h2 id="lv-t">Save your changes?</h2>
+      <p id="lv-d" class="pin-msg">You changed ${n} thing${n > 1 ? 's' : ''} in the menu. Customers won’t see ${n > 1 ? 'them' : 'it'} until you save.</p>
+      <div class="lv-btns"><button class="btn" data-lv="save">Save & publish</button><button class="btn ghost" data-lv="discard">Discard changes</button><button class="btn ghost" data-lv="stay">Keep editing</button></div></div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-lv]'); if (!b) { if (e.target === el) close(); return; }
+      if (b.dataset.lv === 'stay') close();
+      else if (b.dataset.lv === 'discard') { close(); dropDraft(); go(); }
+      else { close(); if (await publishDraft(false)) go(); }
+    });
+    el.querySelector('[data-lv="save"]').focus();
+  }
+  async function publishDraft(nb) {
+    const next = draftToConfig(S.draft, nb);
+    if (!next.menu.length) { toast('Add at least one dish.'); return false; }
+    if (!next.pickups.length) { toast('Add at least one pick-up point.'); return false; }
+    let ok = false;
+    await run(async () => { must(await S.sb.from('menu_config').upsert({ id: 1, data: next })); dropDraft(); if (nb) S.batchFilter = 'current'; await loadConfig(); ok = true; }, nb ? 'New batch is open' : 'Saved. The menu is live.');
+    return ok;
+  }
+  window.addEventListener('beforeunload', (e) => { if (S.draft && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
   function newDraft() {
     const c = JSON.parse(JSON.stringify(S.config || {}));
     return {
@@ -1280,7 +1368,7 @@
   }
   function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
   function menuEditor() {
-    const d = S.draft || (S.draft = newDraft());
+    const d = ensureDraft();
     return `${reelCard()}<div class="panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>This batch</h3><label class="check"><input type="checkbox" id="d-open" data-d="open" ${d.open ? 'checked' : ''}><span><b>Taking orders</b></span></label></div>
       <div class="grid2">
@@ -1332,7 +1420,7 @@
     </section>
     <div class="row sec" style="justify-content:space-between">
       <button class="btn ghost" data-act="new-batch" ${S.busy ? 'disabled' : ''}>Start a new batch</button>
-      <div class="row"><button class="btn ghost" data-act="reset-draft">Discard changes</button><button class="btn" data-act="save-cfg" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save & publish menu'}</button></div>
+      <span class="hint">${isDirty() ? 'Save your changes with the bar at the bottom.' : 'Everything is saved.'}</span>
     </div>
     <p class="hint">“Start a new batch” keeps old orders under their batch and gives the cook list a clean start.</p>`;
   }
@@ -1441,6 +1529,13 @@
     if (S.suppressClick) { S.suppressClick = false; if (b && b.closest('.tab-order')) return; }
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
+    // Leaving the menu editor (another kitchen tab, the customer view, or log out) with unsaved changes asks first.
+    const leaving = (a === 'tab' && b.closest('#tabs') && b.dataset.v !== 'menu') || (a === 'view' && b.dataset.v !== 'kitchen') || a === 'klock';
+    if (leaving && S.view === 'kitchen' && S.ktab === 'menu' && S.draft && isDirty()) {
+      const sel = a === 'klock' ? '[data-act="klock"]' : `[data-act="${a}"][data-v="${b.dataset.v}"]`;
+      guardLeave(() => { const again = document.querySelector(sel); if (again) again.click(); });
+      return;
+    }
     if (a === 'klock') { lockKitchen(false); return; }
     if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
@@ -1558,16 +1653,10 @@
     else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
     else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
-    else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.draft.menu.at(-1)?.category || '', available: true }); render(); }
-    else if (a === 'del-item') { S.draft.menu.splice(+b.dataset.i, 1); render(); }
-    else if (a === 'reset-draft') { S.draft = null; render(); }
-    else if (a === 'save-cfg' || a === 'new-batch') {
-      const nb = a === 'new-batch';
-      const next = draftToConfig(S.draft, nb);
-      if (!next.menu.length) return toast('Add at least one dish.');
-      if (!next.pickups.length) return toast('Add at least one pick-up point.');
-      run(async () => { must(await S.sb.from('menu_config').upsert({ id: 1, data: next })); S.draft = null; if (nb) S.batchFilter = 'current'; await loadConfig(); }, nb ? 'New batch is open' : 'Menu published');
-    }
+    else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.draft.menu.at(-1)?.category || '', available: true }); keepDraft(); render(); setTimeout(() => { const f = document.getElementById(`m-name-${S.draft.menu.length - 1}`); if (f) { f.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); f.focus({ preventScroll: true }); } }, 50); }
+    else if (a === 'del-item') { S.draft.menu.splice(+b.dataset.i, 1); keepDraft(); render(); }
+    else if (a === 'reset-draft') { dropDraft(); render(); toast('Changes discarded.'); }
+    else if (a === 'save-cfg' || a === 'new-batch') publishDraft(a === 'new-batch');
   });
 
   document.addEventListener('input', (e) => {
@@ -1578,8 +1667,8 @@
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }
-    else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; }
-    else if (el.dataset.m && S.draft) { S.draft.menu[+el.dataset.m][el.dataset.k] = val; }
+    else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); }
+    else if (el.dataset.m && S.draft) { S.draft.menu[+el.dataset.m][el.dataset.k] = val; keepDraft(); paintDirty(); }
   });
   document.addEventListener('change', async (e) => {
     const el = e.target;
@@ -1593,7 +1682,7 @@
         const path = `${Date.now()}-${file.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}`;
         must(await S.sb.storage.from('dish-photos').upload(path, file, { contentType: file.type, upsert: false }));
         S.draft.menu[i].photo = S.sb.storage.from('dish-photos').getPublicUrl(path).data.publicUrl;
-        render(); toast('Photo added. Save to publish it.');
+        keepDraft(); render(); toast('Photo added. Save to publish it.');
       } catch (err) { console.error(err); toast('Couldn’t upload that photo. Try a JPG or PNG under 5 MB.'); }
     }
   });
