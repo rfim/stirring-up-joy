@@ -30,9 +30,10 @@ The free Supabase email sender is limited to a few emails per hour. Before launc
 Copy **Project Settings → API → Project URL** and the **anon public** key into [`config.js`](config.js) and commit.
 Both values are safe to publish: the database's row level security decides what anyone can read or write.
 
-### 4. Turn on GitHub Pages
-Repo **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save**.
-The site appears at `https://rfim.github.io/stirring-up-joy/` within a minute or two.
+### 4. GitHub Pages
+Pages publishes from GitHub Actions (**Settings → Pages → Source: GitHub Actions**).
+`.github/workflows/pages.yml` deploys every push to `main` to `https://rfim.github.io/stirring-up-joy/`.
+You can also run it by hand from the **Actions** tab.
 
 ### 5. Make yourself admin
 Open the site, sign in with your email once, then run this in the SQL Editor:
