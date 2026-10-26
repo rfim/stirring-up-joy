@@ -30,6 +30,10 @@
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1,
   };
   const $ = (s) => document.querySelector(s);
+  // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
+  const CAP = window.Capacitor;
+  const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+  const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => '£' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
   const initial = (s) => esc((s || '?').trim().charAt(0).toUpperCase());
@@ -819,7 +823,7 @@
     const email = S.form.email.trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
     await run(async () => {
-      must(await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }));
+      must(await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: REDIRECT } }));
       S.linkSent = email; store.set('suj.tab', S.tab);
     });
   }
@@ -964,6 +968,21 @@
     lastUid = u?.id || null;
     setTimeout(() => onAuth(u), 0);
   });
+  if (NATIVE && CAP.Plugins && CAP.Plugins.App) {
+    CAP.Plugins.App.addListener('appUrlOpen', async ({ url }) => {
+      try {
+        const u = new URL(url);
+        const p = new URLSearchParams(u.hash.replace(/^#/, '') || u.search.replace(/^\?/, ''));
+        if (p.get('access_token') && p.get('refresh_token')) {
+          const { error } = await S.sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') });
+          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
+        } else if (p.get('code')) {
+          const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
+          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
+        } else if (p.get('error_description')) toast(p.get('error_description'));
+      } catch (e) { console.error(e); }
+    });
+  }
   S.sb.channel('suj-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, refreshSoon)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_config' }, refreshSoon)

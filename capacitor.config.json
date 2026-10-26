@@ -1,0 +1,12 @@
+{
+  "appId": "com.stirringupjoy.app",
+  "appName": "Stirring Up Joy",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#f3e5d0"
+  },
+  "ios": {
+    "backgroundColor": "#f3e5d0",
+    "contentInset": "never"
+  }
+}

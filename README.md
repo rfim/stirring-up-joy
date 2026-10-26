@@ -75,3 +75,14 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 
 To run locally: `python3 -m http.server` in this folder, then open `http://localhost:8000`.
 Add `http://localhost:8000/**` to the Supabase redirect URLs so sign-in links work locally.
+
+## Android and iOS apps (Capacitor)
+
+The same site runs inside native apps built with [Capacitor](https://capacitorjs.com) 7. App id: `com.stirringupjoy.app`.
+
+- `npm run build` copies the site into `www/` (GitHub Pages also deploys `www/`).
+- `npm run android` / `npm run ios` builds, syncs and opens the project in Android Studio / Xcode.
+- Every push to `main` builds a debug APK in GitHub Actions (**Actions → Build Android app → Artifacts**). Install it on an Android phone to try the app; for the Play Store, build a signed release in Android Studio.
+- iOS uses Swift Package Manager (no CocoaPods). Open `ios/App/App.xcodeproj` in Xcode, pick your team under Signing, and run.
+
+**Sign-in inside the app:** email links come back through `com.stirringupjoy.app://login`. Add that URL under Supabase **Authentication → URL Configuration → Redirect URLs**, next to the website URL.
