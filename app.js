@@ -370,7 +370,7 @@
     ], { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' });
     anim.onfinish = () => dot.remove();
   }
-  const PAY_METHODS = { bank: 'Bank transfer', cash: 'Cash', link: 'Monzo / PayPal' };
+  const PAY_METHODS = { bank: 'Bank transfer', revolut: 'Revolut', cash: 'Cash', link: 'Other link' };
   function findOrder(id) {
     for (const c of S.customers) { const o = c.orders?.[id]; if (o) return { ...o, id, name: o.name || c.name, phone: c.phone, customer: c }; }
     const o = S.me?.orders?.[id]; return o ? { ...o, id, name: o.name || S.me.name, phone: S.me.phone } : null;
@@ -1160,8 +1160,8 @@
           <label class="f">Sort code<input type="text" id="d-psort" data-d="paySort" value="${esc(d.paySort)}" placeholder="00-00-00" inputmode="numeric"></label>
           <label class="f">Account number<input type="text" id="d-pacc" data-d="payAcc" value="${esc(d.payAcc)}" inputmode="numeric"></label>
         </div>
-        <label class="f">Payment link <span class="h">Optional, e.g. Monzo.me or PayPal.me (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://monzo.me/…"></label>
-        <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Monzo"></label>
+        <label class="f">Payment link <span class="h">Optional: your Revolut Business payment link, or Monzo/PayPal (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://revolut.me/…"></label>
+        <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Revolut"></label>
       </div>
       <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
     </section>
@@ -1332,7 +1332,7 @@
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
     else if (a === 'member-open') { S.member = b.dataset.id; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
     else if (a === 'member-back') { S.member = null; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
-    else if (a === 'pay-open') { const o = findOrder(b.dataset.o); if (o) { S.paySheet = { id: o.id, method: o.paidClaimedAt ? 'bank' : 'bank', amount: String(o.total) }; render(); } }
+    else if (a === 'pay-open') { const o = findOrder(b.dataset.o); if (o) { S.paySheet = { id: o.id, method: /revolut/i.test(cfg().payment?.linkLabel || cfg().payment?.link || '') && o.paidClaimedAt ? 'revolut' : 'bank', amount: String(o.total) }; render(); } }
     else if (a === 'pay-close') { S.paySheet = null; render(); }
     else if (a === 'pay-method') { S.paySheet.method = b.dataset.v; render(); }
     else if (a === 'invoice-open') { S.invoice = b.dataset.o; S.drawer = false; render(); }

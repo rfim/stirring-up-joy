@@ -332,7 +332,7 @@ create policy "mark own new order paid" on public.orders for update to authentic
 -- ---------- payments recorded by the kitchen ----------
 alter table public.orders
   add column paid_at timestamptz,
-  add column paid_method text check (paid_method in ('bank', 'cash', 'link')),
+  add column paid_method text check (paid_method in ('bank', 'cash', 'revolut', 'link')),
   add column paid_amount numeric(8, 2) check (paid_amount >= 0);
 grant update (paid_at, paid_method, paid_amount) on public.orders to authenticated;
 
