@@ -82,7 +82,9 @@ The same site runs inside native apps built with [Capacitor](https://capacitorjs
 
 - `npm run build` copies the site into `www/` (GitHub Pages also deploys `www/`).
 - `npm run android` / `npm run ios` builds, syncs and opens the project in Android Studio / Xcode.
-- Every push to `main` builds a debug APK in GitHub Actions (**Actions → Build Android app → Artifacts**). Install it on an Android phone to try the app; for the Play Store, build a signed release in Android Studio.
+- Every push to `main` builds the Android app and publishes it at a fixed public link: https://github.com/rfim/stirring-up-joy/releases/download/android-latest/stirring-up-joy.apk. The site's **App** button points there (on iPhone it shows Add to Home Screen steps instead). It is a test build signed with a throwaway key, so installing a newer version may first need the old one removed; for the Play Store, build a signed release in Android Studio.
 - iOS uses Swift Package Manager (no CocoaPods). Open `ios/App/App.xcodeproj` in Xcode, pick your team under Signing, and run.
+
+**Google sign-in:** turn on Google in the stir_joy Supabase project (Authentication → Sign In / Providers → Google) with a Google OAuth client, then set `googleSignIn: true` in `config.js`.
 
 **Sign-in inside the app:** email links come back through `com.stirringupjoy.app://login`. Add that URL under Supabase **Authentication → URL Configuration → Redirect URLs**, next to the website URL.

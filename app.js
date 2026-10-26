@@ -27,12 +27,16 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'order', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, authMode: 'link', linkKind: 'login', setPw: false,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, appSheet: false, authMode: 'link', linkKind: 'login', setPw: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+  const APK_URL = 'https://github.com/rfim/stirring-up-joy/releases/download/android-latest/stirring-up-joy.apk';
+  const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } })();
+  const SHOW_APP = !NATIVE && !STANDALONE;
+  const PLATFORM = /android/i.test(navigator.userAgent) ? 'android' : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop';
   const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => '£' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
@@ -147,12 +151,14 @@
     renderWelcome();
     renderPin();
     renderPw();
+    renderAppSheet();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
     const el = $('#acct');
     if (S.noConfig) { el.innerHTML = ''; return; }
     el.innerHTML = `${S.admin ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
+      ${SHOW_APP ? `<button class="btn small ghost getapp" data-act="getapp" aria-label="Get the app"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>App</span></button>` : ''}
       ${S.authUser ? `<button class="btn small ghost" data-act="signout" title="${esc(S.authUser.email || '')}">Sign out</button>` : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
   }
   function renderTabs() {
@@ -224,6 +230,25 @@
     p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait 15 minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
     render();
   }
+  function renderAppSheet() {
+    const el = $('#appdlg');
+    el.hidden = !S.appSheet;
+    if (!S.appSheet) return;
+    const android = `<section class="app-opt"><h3>Android</h3>
+      <a class="btn" href="${APK_URL}" rel="noopener">Download for Android</a>
+      <ol><li>Open the downloaded file <b>stirring-up-joy.apk</b>.</li><li>If asked, allow installing apps from your browser.</li><li>Tap <b>Install</b>, then open Stirring Up Joy.</li></ol></section>`;
+    const ios = `<section class="app-opt"><h3>iPhone</h3>
+      <ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7h14v-7"/></svg>.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+      <p class="hint" style="margin:0">Stirring Up Joy then opens from your home screen like an app.</p></section>`;
+    const body = PLATFORM === 'android' ? android : PLATFORM === 'ios' ? ios : android + ios + `<p class="hint" style="margin:0">On a computer? Open <b>rfim.github.io/stirring-up-joy</b> on your phone.</p>`;
+    el.innerHTML = `<div class="pin-card app-card" role="dialog" aria-modal="true" aria-labelledby="app-title">
+      <button class="wl-skip" data-act="app-close">Close</button>
+      ${mascot('cheer', 72)}
+      <h2 id="app-title">Get the app</h2>
+      <p>Order in a tap, see your Joy Card and get pick-up updates.</p>
+      ${body}
+    </div>`;
+  }
   function renderCartbar() {
     const bar = $('#cartbar');
     const t = totals(cartLines());
@@ -294,16 +319,17 @@
     }
     const mode = S.authMode;
     const tabs = `<div class="seg mini" role="group" aria-label="How to sign in"><button type="button" data-act="authmode" data-v="link" aria-pressed="${mode === 'link'}">Email link</button><button type="button" data-act="authmode" data-v="password" aria-pressed="${mode !== 'link'}">Password</button></div>`;
+    const google = (window.SUJ_CONFIG || {}).googleSignIn ? `<button type="button" class="btn ghost gbtn" data-act="google" ${S.busy ? 'disabled' : ''}><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button><div class="or"><span>or</span></div>` : '';
     const email = `<label class="f">Email<input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required></label>`;
     if (mode === 'link') return `<form class="panel signin" data-form="signin" style="display:grid;gap:10px">
-      <b>${esc(why)}</b>${tabs}
+      <b>${esc(why)}</b>${google}${tabs}
       <span class="hint">No password needed. We email you a link, you tap it, you're in.</span>
       ${email}
       <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Email me a link'}</button>
     </form>`;
     const signup = mode === 'signup';
     return `<form class="panel signin" data-form="signin-pw" style="display:grid;gap:10px">
-      <b>${esc(signup ? 'Create your account' : why)}</b>${tabs}
+      <b>${esc(signup ? 'Create your account' : why)}</b>${google}${tabs}
       ${email}
       <label class="f">Password${signup ? ' <span class="h">At least 8 characters</span>' : ''}<input type="password" id="si-pw" data-f="pw" value="${esc(S.form.pw || '')}" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 8 : 1}" required></label>
       <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
@@ -368,6 +394,7 @@
         ${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off when you order ${+d.minItems}+ items</span>` : ''}
       </div>
     </section>
+    ${SHOW_APP && PLATFORM !== 'desktop' && !store.get('suj.appBanner') ? `<div class="app-banner sec"><img src="icon-192.png" alt="" width="40" height="40"><span><b>Get the app</b><small>${PLATFORM === 'android' ? 'Download for Android' : 'Add to your home screen'}</small></span><button class="btn small" data-act="getapp">Get</button><button class="app-x" data-act="app-banner-close" aria-label="Hide">×</button></div>` : ''}
     ${buddy(...joyTip(t), 'sec')}
     <div class="order-layout">
     <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button class="c${i % 4}" data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
@@ -927,6 +954,17 @@
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.form.email ? (S.authMode === 'link' ? 'si-email' : 'si-pw') : 'si-email')?.focus(), 0); }
+    else if (a === 'getapp') { S.appSheet = true; render(); }
+    else if (a === 'app-close') { S.appSheet = false; render(); }
+    else if (a === 'app-banner-close') { store.set('suj.appBanner', '1'); render(); }
+    else if (a === 'google') {
+      store.set('suj.tab', S.tab);
+      run(async () => {
+        const data = must(await S.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: REDIRECT, skipBrowserRedirect: true } }));
+        // In the app this opens the phone's browser (Google blocks sign-in inside app web views); the result comes back via com.stirringupjoy.app://login.
+        if (data?.url) location.href = data.url;
+      });
+    }
     else if (a === 'pw-reset') {
       const email = S.form.email.trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email first, then tap Forgot password.'); document.getElementById('si-email')?.focus(); return; }
@@ -1029,6 +1067,7 @@
   Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
     if (S.setPw && e.key === 'Escape') { S.setPw = false; render(); return; }
+    if (S.appSheet && e.key === 'Escape') { S.appSheet = false; render(); return; }
     if (!S.pin) return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }
     else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }

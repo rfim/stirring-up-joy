@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -33,3 +36,12 @@ jobs:
           name: stirring-up-joy-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+      - name: Publish to the public download link
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk stirring-up-joy.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Stirring Up Joy for Android" --notes "Latest Android build of Stirring Up Joy, rebuilt on every change. Download stirring-up-joy.apk, open it on your phone and allow installing from your browser." --latest=false
+          gh release upload android-latest stirring-up-joy.apk --clobber
+          gh release edit android-latest --notes "Latest Android build of Stirring Up Joy (commit ${GITHUB_SHA::7}). Download stirring-up-joy.apk, open it on your phone and allow installing from your browser."

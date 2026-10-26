@@ -451,6 +451,24 @@ input[type=password], input[type=email] { width: 100%; padding: 10px 12px; borde
 @media (max-width: 899px) {
   #toast, body[data-view="customer"] #toast, body[data-view="kitchen"] #toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
 }
+.gbtn { gap: 10px; background: var(--card); }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#appdlg { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; overflow-y: auto; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(46, 28, 18, .55); }
+#appdlg[hidden] { display: none; }
+.app-card { width: min(100%, 420px); }
+.app-opt { width: 100%; text-align: left; display: grid; gap: 8px; background: var(--paper); border-radius: 16px; padding: 14px 16px; }
+.app-opt h3 { margin: 0; font-size: 15px; }
+.app-opt ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.app-opt .btn { text-decoration: none; }
+.getapp { gap: 6px; }
+.app-banner { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px 10px 10px 12px; }
+.app-banner img { border-radius: 10px; flex: none; }
+.app-banner span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.app-banner small { color: var(--muted); }
+.app-x { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); padding: 4px 6px; }
+@media (min-width: 900px) { .app-banner { display: none; } }
+@media (max-width: 420px) { .getapp span { display: none; } .getapp { padding: 6px 10px; } }
 </style>
 </head>
 <body>
@@ -472,6 +490,7 @@ input[type=password], input[type=email] { width: 100%; padding: 10px 12px; borde
 <div id="welcome" hidden></div>
 <div id="pinpad" hidden></div>
 <div id="pwdlg" hidden></div>
+<div id="appdlg" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
