@@ -375,6 +375,7 @@
     const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
     const ready = active.filter((o) => o.status === 'ready').length;
     const latest = active[0] || orders[0];
+    const batchPics = [...new Set(menu().filter((m) => m.available && m.photo).map((m) => m.photo))].slice(0, 3);
     const orderPics = [...new Set((latest?.lines || []).map((l) => menu().find((m) => m.id === l.id)?.photo).filter(Boolean))].slice(0, 3);
     const t = totals(cartLines());
     const byRating = (m) => -(S.summary[m.id]?.n || 0);
@@ -391,10 +392,10 @@
     ${ready ? `<button class="ready-card" data-act="tab" data-v="mine">${mascot('cheer', 52)}<span><b>Your order is ready!</b><small>${esc(active.find((o) => o.status === 'ready').pickup)}</small></span><i>›</i></button>` : ''}
     <h3 class="home-h">What would you like today?</h3>
     <div class="home-tiles">
-      <button class="ht ht-pink" data-act="tab" data-v="order"><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
-      <button class="ht ht-white" data-act="tab" data-v="card"><small>Joy Card</small><b>${S.authUser ? `${k.onCard} of ${n} stamps` : 'Collect stamps'}</b><span class="ht-dots">${dots}</span></button>
+      <button class="ht ht-pink ht-batch" data-act="tab" data-v="order"><span class="ht-pics">${batchPics.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('')}</span><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
+      <button class="ht ht-white ht-joy" data-act="tab" data-v="card"><span class="ht-pics"><span class="mini-joy"><i>Joy Card</i>${mascot('cheer', 30)}</span></span><small>Joy Card</small><b>${S.authUser ? `${k.onCard} of ${n} stamps` : 'Collect stamps'}</b><span class="ht-dots">${dots}</span></button>
       <button class="ht ht-white ht-orders" data-act="tab" data-v="mine"><span class="ht-pics">${orderPics.length ? orderPics.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('') : mascot(active.length ? 'cheer' : 'happy', 64)}</span><small>My orders</small><b>${active.length ? `${active.length} active` : 'Track orders'}</b><span>${ready ? `<i class="ht-flag">${ready} ready for pick-up</i>` : 'Received → Ready → Collected'}</span></button>
-      <button class="ht ht-yellow" data-act="tab" data-v="vote"><b>What should we cook next?</b><span>Vote for the dishes you miss</span></button>
+      <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you miss</span></button>
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
     <div class="sec sec-h"><h3>Popular this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
