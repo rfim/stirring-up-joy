@@ -13,11 +13,19 @@
     mine: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
     home: svg('<path d="M12 21s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
   };
+  const KICONS = {
+    recap: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    orders: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+    cook: svg('<path d="M3 11h18a9 6 0 0 1-18 0z"/><path d="M2 11h20M10 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/>'),
+    insights: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 6"/>'),
+    members: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
+    menu: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  };
   const AREAS = ['Central London', 'North London', 'East London', 'South London', 'West London', 'Outside London'];
   const S = {
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
-    view: 'customer', tab: 'order', ktab: 'orders', batchFilter: 'current',
+    view: 'customer', tab: 'order', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1,
   };
@@ -133,6 +141,7 @@
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
     renderWelcome();
+    renderPin();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
@@ -144,12 +153,12 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
       : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready || (S.fresh ? 'new' : 0)], ['mine', 'My orders', S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0], ['home', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
-    const short = { order: 'Order', card: 'Joy Card', mine: 'Orders', home: 'Cook next' };
+    const short = { order: 'Order', card: 'Joy Card', mine: 'Orders', home: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
-    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${S.view === 'kitchen' ? '' : ICONS[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
+    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${(S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
   }
   function renderWelcome() {
     const el = $('#welcome');
@@ -173,6 +182,42 @@
       <button class="btn" id="wl-next" data-act="${last ? 'welcome-done' : 'welcome-next'}">${last ? 'Start ordering' : 'Next'}</button>
     </div>`;
     setTimeout(() => document.getElementById('wl-next')?.focus({ preventScroll: true }), 0);
+  }
+  function renderPin() {
+    const el = $('#pinpad');
+    el.hidden = !S.pin;
+    if (!S.pin) return;
+    const p = S.pin;
+    const body = !S.authUser
+      ? `<p>Sign in with your email first, then hold the logo again.</p>${signIn('Sign in to open the kitchen')}`
+      : `<div class="pin-dots ${p.shake ? 'shake' : ''}" aria-label="${p.code.length} of 6 digits">${Array.from({ length: 6 }, (_, i) => `<span class="${i < p.code.length ? 'on' : ''}"></span>`).join('')}</div>
+         <p class="pin-msg ${p.msg ? 'err' : ''}" role="status">${esc(p.msg || 'Enter the kitchen PIN')}</p>
+         <div class="pin-keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => k ? `<button data-act="pin-key" data-v="${k}" ${p.busy ? 'disabled' : ''} aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '⌫' : k}</button>` : '<span></span>').join('')}</div>`;
+    el.innerHTML = `<div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+      <button class="wl-skip" data-act="pin-close">Close</button>
+      ${mascot(p.msg ? 'wow' : 'happy', 72)}
+      <h2 id="pin-title">Kitchen</h2>
+      ${body}
+    </div>`;
+  }
+  async function pinKey(k) {
+    const p = S.pin; if (!p || p.busy) return;
+    p.msg = ''; p.shake = false;
+    if (k === 'del') p.code = p.code.slice(0, -1);
+    else if (p.code.length < 6) p.code += k;
+    render();
+    if (p.code.length < 6) return;
+    p.busy = true; render();
+    const { data, error } = await S.sb.rpc('unlock_admin', { pin: p.code });
+    p.busy = false; p.code = '';
+    if (!error && data === 'ok') {
+      S.pin = null; S.admin = true; S.view = 'kitchen'; S.ktab = 'recap';
+      render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
+      return;
+    }
+    p.shake = true;
+    p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait 15 minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
+    render();
   }
   function renderCartbar() {
     const bar = $('#cartbar');
@@ -473,7 +518,8 @@
     if (S.ktab === 'insights') return insights();
     if (S.ktab === 'members') return members();
     if (S.ktab === 'menu') return menuEditor();
-    return kOrders();
+    if (S.ktab === 'orders') return kOrders();
+    return recap();
   }
   function allOrders() {
     const out = [];
@@ -491,18 +537,71 @@
     for (const o of allOrders()) if (o.batch && !seen.has(o.batch)) seen.set(o.batch, o.batchTitle || o.batch);
     return `<label class="f" style="max-width:320px">Batch<select id="k-batch" data-act-change="batch"><option value="current" ${S.batchFilter === 'current' ? 'selected' : ''}>Current: ${esc(cfg().title || cfg().batchId || '')}</option>${[...seen].filter(([id]) => id !== cfg().batchId).map(([id, t]) => `<option value="${esc(id)}" ${S.batchFilter === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="all" ${S.batchFilter === 'all' ? 'selected' : ''}>All batches</option></select></label>`;
   }
-  function kOrders() {
-    const os = batchOrders();
+  const londonDay = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  function recapText(os) {
     const live = os.filter((o) => o.status !== 'cancelled');
-    const rev = live.reduce((a, o) => a + (+o.total || 0), 0);
+    const sum = (a) => a.reduce((x, o) => x + (+o.total || 0), 0);
+    const count = (st) => os.filter((o) => o.status === st).length;
+    const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
+    const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; pick.set(k, (pick.get(k) || 0) + 1); }
+    return [`Stirring Up Joy recap · ${S.batchFilter === 'all' ? 'All batches' : (cfg().title || '')}`,
+      `Orders: ${live.length} · Revenue: ${money(sum(live))}`,
+      `Paid: ${money(sum(live.filter((o) => o.status !== 'new')))} · Waiting for payment: ${money(sum(live.filter((o) => o.status === 'new')))}`,
+      `New ${count('new')} · Confirmed ${count('confirmed')} · Ready ${count('ready')} · Collected ${count('collected')}${count('cancelled') ? ` · Cancelled ${count('cancelled')}` : ''}`,
+      `Top dishes: ${[...dish].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, q]) => `${n} ${q}`).join(', ') || '-'}`,
+      `Pick-up: ${[...pick].map(([n, q]) => `${n} ${q}`).join(' · ') || '-'}`].join('\n');
+  }
+  function recap() {
+    const os = batchOrders(), live = os.filter((o) => o.status !== 'cancelled');
+    const sum = (a) => a.reduce((x, o) => x + (+o.total || 0), 0);
+    const items = live.reduce((x, o) => x + (o.lines || []).reduce((y, l) => y + l.qty, 0), 0);
+    const today = londonDay(Date.now());
+    const todays = live.filter((o) => londonDay(o.createdAt) === today);
+    const paid = live.filter((o) => o.status !== 'new'), waiting = live.filter((o) => o.status === 'new');
+    const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5); const key = londonDay(d); const dayOrders = live.filter((o) => londonDay(o.createdAt) === key); return { key, d, n: dayOrders.length, rev: sum(dayOrders) }; });
+    const max = Math.max(1, ...days.map((d) => d.n));
+    const W = 320, H = 110, bw = W / days.length;
+    const chart = `<svg viewBox="0 0 ${W} ${H + 18}" class="rc-chart" role="img" aria-label="Orders per day, last 14 days">
+      <line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--line)"/>
+      ${days.map((d, i) => { const h = Math.round((d.n / max) * (H - 16)); return `<rect x="${i * bw + 3}" y="${H - h}" width="${bw - 6}" height="${Math.max(h, d.n ? 2 : 0)}" rx="3" fill="${d.key === today ? 'var(--sambal)' : 'var(--kunyit)'}"><title>${d.d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${d.n} orders, ${money(d.rev)}</title></rect>${d.n ? `<text x="${i * bw + bw / 2}" y="${H - h - 4}" text-anchor="middle" font-size="9" fill="var(--muted)">${d.n}</text>` : ''}`; }).join('')}
+      <text x="0" y="${H + 14}" font-size="10" fill="var(--muted)">${days[0].d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>
+      <text x="${W}" y="${H + 14}" font-size="10" fill="var(--muted)" text-anchor="end">Today</text>
+    </svg>`;
+    const st = (k) => os.filter((o) => o.status === k).length;
+    const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
+    const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; const e = pick.get(k) || [0, 0]; e[0]++; e[1] += +o.total || 0; pick.set(k, e); }
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
-    <div class="tiles">
-      <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.filter((o) => o.status === 'new').length} waiting for confirmation</span></div>
-      <div class="tile"><small>Revenue</small><b>${money(rev)}</b><span>after deals, cancelled excluded</span></div>
-      <div class="tile"><small>Collected</small><b>${os.filter((o) => o.status === 'collected').length}</b><span>stamps given</span></div>
+    <section class="rc-hero">
+      <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
+      <b>${money(sum(live))}</b>
+      <div class="rc-split"><span><i class="dotc ok"></i>Paid ${money(sum(paid))}</span><span><i class="dotc wait"></i>Waiting ${money(sum(waiting))}</span></div>
+      <div class="rc-bar" aria-hidden="true"><span style="width:${live.length ? (sum(paid) / Math.max(sum(live), 0.01)) * 100 : 0}%"></span></div>
+    </section>
+    <div class="rc-tiles">
+      <div class="tile"><small>Orders</small><b>${live.length}</b><span>${items} portions</span></div>
+      <div class="tile"><small>Today</small><b>${todays.length}</b><span>${money(sum(todays))}</span></div>
+      <div class="tile"><small>Avg order</small><b>${money(live.length ? sum(live) / live.length : 0)}</b><span>after deals</span></div>
     </div>
+    <section class="sec"><div class="sec-h"><h3>Order status</h3><small>tap to open</small></div>
+      <div class="rc-status">${[['new', 'New', 'Confirm payment'], ['confirmed', 'Confirmed', 'To cook'], ['ready', 'Ready', 'To hand over'], ['collected', 'Collected', 'Done']].map(([k, l, h]) => `<button class="st-${k}" data-act="kstatus" data-v="${k}"><b>${st(k)}</b><span>${l}</span><small>${h}</small></button>`).join('')}</div>
+    </section>
+    <section class="sec panel"><div class="sec-h"><h3>Orders per day</h3><small>last 14 days</small></div>${chart}</section>
+    <section class="sec cols">
+      <div class="panel"><div class="sec-h"><h3>Top dishes</h3><small>portions</small></div>${bars([...dish].sort((a, b) => b[1] - a[1]).slice(0, 6))}</div>
+      <div class="panel"><div class="sec-h"><h3>Pick-up points</h3><small>orders · £</small></div>${bars([...pick].sort((a, b) => b[1][0] - a[1][0]).map(([n, [c, r]]) => [n, c, r]), 'g', (v, r) => `${v} · ${money(r)}`)}</div>
+    </section>
+    <section class="sec panel" style="display:grid;gap:10px"><div class="sec-h" style="margin:0"><h3>Share recap</h3></div>
+      <div class="copybox" id="recaptext">${esc(recapText(os))}</div>
+      <div class="row"><button class="btn small" data-act="copy-recap">Copy recap</button><span class="hint">Paste it into WhatsApp.</span></div>
+    </section>`;
+  }
+  function kOrders() {
+    const all = batchOrders();
+    const os = S.kStatus ? all.filter((o) => o.status === S.kStatus) : all;
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
+    <div class="chips" role="group" aria-label="Filter by status">${[['', 'All'], ['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['collected', 'Collected'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-act="kfilter" data-v="${k}" aria-pressed="${S.kStatus === k}">${l}<small>${k ? all.filter((o) => o.status === k).length : all.length}</small></button>`).join('')}</div>
     <section class="sec"><div class="list">
-      ${!os.length ? `<div class="empty"><b>No orders in this batch yet</b>Share the site link on Instagram and WhatsApp. New pre-orders appear here as they come in.</div>` : os.map((o) => {
+      ${!os.length ? S.kStatus ? `<div class="empty"><b>No ${STATUS[S.kStatus].toLowerCase()} orders</b>Pick another status above.</div>` : `<div class="empty"><b>No orders in this batch yet</b>Share the site link on Instagram and WhatsApp. New pre-orders appear here as they come in.</div>` : os.map((o) => {
         const cc = card(o.customer);
         const wa = (o.phone || '').replace(/[^\d]/g, '');
         return `<article class="order">
@@ -736,6 +835,11 @@
     else if (a === 'tab') {
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; } if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
     else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
+    else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
+    else if (a === 'pin-key') { pinKey(b.dataset.v); }
+    else if (a === 'pin-close') { S.pin = null; render(); }
     else if (a === 'welcome-next') { S.welcome++; render(); }
     else if (a === 'welcome-done') { S.welcome = -1; store.set('suj.welcomed', '1'); render(); }
     else if (a === 'seg') { S.seg = b.dataset.v; render(); }
@@ -836,6 +940,22 @@
   S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
+  document.addEventListener('keydown', (e) => {
+    if (!S.pin) return;
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }
+    else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }
+    else if (e.key === 'Escape') { S.pin = null; render(); }
+  });
+  // Easter egg: hold the logo for 1.2 s to open the kitchen PIN pad.
+  (() => {
+    const logo = document.querySelector('.logo'); let t;
+    if (!logo) return;
+    const start = () => { clearTimeout(t); t = setTimeout(() => { if (navigator.vibrate) try { navigator.vibrate(30); } catch {} if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' }; render(); }, 1200); };
+    const stop = () => clearTimeout(t);
+    logo.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => logo.addEventListener(ev, stop));
+    logo.addEventListener('contextmenu', (e) => e.preventDefault());
+    logo.style.webkitTouchCallout = 'none'; logo.style.userSelect = 'none'; logo.draggable = false;
+  })();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); render(); } });
   let lastUid;
   S.sb.auth.onAuthStateChange((_ev, session) => {

@@ -190,7 +190,7 @@ textarea { resize: vertical; min-height: 64px; }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .bars { display: grid; gap: 8px; }
-.bar { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 3.5em; gap: 10px; align-items: center; font-size: 13px; }
+.bar { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) minmax(3.5em, auto); gap: 10px; align-items: center; font-size: 13px; }
 .bar .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar .tr { height: 10px; border-radius: 5px; background: var(--paper); overflow: hidden; }
 .bar .fl { height: 100%; border-radius: 5px; background: var(--sambal); }
@@ -382,6 +382,64 @@ code { font-family: var(--mono); font-size: .9em; }
   .stamp.fresh { animation: stamp-pop .9s cubic-bezier(.2, .9, .3, 1.4) .2s both; box-shadow: 0 0 0 4px #fff6, 0 0 24px #f3c45a; }
   @keyframes stamp-pop { 0% { transform: scale(2.2) rotate(-30deg); opacity: 0; } 60% { transform: scale(.9) rotate(-4deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }
 }
+
+/* ===== admin: recap, filters, PIN pad ===== */
+.rc-hero { background: var(--ink); color: var(--paper); border-radius: 22px; padding: 18px 20px; display: grid; gap: 6px;
+  background-image: radial-gradient(circle at 92% 18%, rgba(243, 196, 90, .35) 0 40px, transparent 41px), radial-gradient(circle at 80% 90%, rgba(240, 106, 79, .3) 0 26px, transparent 27px); }
+.rc-hero small { opacity: .75; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.rc-hero b { font-family: var(--display); font-weight: 400; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.rc-split { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.dotc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.dotc.ok { background: #7cc38d; } .dotc.wait { background: #f0bd57; }
+.rc-bar { height: 8px; border-radius: 4px; background: #f0bd57; overflow: hidden; }
+.rc-bar span { display: block; height: 100%; background: #7cc38d; }
+.rc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.rc-tiles .tile { padding: 10px 12px; }
+.rc-tiles .tile b { font-size: 24px; }
+.rc-status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 480px) { .rc-status { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rc-status button { border: 0; border-radius: 16px; padding: 12px; text-align: left; display: grid; gap: 1px; color: var(--ink); }
+.rc-status b { font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1; }
+.rc-status span { font-weight: 700; } .rc-status small { color: var(--muted); font-size: 12px; }
+.st-new { background: var(--butter); } .st-confirmed { background: var(--blush); } .st-ready { background: var(--mint); } .st-collected { background: var(--sky); }
+.rc-chart { width: 100%; height: auto; display: block; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; padding-bottom: 2px; }
+.chips button { flex: none; border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.chips button small { font-family: var(--mono); color: var(--muted); }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chips button[aria-pressed="true"] small { color: inherit; opacity: .8; }
+#pinpad { position: fixed; inset: 0; z-index: 31; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(46, 28, 18, .55); }
+#pinpad[hidden] { display: none; }
+.pin-card { position: relative; width: min(100%, 340px); background: var(--card); border-radius: 28px; padding: 24px 22px 20px; display: grid; justify-items: center; gap: 10px; text-align: center; box-shadow: 0 24px 60px rgba(46, 28, 18, .35); }
+.pin-card h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 28px; color: var(--sambal); }
+.pin-card > p { margin: 0; color: var(--muted); }
+.pin-card form { width: 100%; text-align: left; }
+.pin-dots { display: flex; gap: 12px; margin: 6px 0 2px; }
+.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
+.pin-dots span.on { background: var(--ink); }
+.pin-msg { margin: 0; font-size: 13px; color: var(--muted); min-height: 1.4em; }
+.pin-msg.err { color: var(--sambal); font-weight: 600; }
+.pin-keys { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; margin-top: 4px; }
+.pin-keys button { width: 72px; height: 72px; border-radius: 50%; border: 0; background: var(--paper); font-size: 26px; font-weight: 600; font-family: var(--body); color: var(--ink); }
+.pin-keys button:active { background: var(--butter); }
+@media (prefers-reduced-motion: no-preference) { .pin-dots.shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } } }
+@media (max-width: 899px) {
+  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible;
+    padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(46, 28, 18, .08); }
+  .tabs.admin button { position: relative; flex-direction: column; gap: 3px; border: 0; background: transparent; border-radius: 12px; padding: 6px 0 4px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+  .tabs.admin button[aria-selected="true"] { background: transparent; color: var(--sambal); }
+  .tabs.admin .long { display: none; } .tabs.admin .short { display: inline; }
+  .tabs.admin .dot { position: absolute; top: 2px; left: calc(50% + 4px); margin: 0; }
+  body[data-view="kitchen"] .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  body[data-view="kitchen"] #toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  body[data-view="kitchen"] .order .row .btn { flex: 1 1 auto; }
+}
+
+@media (max-width: 899px) {
+  .top:has(.switch) { flex-wrap: wrap; }
+  .top:has(.switch) .acct { width: 100%; justify-content: space-between; }
+  .brand h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 </style>
 </head>
 <body>
@@ -401,6 +459,7 @@ code { font-family: var(--mono); font-size: .9em; }
 <div class="cartbar" id="cartbar" hidden></div>
 <div id="toast" role="status" hidden></div>
 <div id="welcome" hidden></div>
+<div id="pinpad" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>

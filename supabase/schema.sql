@@ -274,3 +274,48 @@ on conflict (id) do nothing;
 
 create policy "admins upload dish photos" on storage.objects for insert to authenticated
   with check (bucket_id = 'dish-photos' and public.is_admin());
+
+-- ---------- kitchen PIN (hold the logo on the site) ----------
+-- Only a bcrypt hash is stored; set or change the PIN with:
+--   insert into public.admin_pin (id, pin_hash) values (1, extensions.crypt('<PIN>', extensions.gen_salt('bf', 10)))
+--   on conflict (id) do update set pin_hash = excluded.pin_hash, updated_at = now();
+-- A signed-in person who enters it becomes an admin. Five wrong tries lock them out for 15 minutes.
+create table public.admin_pin (
+  id int primary key default 1 check (id = 1),
+  pin_hash text not null,
+  updated_at timestamptz not null default now()
+);
+create table public.admin_pin_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  ok boolean not null,
+  at timestamptz not null default now()
+);
+create index admin_pin_attempts_user_at on public.admin_pin_attempts (user_id, at);
+alter table public.admin_pin enable row level security;
+alter table public.admin_pin_attempts enable row level security;
+revoke all on public.admin_pin, public.admin_pin_attempts from anon, authenticated;
+
+create or replace function public.unlock_admin(pin text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  uid uuid := auth.uid();
+  h text;
+  fails int;
+begin
+  if uid is null then return 'signin'; end if;
+  if exists (select 1 from public.admins where user_id = uid) then return 'ok'; end if;
+  select count(*) into fails from public.admin_pin_attempts
+    where user_id = uid and not ok and at > now() - interval '15 minutes';
+  if fails >= 5 then return 'locked'; end if;
+  select pin_hash into h from public.admin_pin where id = 1;
+  if h is null or pin is null or pin !~ '^[0-9]{4,8}$' or extensions.crypt(pin, h) <> h then
+    insert into public.admin_pin_attempts (user_id, ok) values (uid, false);
+    return case when fails + 1 >= 5 then 'locked' else 'wrong' end;
+  end if;
+  insert into public.admin_pin_attempts (user_id, ok) values (uid, true);
+  insert into public.admins (user_id) values (uid) on conflict do nothing;
+  return 'ok';
+end $$;
+revoke all on function public.unlock_admin(text) from public, anon;
+grant execute on function public.unlock_admin(text) to authenticated;

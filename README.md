@@ -35,15 +35,17 @@ Pages publishes from GitHub Actions (**Settings → Pages → Source: GitHub Act
 `.github/workflows/pages.yml` deploys every push to `main` to `https://rfim.github.io/stirring-up-joy/`.
 You can also run it by hand from the **Actions** tab.
 
-### 5. Make yourself admin
-Open the site, sign in with your email once, then run this in the SQL Editor:
+### 5. Open the kitchen (admin)
+Sign in on the site, then **hold the logo for about a second**. A PIN pad opens; the right PIN makes that account an admin and opens the kitchen. The PIN is only stored as a hash in Supabase (see the end of `schema.sql` to change it), and five wrong tries lock that account out for 15 minutes.
+
+You can also make someone admin directly in the SQL Editor:
 
 ```sql
 insert into public.admins (user_id)
 select id from auth.users where email = 'you@example.com';
 ```
 
-Reload the site. A **Customer / Admin** switch appears in the header. Add the shop owner's email the same way.
+The kitchen opens on **Recap**: revenue (paid and waiting), order status, orders per day, top dishes and pick-up points, with a button to copy the recap for WhatsApp. It is built for a phone.
 
 ### 6. Before the first batch
 In **Admin → Menu & batch**, set the WhatsApp number, the close date and the pick-up times, and add dish photos.
