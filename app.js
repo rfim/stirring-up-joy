@@ -8,10 +8,11 @@
   const PROVINCES = [FAN, 'Indonesian, grew up abroad', 'Aceh', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Jambi', 'Sumatera Selatan', 'Bengkulu', 'Lampung', 'Bangka Belitung', 'Kepulauan Riau', 'DKI Jakarta', 'Jawa Barat', 'Banten', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Bali', 'NTB', 'NTT', 'Kalimantan', 'Sulawesi', 'Maluku', 'Papua'];
   const svg = (d) => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICONS = {
+    home: svg('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'),
+    vote: svg('<path d="M12 21s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
     order: svg('<path d="M3 11h18a9 6 0 0 1-18 0z"/><path d="M2 11h20M10 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/>'),
     card: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
     mine: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
-    home: svg('<path d="M12 21s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
   };
   const KICONS = {
     recap: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
@@ -25,18 +26,14 @@
   const S = {
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
-    view: 'customer', tab: 'order', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
+    view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, appSheet: false, authMode: 'link', linkKind: 'login', setPw: false,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
-  const APK_URL = 'https://github.com/rfim/stirring-up-joy/releases/download/android-latest/stirring-up-joy.apk';
-  const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } })();
-  const SHOW_APP = !NATIVE && !STANDALONE;
-  const PLATFORM = /android/i.test(navigator.userAgent) ? 'android' : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop';
   const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => '£' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
@@ -117,6 +114,11 @@
       S.sb.from('ratings').select('*').eq('user_id', S.uid),
     ]);
     S.profile = p.data || null;
+    const metaName = (S.authUser?.user_metadata?.name || '').trim();
+    if (!S.profile && metaName) {
+      const ins = await S.sb.from('profiles').insert({ id: S.uid, name: metaName.slice(0, 80) }).select().maybeSingle();
+      if (!ins.error) S.profile = ins.data;
+    }
     S.me = S.profile ? toCustomer(S.profile, o.data || [], r.data || []) : null;
     S.meLoaded = true;
     const seenKey = 'suj.stamps.' + S.uid, now = card(S.me).stamps, seen = store.get(seenKey);
@@ -151,23 +153,22 @@
     renderWelcome();
     renderPin();
     renderPw();
-    renderAppSheet();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
     const el = $('#acct');
     if (S.noConfig) { el.innerHTML = ''; return; }
     el.innerHTML = `${S.admin ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
-      ${SHOW_APP ? `<button class="btn small ghost getapp" data-act="getapp" aria-label="Get the app"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>App</span></button>` : ''}
+      <a class="btn small ghost ig" href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" aria-label="Stirring Up Joy on Instagram"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg><span>Instagram</span></a>
       ${S.authUser ? `<button class="btn small ghost" data-act="signout" title="${esc(S.authUser.email || '')}">Sign out</button>` : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
   }
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
       ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
-      : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready || (S.fresh ? 'new' : 0)], ['mine', 'My orders', S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0], ['home', 'What should we cook?']];
+      : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', c.ready || (S.fresh ? 'new' : 0)], ['mine', 'My orders', S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
-    const short = { order: 'Order', card: 'Joy Card', mine: 'Orders', home: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
+    const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
     $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${(S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
   }
@@ -230,29 +231,10 @@
     p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait 15 minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
     render();
   }
-  function renderAppSheet() {
-    const el = $('#appdlg');
-    el.hidden = !S.appSheet;
-    if (!S.appSheet) return;
-    const android = `<section class="app-opt"><h3>Android</h3>
-      <a class="btn" href="${APK_URL}" rel="noopener">Download for Android</a>
-      <ol><li>Open the downloaded file <b>stirring-up-joy.apk</b>.</li><li>If asked, allow installing apps from your browser.</li><li>Tap <b>Install</b>, then open Stirring Up Joy.</li></ol></section>`;
-    const ios = `<section class="app-opt"><h3>iPhone</h3>
-      <ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M5 12v7h14v-7"/></svg>.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
-      <p class="hint" style="margin:0">Stirring Up Joy then opens from your home screen like an app.</p></section>`;
-    const body = PLATFORM === 'android' ? android : PLATFORM === 'ios' ? ios : android + ios + `<p class="hint" style="margin:0">On a computer? Open <b>rfim.github.io/stirring-up-joy</b> on your phone.</p>`;
-    el.innerHTML = `<div class="pin-card app-card" role="dialog" aria-modal="true" aria-labelledby="app-title">
-      <button class="wl-skip" data-act="app-close">Close</button>
-      ${mascot('cheer', 72)}
-      <h2 id="app-title">Get the app</h2>
-      <p>Order in a tap, see your Joy Card and get pick-up updates.</p>
-      ${body}
-    </div>`;
-  }
   function renderCartbar() {
     const bar = $('#cartbar');
     const t = totals(cartLines());
-    const show = S.view === 'customer' && S.tab === 'order' && t.qty > 0 && !S.lastOrder;
+    const show = S.view === 'customer' && (S.tab === 'order' || S.tab === 'home') && t.qty > 0 && !S.lastOrder;
     bar.hidden = !show;
     if (!show) return;
     const left = (+deal().minItems || 0) - t.qty;
@@ -288,7 +270,7 @@
   function joyTip(t) {
     const c = cfg(), d = deal(), first = (S.me?.name || '').trim().split(/\s+/)[0];
     const hi = first ? `Hi ${esc(first)}!` : 'Halo, I’m Joy!';
-    if (!isOpen()) return ['sleepy', `${hi} This batch is closed. Tell us <button class="linkish" data-act="tab" data-v="home">what to cook next</button> and we’ll open a new pre-order soon.`];
+    if (!isOpen()) return ['sleepy', `${hi} This batch is closed. Tell us <button class="linkish" data-act="tab" data-v="vote">what to cook next</button> and we’ll open a new pre-order soon.`];
     const left = (+d.minItems || 0) - t.qty;
     const by = c.closesAt ? ` before <b>${esc(fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` : '';
     if (!t.qty) return ['happy', `${hi} Pick your dishes${by}. New to Indonesian food? Every dish says what’s in it.`];
@@ -325,27 +307,22 @@
       const what = { login: 'a sign-in link', confirm: 'a link to confirm your account', reset: 'a link to choose a new PIN' }[S.linkKind] || 'a link';
       return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent ${what} to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
     }
-    const mode = S.authMode;
-    const tabs = `<div class="seg mini" role="group" aria-label="How to sign in"><button type="button" data-act="authmode" data-v="link" aria-pressed="${mode === 'link'}">Email link</button><button type="button" data-act="authmode" data-v="password" aria-pressed="${mode !== 'link'}">PIN</button></div>`;
+    const signup = S.authMode === 'signup';
     const google = (window.SUJ_CONFIG || {}).googleSignIn ? `<button type="button" class="btn ghost gbtn" data-act="google" ${S.busy ? 'disabled' : ''}><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button><div class="or"><span>or</span></div>` : '';
     const email = `<label class="f">Email<input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required></label>`;
-    const signup = mode === 'signup', link = mode === 'link';
-    const title = signup ? 'Create your account' : why;
-    const hint = link ? 'No PIN needed. We email you a link, you tap it, you’re in.'
-      : signup ? 'Choose a 6-digit PIN. We’ll email you once to confirm your account.'
-      : 'Sign in with your email and your 6-digit PIN.';
-    const pw = link ? '' : pinInput('si-pw', 'pw', signup ? 'Choose a 6-digit PIN' : '6-digit PIN', signup ? 'new-password' : 'current-password');
-    const cta = S.busy ? (link ? 'Sending…' : 'One moment…') : link ? 'Email me a link' : signup ? 'Create account' : 'Sign in';
-    const foot = link ? `<span class="hint">New here? The link creates your account.</span>`
-      : signup ? `<button type="button" class="linkish" data-act="authmode" data-v="password">I already have an account</button>`
-      : `<button type="button" class="linkish" data-act="authmode" data-v="signup">Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot PIN?</button>`;
-    return `<form class="panel signin" data-form="${link ? 'signin' : 'signin-pw'}">
-      <b class="si-title">${esc(title)}</b>
-      ${google}${tabs}
+    const name = signup ? `<label class="f">Your name<input type="text" id="si-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80" required></label>` : '';
+    const pin = pinInput('si-pw', 'pw', signup ? 'Choose a 6-digit PIN' : '6-digit PIN', signup ? 'new-password' : 'current-password');
+    const pin2 = signup ? pinInput('si-pw2', 'pw2', 'Type the PIN again', 'new-password') : '';
+    const hint = signup ? 'Pick your PIN now. We’ll email you a link to confirm your account, then you’re in.' : 'Sign in with your email and your 6-digit PIN.';
+    const foot = signup
+      ? `<span class="hint">Already have an account?</span><button type="button" class="linkish" data-act="authmode" data-v="signin">Sign in</button>`
+      : `<button type="button" class="linkish" data-act="authmode" data-v="signup">New here? Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot PIN?</button>`;
+    return `<form class="panel signin" data-form="signin-pw">
+      <b class="si-title">${esc(signup ? 'Create your account' : why)}</b>
+      ${google}
       <p class="si-hint">${hint}</p>
-      ${email}
-      ${pw}
-      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${cta}</button>
+      ${name}${email}${pin}${pin2}
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
       <div class="si-foot">${foot}</div>
     </form>`;
   }
@@ -364,9 +341,9 @@
     el.hidden = !S.setPw || !S.authUser;
     if (el.hidden) return;
     el.innerHTML = `<form class="pin-card" data-form="setpw" role="dialog" aria-modal="true" aria-labelledby="pw-title" style="text-align:left;justify-items:stretch">
-      <button type="button" class="wl-skip" data-act="pw-close">Close</button>
+      ${S.forcePin ? '' : '<button type="button" class="wl-skip" data-act="pw-close">Close</button>'}
       <div style="justify-self:center">${mascot('happy', 64)}</div>
-      <h2 id="pw-title" style="text-align:center">Choose a PIN</h2>
+      <h2 id="pw-title" style="text-align:center">${S.forcePin ? 'Set your PIN to finish' : 'Choose a PIN'}</h2>
       <p class="hint" style="text-align:center;margin:0">For ${esc(S.authUser.email || 'your account')}</p>
       ${pinInput('pw-new', 'pwNew', 'New 6-digit PIN', 'new-password')}
       ${pinInput('pw-again', 'pwAgain', 'Type it again', 'new-password')}
@@ -381,8 +358,41 @@
     if (!S.config) return `<div class="empty"><b>No pre-order is set up yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
     if (S.tab === 'card') return `<div class="joy-layout">${joyCard()}</div>`;
     if (S.tab === 'mine') return myOrders();
-    if (S.tab === 'home') return tasteOfHome();
+    if (S.tab === 'vote') return tasteOfHome();
+    if (S.tab === 'home') return homeView();
     return orderPage();
+  }
+  function homeView() {
+    const c = cfg(), open = isOpen(), d = deal(), n = need();
+    const first = (S.me?.name || '').trim().split(/\s+/)[0];
+    const k = card(S.me);
+    const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
+    const ready = active.filter((o) => o.status === 'ready').length;
+    const latest = active[0] || orders[0];
+    const orderPics = [...new Set((latest?.lines || []).map((l) => menu().find((m) => m.id === l.id)?.photo).filter(Boolean))].slice(0, 3);
+    const t = totals(cartLines());
+    const byRating = (m) => -(S.summary[m.id]?.n || 0);
+    const popular = menu().filter((m) => m.available).slice().sort((a, b) => byRating(a) - byRating(b) || (b.photo ? 1 : 0) - (a.photo ? 1 : 0)).slice(0, 8);
+    const when = c.closesAt ? fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+    const dots = Array.from({ length: n }, (_, i) => `<i class="${i < k.onCard ? 'on' : ''}"></i>`).join('');
+    return `
+    <section class="hero-block">
+      <span class="hb-c hb-c1"></span><span class="hb-c hb-c2"></span><span class="hb-c hb-c3"></span><span class="hb-c hb-c4"></span>
+      <p class="hb-kick">${open ? 'Pre-order is open' : 'Pre-order closed'}</p>
+      <h2>Halo${first ? `,<br><b>${esc(first)}!</b>` : '!'}</h2>
+      <p class="hb-sub">${open ? `Indonesian home cooking in London. Order before <b>${esc(when)}</b>.` : 'The next batch opens soon. Tell us what to cook!'}</p>
+    </section>
+    <h3 class="home-h">What would you like today?</h3>
+    <div class="home-tiles">
+      <button class="ht ht-pink" data-act="tab" data-v="order"><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
+      <button class="ht ht-white" data-act="tab" data-v="card"><small>Joy Card</small><b>${S.authUser ? `${k.onCard} of ${n} stamps` : 'Collect stamps'}</b><span class="ht-dots">${dots}</span></button>
+      <button class="ht ht-white ht-orders" data-act="tab" data-v="mine"><span class="ht-pics">${orderPics.length ? orderPics.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('') : mascot(active.length ? 'cheer' : 'happy', 64)}</span><small>My orders</small><b>${active.length ? `${active.length} active` : 'Track orders'}</b><span>${ready ? `<i class="ht-flag">${ready} ready for pick-up</i>` : 'Received → Ready → Collected'}</span></button>
+      <button class="ht ht-yellow" data-act="tab" data-v="vote"><b>What should we cook next?</b><span>Vote for the dishes you miss</span></button>
+    </div>
+    ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
+    <div class="sec sec-h"><h3>Popular this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
+    <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}">${q || '+'}</button></div></article>`; }).join('')}</div>
+    <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
   function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" loading="lazy">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
   function orderPage() {
@@ -405,7 +415,13 @@
         ${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off when you order ${+d.minItems}+ items</span>` : ''}
       </div>
     </section>
-    ${SHOW_APP && PLATFORM !== 'desktop' && !store.get('suj.appBanner') ? `<div class="app-banner sec"><img src="icon-192.png" alt="" width="40" height="40"><span><b>Get the app</b><small>${PLATFORM === 'android' ? 'Download for Android' : 'Add to your home screen'}</small></span><button class="btn small" data-act="getapp">Get</button><button class="app-x" data-act="app-banner-close" aria-label="Hide">×</button></div>` : ''}
+    <section class="menu-head">
+      <span class="hb-c hb-c1"></span><span class="hb-c hb-c3"></span>
+      <p class="hb-kick">${open ? 'Open pre-order' : 'Pre-order closed'}</p>
+      <h2>Menu</h2>
+      <p>${esc(c.title || '')}</p>
+      <div class="meta">${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off ${+d.minItems}+ items</span>` : ''}</div>
+    </section>
     ${buddy(...joyTip(t), 'sec')}
     <div class="order-layout">
     <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button class="c${i % 4}" data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
@@ -905,28 +921,24 @@
     }, 'Pre-order sent');
   }
 
-  async function sendLink() {
-    const email = S.form.email.trim();
-    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
-    await run(async () => {
-      must(await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: REDIRECT } }));
-      S.linkSent = email; store.set('suj.tab', S.tab);
-    });
-  }
+
 
   async function passwordSubmit() {
     const email = S.form.email.trim(), pw = S.form.pw || '';
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
-    const bad = S.authMode === 'signup' ? pinProblem(pw) : /^\d{6}$/.test(pw) ? '' : 'Enter your 6-digit PIN.';
+    const signup = S.authMode === 'signup', name = (S.form.name || '').trim();
+    if (signup && !name) { toast('Add your name.'); return document.getElementById('si-name')?.focus(); }
+    const bad = signup ? pinProblem(pw) : /^\d{6}$/.test(pw) ? '' : 'Enter your 6-digit PIN.';
     if (bad) { toast(bad); return document.getElementById('si-pw')?.focus(); }
+    if (signup && pw !== (S.form.pw2 || '')) { toast('The two PINs don’t match.'); return document.getElementById('si-pw2')?.focus(); }
     await run(async () => {
       if (S.authMode === 'signup') {
-        const data = must(await S.sb.auth.signUp({ email, password: pinToPassword(pw), options: { emailRedirectTo: REDIRECT, data: { has_pin: true } } }));
+        const data = must(await S.sb.auth.signUp({ email, password: pinToPassword(pw), options: { emailRedirectTo: REDIRECT, data: { has_pin: true, name } } }));
         if (!data.session) { S.linkSent = email; S.linkKind = 'confirm'; store.set('suj.tab', S.tab); }
       } else {
         must(await S.sb.auth.signInWithPassword({ email, password: pinToPassword(pw) }));
       }
-      S.form.pw = '';
+      S.form.pw = ''; S.form.pw2 = '';
     });
   }
   async function savePassword() {
@@ -937,13 +949,12 @@
     await run(async () => {
       const data = must(await S.sb.auth.updateUser({ password: pinToPassword(a), data: { has_pin: true } }));
       if (data?.user) S.authUser = data.user;
-      S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = '';
+      S.setPw = false; S.forcePin = false; S.form.pwNew = ''; S.form.pwAgain = '';
     }, 'PIN saved');
   }
   document.addEventListener('submit', (e) => {
     const f = e.target.dataset.form;
-    if (f === 'signin') { e.preventDefault(); S.linkKind = 'login'; sendLink(); }
-    else if (f === 'signin-pw') { e.preventDefault(); passwordSubmit(); }
+    if (f === 'signin-pw') { e.preventDefault(); passwordSubmit(); }
     else if (f === 'setpw') { e.preventDefault(); savePassword(); }
   });
   document.addEventListener('click', (e) => {
@@ -963,13 +974,11 @@
     else if (a === 'welcome-done') { S.welcome = -1; store.set('suj.welcomed', '1'); render(); }
     else if (a === 'seg') { S.seg = b.dataset.v; render(); }
     else if (a === 'jump') { const el = document.getElementById(b.dataset.v); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - (matchMedia('(min-width: 900px)').matches ? 90 : 120), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    else if (a === 'goto-checkout' && S.tab !== 'order') { S.tab = 'order'; render(); setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
-    else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.form.email ? (S.authMode === 'link' ? 'si-email' : 'si-pw') : 'si-email')?.focus(), 0); }
-    else if (a === 'getapp') { S.appSheet = true; render(); }
-    else if (a === 'app-close') { S.appSheet = false; render(); }
-    else if (a === 'app-banner-close') { store.set('suj.appBanner', '1'); render(); }
+    else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
     else if (a === 'google') {
       store.set('suj.tab', S.tab);
       run(async () => {
@@ -1062,6 +1071,9 @@
     S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.wish = null; S.prefilled = false;
     if (user) {
       S.linkSent = '';
+      const viaEmail = (user.app_metadata?.provider || 'email') === 'email';
+      if (viaEmail && !user.user_metadata?.has_pin) { S.setPw = true; S.forcePin = true; }
+      if (user.user_metadata?.name && !S.form.name) S.form.name = user.user_metadata.name;
       const { data } = await S.sb.rpc('is_admin');
       S.admin = data === true;
       const back = store.get('suj.tab'); if (back) { S.tab = back; store.set('suj.tab', ''); }
@@ -1080,8 +1092,7 @@
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
-    if (S.setPw && e.key === 'Escape') { S.setPw = false; render(); return; }
-    if (S.appSheet && e.key === 'Escape') { S.appSheet = false; render(); return; }
+    if (S.setPw && e.key === 'Escape') { if (!S.forcePin) { S.setPw = false; render(); } return; }
     if (!S.pin) return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }
     else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }
@@ -1101,7 +1112,7 @@
   let lastUid;
   S.sb.auth.onAuthStateChange((ev, session) => {
     const u = session?.user || null;
-    if (ev === 'PASSWORD_RECOVERY') { S.setPw = true; S.authUser = u; setTimeout(render, 0); }
+    if (ev === 'PASSWORD_RECOVERY') { S.setPw = true; S.forcePin = true; S.authUser = u; setTimeout(render, 0); }
     if (ev === 'USER_UPDATED' && u) S.authUser = u;
     if ((u?.id || null) === lastUid) return;
     lastUid = u?.id || null;
@@ -1115,7 +1126,7 @@
         if (p.get('access_token') && p.get('refresh_token')) {
           const { error } = await S.sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') });
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
-          if (!error && p.get('type') === 'recovery') { S.setPw = true; render(); }
+          if (!error && p.get('type') === 'recovery') { S.setPw = true; S.forcePin = true; render(); }
         } else if (p.get('code')) {
           const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
