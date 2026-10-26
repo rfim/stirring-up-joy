@@ -677,6 +677,149 @@ body.drawer-open { overflow: hidden; }
 .dr-app .btn { text-decoration: none; gap: 8px; }
 .dr-acc { grid-template-columns: 1fr 1fr; background: none; box-shadow: none; padding: 0; }
 .logo { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; cursor: default; }
+/* raised animated Order button in the phone tab bar */
+.fab { display: none; }
+@media (max-width: 899px) {
+  .tabs.cust { grid-template-columns: 1fr 1.2fr 1fr; overflow: visible; }
+  .tabs.cust button[data-v="card"] { display: none; }
+  .tabs.cust .tab-order { padding-top: 0; }
+  .tabs.cust .tab-order .fab-wrap > .ti { display: none; }
+  .tabs.cust .tab-order .fab { display: grid; place-items: center; position: relative; width: 66px; height: 66px; margin-top: -30px; border-radius: 50%; background: linear-gradient(150deg, #ef6a43, #c93c22); color: #fff; box-shadow: 0 10px 24px rgba(201, 60, 34, .45), 0 0 0 6px var(--card); }
+  .tabs.cust .tab-order[aria-selected="true"] .fab { box-shadow: 0 10px 24px rgba(201, 60, 34, .5), 0 0 0 6px var(--card), 0 0 0 9px var(--peach); }
+  .tabs.cust .tab-order .fab-bowl { width: 38px; height: 38px; overflow: visible; }
+  .tabs.cust .tab-order .steam { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; opacity: .9; }
+  .tabs.cust .tab-order .fab-n { position: absolute; top: -2px; right: -2px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #f3c45a; color: #2b1d16; font-size: 12px; line-height: 22px; font-weight: 900; box-shadow: 0 0 0 3px var(--card); }
+  .tabs.cust .tab-order .tl { color: var(--sambal); }
+  .tabs.cust .tab-order[aria-selected="true"] .ti { background: none; }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+  .tabs.cust .tab-order .fab.live { animation: fab-bob 2.8s ease-in-out infinite; }
+  .tabs.cust .tab-order .fab.live::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(239, 106, 67, .55); animation: fab-ring 2.4s ease-out infinite; }
+  .tabs.cust .tab-order .steam { stroke-dasharray: 14; animation: steam 2.2s ease-in-out infinite; }
+  .tabs.cust .tab-order .steam.s2 { animation-delay: .35s; } .tabs.cust .tab-order .steam.s3 { animation-delay: .7s; }
+  .tabs.cust .tab-order .fab.bump .fab-n { animation: fab-pop .45s cubic-bezier(.2, .9, .3, 1.6); }
+  .tabs.cust .tab-order .fab.bump .fab-bowl { animation: fab-wiggle .5s ease-in-out; }
+  @keyframes fab-bob { 50% { transform: translateY(-3px); } }
+  @keyframes fab-ring { from { transform: scale(1); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+  @keyframes steam { 0% { stroke-dashoffset: 14; opacity: 0; transform: translateY(4px); } 40% { opacity: .95; } 100% { stroke-dashoffset: -14; opacity: 0; transform: translateY(-4px); } }
+  @keyframes fab-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes fab-wiggle { 25% { transform: rotate(-12deg); } 75% { transform: rotate(10deg); } }
+}
+@media (max-width: 899px) {
+  .tabs.cust .tab-order { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .tabs.cust .tab-order .fab::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(#f3c45a var(--p, 0deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); opacity: 0; pointer-events: none; }
+  .tabs.cust .tab-order .fab.holding::after { opacity: 1; animation: hold-fill .8s linear forwards; }
+}
+@property --p { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes hold-fill { to { --p: 360deg; } }
+
+/* ===================== motion: smooth, transform/opacity only, off for reduced motion ===================== */
+.btn, .ht, .pop, .dish, .order, .tile, .chips button, .catnav button, .seg button, .wish, .tabs button, .joybtn, .pop-add, .copy-btn, .ready-card, .dr-order, .step button, .rc-status button, .pin-keys button {
+  transition: transform .18s cubic-bezier(.2, .8, .3, 1), box-shadow .2s ease, background-color .2s ease, color .2s ease;
+}
+.fly { position: fixed; z-index: 60; width: 44px; height: 44px; border-radius: 50%; background: var(--sambal) center / cover no-repeat; border: 3px solid #fff; box-shadow: 0 8px 20px rgba(43, 29, 22, .3); pointer-events: none; will-change: transform, opacity; }
+@media (prefers-reduced-motion: no-preference) {
+  /* press feedback */
+  .btn:active, .ht:active, .pop:active, .pop-add:active, .copy-btn:active, .ready-card:active, .dr-order:active, .joybtn:active, .rc-status button:active, .wish:active, .chips button:active, .catnav button:active { transform: scale(.95); }
+  .dish:active, .order:active { transform: scale(.985); }
+  .tabs button:active .ti { transform: scale(.85); }
+  @media (hover: hover) {
+    .ht:hover, .pop:hover, .dish:hover, .rc-status button:hover, .dr-order:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
+    .btn:hover { transform: translateY(-1px); }
+  }
+
+  /* page entrance: one random style per page change, staggered */
+  #main.enter > *, #main.enter .menu > *, #main.enter .home-tiles > *, #main.enter .pop-row > *, #main.enter .list > *, #main.enter .rc-status > *, #main.enter .rc-tiles > *, #main.enter .tiles > *, #main.enter .cols > *, #main.enter .wishes > *, #main.enter .stamps > *, #main.enter .catnav > * {
+    animation: var(--enter, pg-rise) .62s cubic-bezier(.2, .85, .25, 1) both;
+  }
+  #main[data-anim="rise"] { --enter: pg-rise; } #main[data-anim="slide-l"] { --enter: pg-slide-l; } #main[data-anim="slide-r"] { --enter: pg-slide-r; }
+  #main[data-anim="zoom"] { --enter: pg-zoom; } #main[data-anim="flip"] { --enter: pg-flip; } #main[data-anim="blur"] { --enter: pg-blur; }
+  #main[data-anim="pop"] { --enter: pg-pop; } #main[data-anim="swing"] { --enter: pg-swing; }
+  #main.enter > :nth-child(2), #main.enter * > :nth-child(2) { animation-delay: .05s; }
+  #main.enter > :nth-child(3), #main.enter * > :nth-child(3) { animation-delay: .1s; }
+  #main.enter > :nth-child(4), #main.enter * > :nth-child(4) { animation-delay: .15s; }
+  #main.enter > :nth-child(5), #main.enter * > :nth-child(5) { animation-delay: .2s; }
+  #main.enter > :nth-child(6), #main.enter * > :nth-child(6) { animation-delay: .25s; }
+  #main.enter > :nth-child(7), #main.enter * > :nth-child(7) { animation-delay: .3s; }
+  #main.enter > :nth-child(8), #main.enter * > :nth-child(8) { animation-delay: .35s; }
+  #main.enter > :nth-child(n+9), #main.enter * > :nth-child(n+9) { animation-delay: .4s; }
+  @keyframes pg-rise { from { opacity: 0; transform: translateY(22px); } }
+  @keyframes pg-slide-l { from { opacity: 0; transform: translateX(48px); } }
+  @keyframes pg-slide-r { from { opacity: 0; transform: translateX(-48px); } }
+  @keyframes pg-zoom { from { opacity: 0; transform: scale(.9); } }
+  @keyframes pg-flip { from { opacity: 0; transform: perspective(900px) rotateX(-22deg) translateY(14px); transform-origin: 50% 0; } }
+  @keyframes pg-blur { from { opacity: 0; filter: blur(10px); transform: scale(1.03); } }
+  @keyframes pg-pop { 0% { opacity: 0; transform: scale(.82); } 70% { opacity: 1; transform: scale(1.03); } 100% { transform: scale(1); } }
+  @keyframes pg-swing { from { opacity: 0; transform: rotate(-4deg) translate(-10px, 18px); transform-origin: 0 0; } }
+
+  /* smooth cross-fade between pages where the browser supports view transitions */
+  ::view-transition-old(root) { animation: vt-out .28s ease both; }
+  ::view-transition-new(root) { animation: vt-in .32s ease both; }
+  @keyframes vt-out { to { opacity: 0; } }
+  @keyframes vt-in { from { opacity: 0; } }
+
+  /* the active tab icon bounces when the page changes */
+  body.entering .tabs button[aria-selected="true"] .ti { animation: tab-bounce .55s cubic-bezier(.2, .9, .3, 1.5); }
+  @keyframes tab-bounce { 0% { transform: scale(.7) translateY(4px); } 60% { transform: scale(1.15) translateY(-2px); } 100% { transform: none; } }
+
+  /* hero: circles drift */
+  .hero-block .hb-c1 { animation: drift-a 9s ease-in-out infinite alternate; }
+  .hero-block .hb-c2 { animation: breathe 7s ease-in-out infinite alternate; }
+  .hero-block .hb-c3 { animation: drift-b 6s ease-in-out infinite alternate; }
+  .hero-block .hb-c4 { animation: drift-c 5s ease-in-out infinite alternate; }
+  .menu-head .hb-c1 { animation: breathe 8s ease-in-out infinite alternate; }
+  .menu-head .hb-c3 { animation: drift-b 6s ease-in-out infinite alternate; }
+  @keyframes drift-a { to { transform: translate(-14px, 10px) scale(1.06); } }
+  @keyframes drift-b { to { transform: translate(12px, -10px); } }
+  @keyframes drift-c { to { transform: translate(-8px, -14px) scale(1.3); } }
+  @keyframes breathe { to { transform: scale(1.08) rotate(8deg); } }
+  .hero-block h2 b { display: inline-block; animation: wave-in .9s .2s cubic-bezier(.2, .9, .3, 1.4) both; }
+  @keyframes wave-in { from { opacity: 0; transform: translateY(12px) rotate(-6deg); } }
+
+  /* attention */
+  .ready-card { animation: glow 2.4s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 6px rgba(47, 143, 91, .15), var(--shadow); } }
+  .steps li.now .sd { animation: step-pulse 1.8s ease-out infinite; }
+  @keyframes step-pulse { 0% { box-shadow: 0 0 0 0 rgba(61, 122, 75, .45); } 100% { box-shadow: 0 0 0 10px rgba(61, 122, 75, 0); } }
+  .tabs .dot, .joybtn .dot { animation: dot-pop .5s cubic-bezier(.2, .9, .3, 1.6); }
+  @keyframes dot-pop { from { transform: scale(0); } }
+  .ht-pics img { animation: none; }
+  .ht:hover .ht-pics img:nth-child(1) { transform: translateX(-3px) rotate(-6deg); }
+  .ht:hover .ht-pics img:nth-child(3) { transform: translateX(3px) rotate(6deg); }
+  .ht-pics img, .mini-joy { transition: transform .3s cubic-bezier(.2, .9, .3, 1.4); }
+  .ht:hover .mini-joy { transform: rotate(4deg) scale(1.05); }
+
+  /* counters and adds */
+  output.bump, .pop-add span.bump { display: inline-block; animation: num-pop .4s cubic-bezier(.2, .9, .3, 1.6); }
+  @keyframes num-pop { 0% { transform: scale(.5); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  .cartbar.slide-in { animation: cart-in .45s cubic-bezier(.2, .9, .3, 1.2); }
+  @keyframes cart-in { from { transform: translateY(120%); opacity: 0; } }
+  #main.enter .dm-bar span.on { animation: seg-fill .6s cubic-bezier(.2, .9, .3, 1) both; transform-origin: left; }
+  #main.enter .dm-bar span.on:nth-child(2) { animation-delay: .1s; } #main.enter .dm-bar span.on:nth-child(3) { animation-delay: .2s; }
+  @keyframes seg-fill { from { transform: scaleX(0); } }
+  #main.enter .bar .fl { animation: seg-fill .9s .15s cubic-bezier(.2, .9, .3, 1) both; }
+  #main.enter .rc-chart rect { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-y .8s cubic-bezier(.2, .9, .3, 1) both; }
+  #main.enter .rc-chart rect:nth-of-type(n+7) { animation-delay: .12s; } #main.enter .rc-chart rect:nth-of-type(n+11) { animation-delay: .22s; }
+  @keyframes grow-y { from { transform: scaleY(0); } }
+  #main.enter .rc-bar span { animation: seg-fill 1s .2s cubic-bezier(.2, .9, .3, 1) both; }
+
+  /* overlays and messages */
+  .pin-card { animation: card-pop .38s cubic-bezier(.2, .9, .3, 1.3); }
+  #pinpad, #pwdlg, #welcome { animation: fade .25s ease; }
+  @keyframes card-pop { from { opacity: 0; transform: translateY(24px) scale(.94); } }
+  #toast:not([hidden]) { animation: toast-in .35s cubic-bezier(.2, .9, .3, 1.3); }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -14px) scale(.95); } }
+  .skel { background: linear-gradient(100deg, var(--card) 30%, var(--paper) 50%, var(--card) 70%); background-size: 300% 100%; animation: shimmer 1.3s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .dr-panel > * { animation: pg-slide-l .5s cubic-bezier(.2, .85, .25, 1) both; }
+  .dr-panel > :nth-child(2) { animation-delay: .06s; } .dr-panel > :nth-child(3) { animation-delay: .12s; } .dr-panel > :nth-child(4) { animation-delay: .18s; } .dr-panel > :nth-child(5) { animation-delay: .24s; }
+  .dr-stamps .ds.on { animation: stamp-pop .6s cubic-bezier(.2, .9, .3, 1.5) both; }
+  .dr-stamps .ds.on:nth-child(2) { animation-delay: .25s; } .dr-stamps .ds.on:nth-child(3) { animation-delay: .32s; } .dr-stamps .ds.on:nth-child(4) { animation-delay: .39s; } .dr-stamps .ds.on:nth-child(5) { animation-delay: .46s; }
+  .joy:hover .stamp.on { transform: rotate(4deg) scale(1.05); transition: transform .3s; }
+  .mascot { transform-origin: 50% 90%; }
+  .wish[aria-pressed="true"] { animation: num-pop .35s cubic-bezier(.2, .9, .3, 1.6); }
+  .seg button[aria-pressed="true"], .chips button[aria-pressed="true"] { animation: num-pop .3s ease; }
+}
 </style>
 </head>
 <body>

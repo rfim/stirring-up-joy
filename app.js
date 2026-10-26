@@ -163,6 +163,7 @@
     renderPin();
     renderPw();
     renderDrawer();
+    afterRender();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
@@ -230,7 +231,14 @@
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
-    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${(S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
+    const qty = totals(cartLines()).qty, bump = qty > (S.lastQty || 0);
+    S.lastQty = qty;
+    // On phones the middle Order tab is a raised round button with steam (see .tab-order in index.html).
+    const fab = `<span class="fab ${isOpen() ? 'live' : ''} ${bump ? 'bump' : ''}" aria-hidden="true"><svg viewBox="0 0 48 48" class="fab-bowl"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="currentColor"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg>${qty ? `<b class="fab-n">${qty}</b>` : ''}</span>`;
+    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => {
+      const isFab = S.view !== 'kitchen' && id === 'order';
+      return `<button role="tab" class="${isFab ? 'tab-order' : ''}" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}"${isFab && qty ? ` aria-label="Order, ${qty} in cart"` : ''}>${isFab ? `<span class="fab-wrap">${ICONS.order}${fab}</span>` : (S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${isFab ? 'Order' : short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`;
+    }).join('');
   }
   function renderWelcome() {
     const el = $('#welcome');
@@ -283,7 +291,7 @@
     const { data, error } = await S.sb.rpc('unlock_admin', { pin: p.code });
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; S.view = 'kitchen'; S.ktab = 'recap';
+      S.pin = null; S.admin = true; S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true;
       render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
@@ -291,12 +299,58 @@
     p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait 15 minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
     render();
   }
+  // ---------- motion ----------
+  const REDUCED = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
+  const PAGE_ANIMS = ['rise', 'slide-l', 'slide-r', 'zoom', 'flip', 'blur', 'pop', 'swing'];
+  function afterRender() {
+    const main = $('#main');
+    if (S.enter && !REDUCED) {
+      main.classList.remove('enter');
+      main.dataset.anim = PAGE_ANIMS[Math.floor(Math.random() * PAGE_ANIMS.length)];
+      void main.offsetWidth;
+      main.classList.add('enter'); document.body.classList.add('entering');
+      clearTimeout(S.enterT); S.enterT = setTimeout(() => { main.classList.remove('enter'); document.body.classList.remove('entering'); }, 1400);
+      countUp(main);
+    }
+    S.enter = false;
+    S.bumpId = null;
+  }
+  function countUp(root) {
+    root.querySelectorAll('[data-count]').forEach((el) => {
+      const end = +el.dataset.count, money = el.dataset.money === '1', t0 = performance.now(), dur = 900;
+      const fmt = (v) => money ? '£' + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, '') : String(Math.round(v));
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(end * e); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  // A dish photo flies from the + button to the Order button (or the cart bar).
+  function flyToCart(fromEl, id) {
+    if (REDUCED || !fromEl) return;
+    const target = document.querySelector('.tabs.cust .tab-order .fab') && getComputedStyle(document.querySelector('.tabs.cust .tab-order .fab')).display !== 'none' ? document.querySelector('.tabs.cust .tab-order .fab') : document.querySelector('#checkout .sec-h') || document.querySelector('#cartbar');
+    if (!target) return;
+    const a = fromEl.getBoundingClientRect(), b = target.getBoundingClientRect();
+    const m = menu().find((x) => x.id === id);
+    const dot = document.createElement('div');
+    dot.className = 'fly';
+    if (m?.photo) dot.style.backgroundImage = `url("${m.photo}")`;
+    dot.style.left = a.left + a.width / 2 - 22 + 'px'; dot.style.top = a.top + a.height / 2 - 22 + 'px';
+    document.body.appendChild(dot);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const anim = dot.animate([
+      { transform: 'translate(0,0) scale(.6)', opacity: 0 },
+      { transform: `translate(${dx * .35}px, ${Math.min(dy * .2, -60)}px) scale(1.15)`, opacity: 1, offset: .35 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.35)`, opacity: .9 },
+    ], { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' });
+    anim.onfinish = () => dot.remove();
+  }
   function renderCartbar() {
     const bar = $('#cartbar');
     const t = totals(cartLines());
     const show = S.view === 'customer' && (S.tab === 'order' || S.tab === 'home') && t.qty > 0 && !S.lastOrder;
+    const was = !bar.hidden;
     bar.hidden = !show;
     if (!show) return;
+    if (!was && !REDUCED) { bar.classList.remove('slide-in'); void bar.offsetWidth; bar.classList.add('slide-in'); }
     const left = (+deal().minItems || 0) - t.qty;
     bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : +deal().off && left > 0 ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
   }
@@ -452,7 +506,7 @@
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
     <div class="sec sec-h"><h3>Popular this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
-    <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}">${q || '+'}</button></div></article>`; }).join('')}</div>
+    <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}"><span class="${S.bumpId === m.id ? 'bump' : ''}">${q || '+'}</span></button></div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
   function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" loading="lazy">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
@@ -504,7 +558,7 @@
               </div>
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
-                <output>${q}</output>
+                <output class="${S.bumpId === m.id ? 'bump' : ''}">${q}</output>
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="1" ${off ? 'disabled' : ''} aria-label="Add one">+</button>
               </div>
             </article>`;
@@ -755,17 +809,17 @@
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
     <section class="rc-hero">
       <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
-      <b>${money(sum(live))}</b>
+      <b data-count="${sum(live)}" data-money="1">${money(sum(live))}</b>
       <div class="rc-split"><span><i class="dotc ok"></i>Paid ${money(sum(paid))}</span><span><i class="dotc wait"></i>Waiting ${money(sum(waiting))}</span></div>
       <div class="rc-bar" aria-hidden="true"><span style="width:${live.length ? (sum(paid) / Math.max(sum(live), 0.01)) * 100 : 0}%"></span></div>
     </section>
     <div class="rc-tiles">
-      <div class="tile"><small>Orders</small><b>${live.length}</b><span>${items} portions</span></div>
+      <div class="tile"><small>Orders</small><b data-count="${live.length}">${live.length}</b><span>${items} portions</span></div>
       <div class="tile"><small>Today</small><b>${todays.length}</b><span>${money(sum(todays))}</span></div>
       <div class="tile"><small>Avg order</small><b>${money(live.length ? sum(live) / live.length : 0)}</b><span>after deals</span></div>
     </div>
     <section class="sec"><div class="sec-h"><h3>Order status</h3><small>tap to open</small></div>
-      <div class="rc-status">${[['new', 'New', 'Confirm payment'], ['confirmed', 'Confirmed', 'To cook'], ['ready', 'Ready', 'To hand over'], ['collected', 'Collected', 'Done']].map(([k, l, h]) => `<button class="st-${k}" data-act="kstatus" data-v="${k}"><b>${st(k)}</b><span>${l}</span><small>${h}</small></button>`).join('')}</div>
+      <div class="rc-status">${[['new', 'New', 'Confirm payment'], ['confirmed', 'Confirmed', 'To cook'], ['ready', 'Ready', 'To hand over'], ['collected', 'Collected', 'Done']].map(([k, l, h]) => `<button class="st-${k}" data-act="kstatus" data-v="${k}"><b data-count="${st(k)}">${st(k)}</b><span>${l}</span><small>${h}</small></button>`).join('')}</div>
     </section>
     <section class="sec panel"><div class="sec-h"><h3>Orders per day</h3><small>last 14 days</small></div>${chart}</section>
     <section class="sec cols">
@@ -1058,20 +1112,31 @@
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
+    if (S.suppressClick) { S.suppressClick = false; if (b && b.closest('.tab-order')) return; }
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
-    if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
+    if (a === 'view') { S.view = b.dataset.v; S.enter = true; if (document.startViewTransition && !REDUCED) document.startViewTransition(() => render()); else render(); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
       S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
       // Orders live on the Joy Card page; "mine" opens it at the orders list.
       const toOrders = b.dataset.v === 'mine';
       if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
-      render();
-      const el = toOrders && S.authUser && document.getElementById('orders');
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 12 }); else window.scrollTo({ top: 0 });
+      S.enter = true;
+      const go = () => {
+        render();
+        const el = toOrders && S.authUser && document.getElementById('orders');
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 12 }); else window.scrollTo({ top: 0 });
+      };
+      if (document.startViewTransition && !REDUCED) document.startViewTransition(go); else go();
     }
-    else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'qty') {
+      const id = b.dataset.id, d = +b.dataset.d;
+      S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + d));
+      S.bumpId = id;
+      if (d > 0) flyToCart(b, id);
+      render();
+    }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
     else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
@@ -1216,7 +1281,8 @@
   if (!conf.supabaseUrl || !conf.supabaseAnonKey || !window.supabase) { S.noConfig = true; render(); return; }
   S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
   render();
-  Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
+  Promise.all([loadConfig(), loadSummary()]).then(() => {
+    S.enter = true; if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
     if (S.drawer && e.key === 'Escape') { S.drawer = false; render(); return; }
     if (S.setPw && e.key === 'Escape') { if (!S.forcePin) { S.setPw = false; render(); } return; }
@@ -1225,18 +1291,30 @@
     else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }
     else if (e.key === 'Escape') { S.pin = null; render(); }
   });
+  function openKitchenPad() {
+    if (S.pin || S.welcome >= 0) return;
+    try { navigator.vibrate && navigator.vibrate(30); } catch {}
+    S.drawer = false;
+    if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
+    render();
+  }
   // Easter egg: hold the logo (or tap it 5 times quickly) to open the kitchen PIN pad.
   (() => {
     const logo = document.querySelector('.logo');
     if (!logo) return;
     let holdT, taps = 0, tapT;
-    const open = () => {
-      clearTimeout(holdT); taps = 0;
-      if (S.pin || S.welcome >= 0) return;
-      try { navigator.vibrate && navigator.vibrate(30); } catch {}
-      if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
-      render();
-    };
+    const open = () => { clearTimeout(holdT); taps = 0; openKitchenPad(); };
+    // Hold the big middle Order button for 0.8 s (phones). The tab bar re-renders, so listen on #tabs.
+    const tabsEl = $('#tabs'); let fabT;
+    const fabOf = (e) => e.target.closest && e.target.closest('.tab-order');
+    tabsEl.addEventListener('pointerdown', (e) => {
+      const b = fabOf(e); if (!b || S.view !== 'customer') return;
+      b.querySelector('.fab')?.classList.add('holding');
+      clearTimeout(fabT); fabT = setTimeout(() => { S.suppressClick = true; b.querySelector('.fab')?.classList.remove('holding'); openKitchenPad(); }, 800);
+    });
+    const stopFab = () => { clearTimeout(fabT); tabsEl.querySelectorAll('.fab.holding').forEach((f) => f.classList.remove('holding')); };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tabsEl.addEventListener(ev, stopFab));
+    tabsEl.addEventListener('contextmenu', (e) => { if (fabOf(e)) e.preventDefault(); });
     logo.addEventListener('pointerdown', () => { clearTimeout(holdT); holdT = setTimeout(open, 800); });
     ['pointerup', 'pointerleave'].forEach((ev) => logo.addEventListener(ev, () => clearTimeout(holdT)));
     // Phones fire contextmenu on a long press; use it instead of the image menu.
