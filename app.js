@@ -84,7 +84,7 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
@@ -121,6 +121,13 @@
     }
     S.me = S.profile ? toCustomer(S.profile, o.data || [], r.data || []) : null;
     S.meLoaded = true;
+    const nowStatus = Object.fromEntries(ordersOf(S.me).map((o) => [o.id, o.status]));
+    if (S.prevStatus) for (const o of ordersOf(S.me)) if (o.status === 'ready' && S.prevStatus[o.id] && S.prevStatus[o.id] !== 'ready') {
+      const msg = `Your order ${o.code} is ready for pick-up: ${o.pickup}`;
+      toast(msg);
+      try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Stirring Up Joy', { body: msg, icon: 'icon-192.png' }); } catch {}
+    }
+    S.prevStatus = nowStatus;
     const seenKey = 'suj.stamps.' + S.uid, now = card(S.me).stamps, seen = store.get(seenKey);
     if (seen === null || seen === '' || now < +seen) store.set(seenKey, String(now));
     else if (now > +seen) { S.fresh = now - +seen; if (S.tab !== 'card') toast(`New Joy Card stamp! Open your card to see it.`); }
@@ -381,6 +388,7 @@
       <h2>Halo${first ? `,<br><b>${esc(first)}!</b>` : '!'}</h2>
       <p class="hb-sub">${open ? `Indonesian home cooking in London. Order before <b>${esc(when)}</b>.` : 'The next batch opens soon. Tell us what to cook!'}</p>
     </section>
+    ${ready ? `<button class="ready-card" data-act="tab" data-v="mine">${mascot('cheer', 52)}<span><b>Your order is ready!</b><small>${esc(active.find((o) => o.status === 'ready').pickup)}</small></span><i>›</i></button>` : ''}
     <h3 class="home-h">What would you like today?</h3>
     <div class="home-tiles">
       <button class="ht ht-pink" data-act="tab" data-v="order"><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
@@ -483,6 +491,22 @@
   function waText(o) {
     return `Hi Stirring Up Joy! Pre-order ${o.code}\n${o.lines.map((l) => `${l.qty}x ${l.name}`).join('\n')}\nPick-up: ${o.pickup}\nTotal: ${money(o.total)}\nName: ${o.name}`;
   }
+  function payPanel(o) {
+    if (o.status !== 'new') return '';
+    const p = cfg().payment || {};
+    if (o.paidClaimedAt) return `<div class="pay done"><b>Thanks! We’ll check your payment and confirm.</b><small>You told us you paid ${money(o.total)} · ${esc(fmtDate(o.paidClaimedAt))}</small></div>`;
+    const row = (label, val) => `<div class="pay-row"><span>${label}</span><b>${esc(val)}</b><button type="button" class="copy-btn" data-act="copyval" data-v="${esc(val)}" aria-label="Copy ${label}">Copy</button></div>`;
+    const bank = p.accountNumber ? `${p.accountName ? row('Name', p.accountName) : ''}${p.sortCode ? row('Sort code', p.sortCode) : ''}${row('Account', p.accountNumber)}${row('Reference', o.code)}` : '';
+    const link = /^https:\/\//.test(p.link || '') ? `<a class="btn small ghost" href="${esc(p.link)}" target="_blank" rel="noopener">Pay with ${esc(p.linkLabel || 'payment link')}</a>` : '';
+    if (!bank && !link) return `<div class="pay"><div class="pay-h"><b>Pay ${money(o.total)}</b></div><small class="hint">We’ll send payment details on WhatsApp.</small></div>`;
+    return `<div class="pay">
+      <div class="pay-h"><b>Pay ${money(o.total)}</b><small>${bank ? 'Bank transfer' : ''}</small></div>
+      ${bank}${link}
+      ${p.note ? `<p class="hint" style="margin:0">${esc(p.note)}</p>` : ''}
+      <button class="btn" data-act="paid" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>I’ve paid</button>
+    </div>`;
+  }
+  const readyText = (o) => `Hi ${o.name || ''}! Your Stirring Up Joy order ${o.code} is ready for pick-up: ${o.pickup}. See you soon!`;
   function confirmation(o) {
     const wa = (cfg().whatsapp || '').replace(/[^\d]/g, '');
     return `<section class="poster">
@@ -492,7 +516,8 @@
       <div class="meta"><span class="chip">${esc(o.pickup)}</span><span class="chip">${money(o.total)}</span></div>
     </section>
     <section class="sec panel" style="display:grid;gap:12px">
-      <p style="margin:0">We'll confirm on WhatsApp${cfg().whatsapp ? ` from <b>${esc(cfg().whatsapp)}</b>` : ''} and send payment details. Want to message us first?</p>
+      ${payPanel(o)}
+      <p style="margin:0">We'll confirm on WhatsApp${cfg().whatsapp ? ` from <b>${esc(cfg().whatsapp)}</b>` : ''} once your payment arrives. Want to message us?</p>
       <div class="copybox" id="watext">${esc(waText(o))}</div>
       <div class="row">
         ${wa ? `<a class="btn small" href="https://wa.me/${wa}?text=${encodeURIComponent(waText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}
@@ -566,7 +591,9 @@
         ${timeline(o)}
         <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
         <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}${o.useReward ? ' · Joy reward requested' : ''}</dd></div></dl>
+        ${payPanel(o)}
         ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
+        ${o.status === 'collected' || o.status === 'cancelled' ? `<div><button class="btn small" data-act="reorder" data-id="${esc(o.id)}">Order this again</button></div>` : ''}
         ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>` : ''}
         ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
       </article>`;
@@ -710,6 +737,8 @@
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
           <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote">${esc(o.note)}</div>` : ''}
+          ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
+          ${o.status === 'ready' && wa ? `<a class="btn small ok wa-ready" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener">WhatsApp: your order is ready</a>` : ''}
           ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
           <div class="row">
             ${o.status === 'new' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="confirmed" ${S.busy ? 'disabled' : ''}>Confirm (paid)</button>` : ''}
@@ -742,7 +771,7 @@
         const list = os.filter((o) => o.pickupId === p.id);
         const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
         return `<div class="panel"><div class="row" style="justify-content:space-between"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ready</button>` : ''}</div>
-          <div class="list" style="margin-top:8px">${list.map((o) => `<div class="lines"><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ')}</div>`).join('') || '<span class="hint">No orders</span>'}</div></div>`;
+          <div class="list" style="margin-top:8px">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''); return `<div class="lines bag"><span><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ')}</span>${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')}</a>` : ''}</div>`; }).join('') || '<span class="hint">No orders</span>'}</div></div>`;
       }).join('')}</div>
     </section>`}`;
   }
@@ -820,6 +849,8 @@
       pickups: (c.pickups || []).map((p) => `${p.label}${p.when ? ' | ' + p.when : ''}`).join('\n'),
       minItems: c.deal?.minItems ?? 3, off: c.deal?.off ?? 1, stamps: c.reward?.stamps ?? 6, rewardLabel: c.reward?.label || '',
       wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
+      payName: c.payment?.accountName || '', paySort: c.payment?.sortCode || '', payAcc: c.payment?.accountNumber || '',
+      payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '',
     };
   }
   function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
@@ -843,6 +874,19 @@
       </div>
       <label class="f">Dishes customers can vote for <span class="h">Comma-separated</span><textarea id="d-wish" data-d="wishlist" rows="2">${esc(d.wishlist)}</textarea></label>
     </div>
+    <section class="sec panel" style="display:grid;gap:12px">
+      <div class="sec-h" style="margin:0"><h3>Payment</h3><small>Shown on new orders</small></div>
+      <div class="grid2">
+        <label class="f">Account name<input type="text" id="d-pname" data-d="payName" value="${esc(d.payName)}"></label>
+        <div class="grid2">
+          <label class="f">Sort code<input type="text" id="d-psort" data-d="paySort" value="${esc(d.paySort)}" placeholder="00-00-00" inputmode="numeric"></label>
+          <label class="f">Account number<input type="text" id="d-pacc" data-d="payAcc" value="${esc(d.payAcc)}" inputmode="numeric"></label>
+        </div>
+        <label class="f">Payment link <span class="h">Optional, e.g. Monzo.me or PayPal.me (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://monzo.me/…"></label>
+        <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Monzo"></label>
+      </div>
+      <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
+    </section>
     <section class="sec panel">
       <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
       ${d.menu.map((m, i) => `<div class="edit-item">
@@ -875,6 +919,7 @@
       open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
       pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
+      payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
       menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, ...(m.photo ? { photo: m.photo } : {}) })),
     };
   }
@@ -986,6 +1031,23 @@
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
+    else if (a === 'copyval') { const v = b.dataset.v; try { navigator.clipboard.writeText(v).then(() => toast('Copied: ' + v), () => toast(v)); } catch { toast(v); } }
+    else if (a === 'paid') run(async () => {
+      must(await S.sb.from('orders').update({ paid_claimed_at: new Date().toISOString() }).eq('id', b.dataset.id).eq('status', 'new'));
+      if (S.lastOrder && S.lastOrder.id === b.dataset.id) S.lastOrder.paidClaimedAt = new Date().toISOString();
+      await loadMe();
+    }, 'Thanks! We’ll confirm once it arrives.');
+    else if (a === 'reorder') {
+      const o = ordersOf(S.me).find((x) => x.id === b.dataset.id);
+      if (!o) return;
+      if (!isOpen()) { toast('This batch is closed. Order again when the next one opens.'); return; }
+      const skipped = []; let added = 0; S.cart = {};
+      for (const l of o.lines || []) { const m = menu().find((x) => x.id === l.id && x.available); if (m) { S.cart[m.id] = Math.min(20, l.qty); added++; } else skipped.push(l.name); }
+      if (!added) { toast('None of these dishes are on this batch’s menu.'); return; }
+      S.tab = 'order'; S.lastOrder = null; render();
+      setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0);
+      toast(skipped.length ? `Added. Not on this batch: ${skipped.join(', ')}` : 'Added to your order. Check out when ready.');
+    }
     else if (a === 'google') {
       store.set('suj.tab', S.tab);
       run(async () => {

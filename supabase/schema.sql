@@ -319,3 +319,12 @@ begin
 end $$;
 revoke all on function public.unlock_admin(text) from public, anon;
 grant execute on function public.unlock_admin(text) to authenticated;
+
+-- ---------- "I've paid" from the order screen ----------
+-- A customer may stamp paid_claimed_at on their own order while it is new;
+-- only the kitchen moves it to confirmed after checking the payment.
+alter table public.orders add column paid_claimed_at timestamptz;
+grant update (paid_claimed_at) on public.orders to authenticated;
+create policy "mark own new order paid" on public.orders for update to authenticated
+  using (user_id = (select auth.uid()) and status = 'new')
+  with check (user_id = (select auth.uid()) and status = 'new');

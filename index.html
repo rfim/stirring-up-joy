@@ -608,6 +608,25 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .how[open] summary { margin-bottom: 6px; }
 @media (max-width: 899px) { .tabs.cust { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 900px) { .joy-layout > .joy { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: 80px; } .joy-layout > :not(.joy) { grid-column: 2; } }
+.pay { display: grid; gap: 8px; background: var(--butter); border-radius: 20px; padding: 14px; }
+.pay.done { background: var(--mint); }
+.pay.done small { color: var(--muted); }
+.pay-h { display: flex; justify-content: space-between; align-items: baseline; }
+.pay-h b { font-size: 18px; font-weight: 900; }
+.pay-h small { color: var(--muted); font-weight: 700; }
+.pay-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-items: center; gap: 8px; background: var(--card); border-radius: 14px; padding: 8px 8px 8px 12px; }
+.pay-row span { color: var(--muted); font-size: 13px; }
+.pay-row b { font-family: var(--body); font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; letter-spacing: .02em; overflow-wrap: anywhere; }
+.copy-btn { border: 0; background: var(--peach); color: var(--sambal); font-weight: 800; font-size: 13px; border-radius: 999px; padding: 6px 12px; }
+.paid-claim { background: var(--mint); color: var(--pandan); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.wa-ready { justify-self: start; text-decoration: none; }
+.lines.bag { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lines.bag .btn { flex: none; text-decoration: none; }
+.ready-card { width: 100%; margin-top: 14px; border: 0; border-radius: 24px; background: var(--mint); color: var(--ink); display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; text-align: left; box-shadow: var(--shadow-sm); }
+.ready-card span { flex: 1; display: grid; }
+.ready-card b { font-size: 17px; font-weight: 900; color: var(--pandan); }
+.ready-card small { color: var(--muted); }
+.ready-card i { font-style: normal; font-size: 28px; color: var(--pandan); }
 </style>
 </head>
 <body>

@@ -48,7 +48,7 @@ select id from auth.users where email = 'you@example.com';
 The kitchen opens on **Recap**: revenue (paid and waiting), order status, orders per day, top dishes and pick-up points, with a button to copy the recap for WhatsApp. It is built for a phone.
 
 ### 6. Before the first batch
-In **Admin → Menu & batch**, set the WhatsApp number, the close date and the pick-up times, and add dish photos.
+In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick-up times and the **Payment** details (bank account and an optional Monzo/PayPal link), and add dish photos. New orders show the payment details with the order code as reference; customers tap **I've paid** and the kitchen sees "Customer says paid" before confirming.
 
 ## How the rules are enforced
 
