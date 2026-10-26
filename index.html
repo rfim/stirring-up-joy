@@ -873,6 +873,19 @@ body.drawer-open { overflow: hidden; }
   .inv-no h2 { font-size: 20px; }
   .inv-actions .btn { flex: 1 1 45%; }
 }
+.mem-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.mem { background: var(--card); border-radius: 22px; padding: 14px; display: grid; gap: 10px; box-shadow: var(--shadow-sm); }
+.mem.has-reward { box-shadow: 0 0 0 2px var(--pandan), var(--shadow-sm); }
+.mem-h { display: flex; align-items: center; gap: 10px; }
+.mem-n { flex: 1; min-width: 0; display: grid; }
+.mem-n small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-h .btn { text-decoration: none; }
+.mem-stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.mem-stats b { color: var(--ink); font-weight: 900; }
+.mem-stamps { display: flex; align-items: center; gap: 6px; }
+.mem-stamps i { width: 18px; height: 18px; border-radius: 50%; background: var(--line); }
+.mem-stamps i.on { background: var(--kunyit); }
+.mem-stamps em { font-style: normal; font-weight: 900; font-size: 13px; margin-left: auto; }
 </style>
 </head>
 <body>

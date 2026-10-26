@@ -1025,18 +1025,21 @@
     const cs = S.customers.filter((c) => ordersOf(c).length).map((c) => ({ c, k: card(c), os: ordersOf(c).filter((o) => o.status !== 'cancelled') }));
     cs.sort((a, b) => b.k.ready - a.k.ready || b.k.stamps - a.k.stamps);
     if (!cs.length) return `<div class="empty"><b>No Joy Card members yet</b>Everyone who places a pre-order gets a card. Stamps are added when you mark an order collected.</div>`;
-    return `<p class="lede">${need()} stamps = ${esc(cfg().reward?.label || 'a free item')}. Mark a reward used when you hand it over.</p>
-    <div class="panel tablewrap"><table>
-      <thead><tr><th>Customer</th><th>WhatsApp</th><th class="num">Orders</th><th class="num">Spent</th><th class="num">Stamps</th><th>Reward</th></tr></thead>
-      <tbody>${cs.map(({ c, k, os }) => `<tr>
-        <td><b>${esc(c.name || 'Customer')}</b><br><span class="hint">${esc(c.hometown || '')}${c.hometown && c.area ? ' · ' : ''}${esc(c.area || '')}</span></td>
-        <td style="user-select:all">${esc(c.phone || '')}</td>
-        <td class="num">${os.length}</td>
-        <td class="num">${money(os.reduce((a, o) => a + (+o.total || 0), 0))}</td>
-        <td class="num">${k.onCard}/${need()}</td>
-        <td>${k.ready ? `<button class="btn small ok" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>${k.ready} ready · mark used</button>` : `<span class="hint">${k.redeemed} used</span>`}</td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
+    const n = need();
+    return `<p class="lede">${n} stamps = ${esc(cfg().reward?.label || 'a free item')}. Mark a reward used when you hand it over.</p>
+    <div class="mem-list">${cs.map(({ c, k, os }) => {
+      const wa = (c.phone || '').replace(/[^\d]/g, '');
+      return `<article class="mem ${k.ready ? 'has-reward' : ''}">
+        <div class="mem-h">
+          <span class="dr-avatar" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>
+          <div class="mem-n"><b>${esc(c.name || 'Customer')}</b><small>${esc(c.hometown || '')}${c.hometown && c.area ? ' · ' : ''}${esc(c.area || '')}</small></div>
+          ${wa ? `<a class="btn small ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(c.name || '')}">WhatsApp</a>` : ''}
+        </div>
+        <div class="mem-stats"><span><b>${os.length}</b> orders</span><span><b>${money(os.reduce((a, o) => a + (+o.total || 0), 0))}</b> spent</span><span><b>${k.redeemed}</b> rewards used</span></div>
+        <div class="mem-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < k.onCard ? 'on' : ''}"></i>`).join('')}<em>${k.onCard}/${n}</em></div>
+        ${k.ready ? `<button class="btn ok" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used${k.ready > 1 ? ` (${k.ready})` : ''}</button>` : ''}
+      </article>`;
+    }).join('')}</div>`;
   }
 
   function newDraft() {
