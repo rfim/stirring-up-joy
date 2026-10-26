@@ -28,7 +28,7 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
@@ -87,7 +87,7 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
@@ -164,6 +164,8 @@
     renderPin();
     renderPw();
     renderDrawer();
+    renderPaySheet();
+    renderInvoice();
     afterRender();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
@@ -311,6 +313,14 @@
   // ---------- motion ----------
   const REDUCED = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
   const PAGE_ANIMS = ['rise', 'slide-l', 'slide-r', 'zoom', 'flip', 'blur', 'pop', 'swing'];
+  // Cross-fade between pages where supported. A cancelled transition (e.g. the viewport resized) is harmless, so swallow it.
+  function withTransition(fn) {
+    if (!document.startViewTransition || REDUCED) { fn(); return; }
+    try {
+      const vt = document.startViewTransition(fn);
+      [vt.ready, vt.finished, vt.updateCallbackDone].forEach((pr) => pr && pr.catch(() => {}));
+    } catch { fn(); }
+  }
   function afterRender() {
     const main = $('#main');
     if (S.enter && !REDUCED) {
@@ -351,6 +361,74 @@
       { transform: `translate(${dx}px, ${dy}px) scale(.35)`, opacity: .9 },
     ], { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' });
     anim.onfinish = () => dot.remove();
+  }
+  const PAY_METHODS = { bank: 'Bank transfer', cash: 'Cash', link: 'Monzo / PayPal' };
+  function findOrder(id) {
+    for (const c of S.customers) { const o = c.orders?.[id]; if (o) return { ...o, id, name: o.name || c.name, phone: c.phone, customer: c }; }
+    const o = S.me?.orders?.[id]; return o ? { ...o, id, name: o.name || S.me.name, phone: S.me.phone } : null;
+  }
+  function renderPaySheet() {
+    const el = $('#paysheet');
+    const o = S.paySheet && findOrder(S.paySheet.id);
+    el.hidden = !o || S.view !== 'kitchen';
+    if (el.hidden) return;
+    const f = S.paySheet;
+    el.innerHTML = `<form class="pin-card sheet" data-form="record-pay" role="dialog" aria-modal="true" aria-labelledby="ps-title">
+      <button type="button" class="wl-skip" data-act="pay-close">Close</button>
+      <h2 id="ps-title">Record payment</h2>
+      <p class="hint" style="margin:0"><span class="code">${esc(o.code)}</span> · ${esc(o.name || '')} · total ${money(o.total)}</p>
+      ${o.paidClaimedAt ? `<div class="paid-claim" style="width:100%"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))}</div>` : ''}
+      <div class="pay-methods" role="radiogroup" aria-label="Payment method">${Object.entries(PAY_METHODS).map(([k, l]) => `<button type="button" role="radio" aria-checked="${f.method === k}" data-act="pay-method" data-v="${k}">${l}</button>`).join('')}</div>
+      <label class="f" style="width:100%">Amount received (£)<input type="number" id="ps-amount" data-ps="amount" min="0" step="0.01" value="${esc(f.amount)}" inputmode="decimal"></label>
+      <button class="btn" type="submit" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Record payment & confirm'}</button>
+    </form>`;
+  }
+  function invoiceText(o) {
+    const p = cfg().payment || {};
+    return [`INVOICE ${o.code} · Stirring Up Joy`, `Date: ${fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`, `Bill to: ${o.name || ''}`, '',
+      ...(o.lines || []).map((l) => `${l.qty} x ${l.name}  ${money(l.qty * l.price)}`),
+      ...(o.discount ? [`Pre-order deal  -${money(o.discount)}`] : []), `TOTAL  ${money(o.total)}`, '',
+      o.paidAt ? `PAID ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}` : ['confirmed', 'ready', 'collected'].includes(o.status) ? 'PAID' : p.accountNumber ? `Please pay to ${p.accountName || ''} · ${p.sortCode || ''} · ${p.accountNumber} · reference ${o.code}` : 'Payment details on WhatsApp',
+      `Pick-up: ${o.pickup}`].join('\n');
+  }
+  function renderInvoice() {
+    const el = $('#invoice');
+    const o = S.invoice && findOrder(S.invoice);
+    el.hidden = !o;
+    document.body.classList.toggle('printing-invoice', !!o);
+    if (!o) return;
+    const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status);
+    const wa = (o.phone || '').replace(/[^\d]/g, '');
+    const kitchen = S.view === 'kitchen';
+    el.innerHTML = `<div class="inv-wrap" role="dialog" aria-modal="true" aria-labelledby="inv-title">
+      <article class="inv">
+        <header class="inv-h">
+          <img src="icon-192.png" alt="" width="56" height="56">
+          <div><b class="inv-brand">Stirring Up Joy</b><small>Indonesian home cooking · London</small></div>
+          <div class="inv-no"><h2 id="inv-title">Invoice</h2><span class="code">${esc(o.code)}</span></div>
+        </header>
+        <div class="inv-meta">
+          <div><small>Bill to</small><b>${esc(o.name || '')}</b>${o.phone ? `<span>${esc(o.phone)}</span>` : ''}</div>
+          <div><small>Date</small><b>${esc(fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }))}</b><span>${esc(o.batchTitle || '')}</span></div>
+          <div><small>Pick-up</small><b>${esc(String(o.pickup || '').split(' · ')[0])}</b><span>${esc(String(o.pickup || '').split(' · ').slice(1).join(' · '))}</span></div>
+        </div>
+        <table class="inv-t"><thead><tr><th>Dish</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+          <tbody>${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td><td class="num">${money(l.price)}</td><td class="num">${money(l.qty * l.price)}</td></tr>`).join('')}</tbody>
+          <tfoot>${o.discount ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr><tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
+        </table>
+        <div class="inv-pay">
+          <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
+          <div>${o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${esc(fmtDate(o.paidAt))}.` : paid ? 'Paid. Thank you!' : p.accountNumber ? `Please pay to <b>${esc(p.accountName || '')}</b> · sort code <b>${esc(p.sortCode || '')}</b> · account <b>${esc(p.accountNumber)}</b> · reference <b>${esc(o.code)}</b>.` : 'Payment details are sent on WhatsApp.'}</div>
+        </div>
+        <footer class="inv-f">Terima kasih! Follow @StirringUp_Joy for the next pre-order.</footer>
+      </article>
+      <div class="inv-actions">
+        <button class="btn" data-act="invoice-print">Print / Save PDF</button>
+        ${kitchen && wa ? `<a class="btn ok" href="https://wa.me/${wa}?text=${encodeURIComponent(invoiceText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}
+        <button class="btn ghost" data-act="invoice-copy">Copy as text</button>
+        <button class="btn ghost" data-act="invoice-close">Close</button>
+      </div>
+    </div>`;
   }
   function renderCartbar() {
     const bar = $('#cartbar');
@@ -710,6 +788,7 @@
         <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}${o.useReward ? ' · Joy reward requested' : ''}</dd></div></dl>
         ${payPanel(o)}
         ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
+        ${o.status !== 'cancelled' ? `<div><button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button></div>` : ''}
         ${o.status === 'collected' || o.status === 'cancelled' ? `<div><button class="btn small" data-act="reorder" data-id="${esc(o.id)}">Order this again</button></div>` : ''}
         ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>` : ''}
         ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
@@ -854,11 +933,13 @@
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
           <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote">${esc(o.note)}</div>` : ''}
+          ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
           ${o.status === 'ready' && wa ? `<a class="btn small ok wa-ready" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener">WhatsApp: your order is ready</a>` : ''}
           ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
           <div class="row">
-            ${o.status === 'new' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="confirmed" ${S.busy ? 'disabled' : ''}>Confirm (paid)</button>` : ''}
+            ${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Record payment</button>` : ''}
+            <button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button>
             ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>Ready for pick-up</button>` : ''}
             ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>Collected · give stamp</button>` : ''}
             ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
@@ -1118,13 +1199,22 @@
     const f = e.target.dataset.form;
     if (f === 'signin-pw') { e.preventDefault(); passwordSubmit(); }
     else if (f === 'setpw') { e.preventDefault(); savePassword(); }
+    else if (f === 'record-pay') {
+      e.preventDefault();
+      const ps = S.paySheet, amount = Math.round(parseFloat(ps.amount) * 100) / 100;
+      if (!(amount >= 0)) { toast('Enter the amount received.'); return; }
+      run(async () => {
+        must(await S.sb.from('orders').update({ status: 'confirmed', paid_method: ps.method, paid_amount: amount, paid_at: new Date().toISOString() }).eq('id', ps.id));
+        S.paySheet = null; await Promise.all([loadAdmin(), loadMe()]);
+      }, 'Payment recorded. Order confirmed.');
+    }
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (S.suppressClick) { S.suppressClick = false; if (b && b.closest('.tab-order')) return; }
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
-    if (a === 'view') { S.view = b.dataset.v; S.enter = true; if (document.startViewTransition && !REDUCED) document.startViewTransition(() => render()); else render(); window.scrollTo({ top: 0 }); }
+    if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
       S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
@@ -1137,7 +1227,7 @@
         const el = toOrders && S.authUser && document.getElementById('orders');
         if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 12 }); else window.scrollTo({ top: 0 });
       };
-      if (document.startViewTransition && !REDUCED) document.startViewTransition(go); else go();
+      withTransition(go);
     }
     else if (a === 'qty') {
       const id = b.dataset.id, d = +b.dataset.d;
@@ -1160,6 +1250,13 @@
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
+    else if (a === 'pay-open') { const o = findOrder(b.dataset.o); if (o) { S.paySheet = { id: o.id, method: o.paidClaimedAt ? 'bank' : 'bank', amount: String(o.total) }; render(); } }
+    else if (a === 'pay-close') { S.paySheet = null; render(); }
+    else if (a === 'pay-method') { S.paySheet.method = b.dataset.v; render(); }
+    else if (a === 'invoice-open') { S.invoice = b.dataset.o; S.drawer = false; render(); }
+    else if (a === 'invoice-close') { S.invoice = null; render(); }
+    else if (a === 'invoice-print') { try { window.print(); } catch { toast('Use your browser’s Print to save the invoice.'); } }
+    else if (a === 'invoice-copy') { const o = findOrder(S.invoice); if (o) { const txt = invoiceText(o); try { navigator.clipboard.writeText(txt).then(() => toast('Invoice copied'), () => toast('Couldn’t copy. Long-press to select instead.')); } catch { toast('Couldn’t copy.'); } } }
     else if (a === 'drawer-open') { S.drawer = true; render(); }
     else if (a === 'drawer-close') { S.drawer = false; render(); }
     else if (a === 'copyval') { const v = b.dataset.v; try { navigator.clipboard.writeText(v).then(() => toast('Copied: ' + v), () => toast(v)); } catch { toast(v); } }
@@ -1245,6 +1342,7 @@
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
+    else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }
     else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; }
@@ -1295,6 +1393,8 @@
     S.enter = true; if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
     if (S.drawer && e.key === 'Escape') { S.drawer = false; render(); return; }
+    if (S.invoice && e.key === 'Escape') { S.invoice = null; render(); return; }
+    if (S.paySheet && e.key === 'Escape') { S.paySheet = null; render(); return; }
     if (S.setPw && e.key === 'Escape') { if (!S.forcePin) { S.setPw = false; render(); } return; }
     if (!S.pin) return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }

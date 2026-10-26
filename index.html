@@ -824,6 +824,55 @@ body.drawer-open { overflow: hidden; }
   body[data-view="customer"] .cartbar { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
   body[data-view="customer"] .wrap { padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
 }
+/* payment sheet and invoice */
+#paysheet, #invoice { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; overflow-y: auto; background: rgba(43, 29, 22, .55);
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+#paysheet[hidden], #invoice[hidden] { display: none; }
+.sheet { width: min(100%, 400px); }
+.pay-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.pay-methods button { border: 2px solid var(--line); background: var(--paper); border-radius: 14px; padding: 10px 6px; font-weight: 800; font-size: 13px; color: var(--ink); }
+.pay-methods button[aria-checked="true"] { border-color: var(--pandan); background: var(--mint); color: var(--pandan); }
+.inv-wrap { width: min(100%, 640px); display: grid; gap: 12px; }
+.inv { background: #fff; color: #2b1d16; border-radius: 20px; padding: 28px; display: grid; gap: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .3); font-variant-numeric: tabular-nums; }
+.inv-h { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #f1e6da; padding-bottom: 16px; }
+.inv-h img { border-radius: 50%; }
+.inv-h > div:nth-child(2) { flex: 1; display: grid; }
+.inv-brand { font-family: var(--script); font-weight: 400; font-size: 26px; }
+.inv-h small { color: #8c7869; }
+.inv-no { text-align: right; }
+.inv-no h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 24px; color: #e0532e; letter-spacing: .04em; text-transform: uppercase; }
+.inv-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.inv-meta div { display: grid; gap: 2px; min-width: 0; }
+.inv-meta small { color: #8c7869; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.inv-meta span { color: #8c7869; font-size: 13px; }
+.inv-t { width: 100%; border-collapse: collapse; font-size: 14px; }
+.inv-t th { text-align: left; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #8c7869; border-bottom: 1px solid #f1e6da; padding: 8px 6px; }
+.inv-t td { padding: 9px 6px; border-bottom: 1px solid #f7efe6; }
+.inv-t .num { text-align: right; }
+.inv-t tfoot td { border: 0; color: #8c7869; }
+.inv-t .inv-total td { color: #2b1d16; font-weight: 900; font-size: 18px; border-top: 2px solid #2b1d16; }
+.inv-pay { display: flex; gap: 14px; align-items: center; background: #faf6f1; border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+.inv-stamp { flex: none; font-weight: 900; letter-spacing: .12em; font-size: 15px; color: #e0532e; border: 3px solid currentColor; border-radius: 10px; padding: 4px 10px; transform: rotate(-8deg); }
+.inv-stamp.paid { color: #2f8f5b; }
+.inv-f { color: #8c7869; font-size: 13px; text-align: center; }
+.inv-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.inv-actions .btn { text-decoration: none; }
+@media (max-width: 560px) { .inv { padding: 18px; } .inv-meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .inv-h { flex-wrap: wrap; } }
+@media print {
+  body.printing-invoice > *:not(#invoice) { display: none !important; }
+  body.printing-invoice #invoice { position: static; background: #fff; padding: 0; display: block; overflow: visible; }
+  body.printing-invoice .inv-actions { display: none; }
+  body.printing-invoice .inv { box-shadow: none; border-radius: 0; }
+  body.printing-invoice::before { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) { .inv { animation: card-pop .4s cubic-bezier(.2, .9, .3, 1.2); } .inv-stamp { animation: stamp-in .5s .25s cubic-bezier(.2, .9, .3, 1.6) both; } @keyframes stamp-in { from { transform: scale(2.4) rotate(-20deg); opacity: 0; } } }
+@media (max-width: 560px) {
+  #invoice { place-items: start center; padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .inv-brand { font-size: 21px; white-space: nowrap; }
+  .inv-h small { font-size: 12px; }
+  .inv-no h2 { font-size: 20px; }
+  .inv-actions .btn { flex: 1 1 45%; }
+}
 </style>
 </head>
 <body>
@@ -846,6 +895,8 @@ body.drawer-open { overflow: hidden; }
 <div id="pinpad" hidden></div>
 <div id="pwdlg" hidden></div>
 <div id="drawer" hidden></div>
+<div id="paysheet" hidden></div>
+<div id="invoice" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
