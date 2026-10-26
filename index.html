@@ -360,6 +360,28 @@ code { font-family: var(--mono); font-size: .9em; }
 .ometa dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
 .ometa dd { margin: 0; font-weight: 600; }
 .ometa div:last-child { text-align: right; }
+
+/* ready status, welcome, fresh stamps */
+.pill.ready { color: var(--pandan); background: var(--mint); border-color: transparent; }
+.steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tabs .dot { text-transform: uppercase; }
+#welcome { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(46, 28, 18, .45); }
+#welcome[hidden] { display: none; }
+.wl-card { position: relative; width: min(100%, 400px); background: var(--card); border-radius: 28px; padding: 28px 24px 22px; text-align: center; display: grid; gap: 10px; justify-items: center; box-shadow: 0 24px 60px rgba(46, 28, 18, .3);
+  background-image: radial-gradient(circle at 15% 12%, var(--butter) 0 46px, transparent 47px), radial-gradient(circle at 92% 30%, var(--mint) 0 30px, transparent 31px), radial-gradient(circle at 80% 8%, var(--blush) 0 16px, transparent 17px); }
+.wl-card h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 400; font-size: 30px; color: var(--sambal); text-wrap: balance; }
+.wl-card p { margin: 0; color: var(--muted); max-width: 32ch; }
+.wl-card .btn { width: 100%; margin-top: 6px; }
+.wl-skip { position: absolute; top: 14px; right: 16px; border: 0; background: none; color: var(--muted); font-weight: 600; }
+.wl-dots { display: flex; gap: 6px; margin-top: 4px; }
+.wl-dots span { width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width .2s; }
+.wl-dots span.on { width: 22px; background: var(--sambal); }
+@media (prefers-reduced-motion: no-preference) {
+  .wl-card { animation: wl-in .35s cubic-bezier(.2, .9, .3, 1.2); }
+  @keyframes wl-in { from { transform: translateY(24px) scale(.96); opacity: 0; } }
+  .stamp.fresh { animation: stamp-pop .9s cubic-bezier(.2, .9, .3, 1.4) .2s both; box-shadow: 0 0 0 4px #fff6, 0 0 24px #f3c45a; }
+  @keyframes stamp-pop { 0% { transform: scale(2.2) rotate(-30deg); opacity: 0; } 60% { transform: scale(.9) rotate(-4deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }
+}
 </style>
 </head>
 <body>
@@ -378,6 +400,7 @@ code { font-family: var(--mono); font-size: .9em; }
 </div>
 <div class="cartbar" id="cartbar" hidden></div>
 <div id="toast" role="status" hidden></div>
+<div id="welcome" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>

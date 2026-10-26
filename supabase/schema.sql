@@ -69,7 +69,7 @@ create table public.orders (
   name text not null default '' check (char_length(name) <= 80),
   note text not null default '' check (char_length(note) <= 500),
   use_reward boolean not null default false,
-  status text not null default 'new' check (status in ('new', 'confirmed', 'collected', 'cancelled')),
+  status text not null default 'new' check (status in ('new', 'confirmed', 'ready', 'collected', 'cancelled')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -2,7 +2,8 @@
 // Data lives in Supabase (see supabase/schema.sql); prices, stamps and
 // permissions are enforced there, this page only displays and asks.
 (() => {
-  const STATUS = { new: 'New', confirmed: 'Confirmed', collected: 'Collected', cancelled: 'Cancelled' };
+  const STATUS = { new: 'New', confirmed: 'Confirmed', ready: 'Ready for pick-up', collected: 'Collected', cancelled: 'Cancelled' };
+  const OPEN_STATUSES = ['new', 'confirmed', 'ready'];
   const FAN = 'Not Indonesian, I just love the food';
   const PROVINCES = [FAN, 'Indonesian, grew up abroad', 'Aceh', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Jambi', 'Sumatera Selatan', 'Bengkulu', 'Lampung', 'Bangka Belitung', 'Kepulauan Riau', 'DKI Jakarta', 'Jawa Barat', 'Banten', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Bali', 'NTB', 'NTT', 'Kalimantan', 'Sulawesi', 'Maluku', 'Papua'];
   const svg = (d) => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -18,7 +19,7 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'order', ktab: 'orders', batchFilter: 'current',
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1,
   };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -102,6 +103,9 @@
     S.profile = p.data || null;
     S.me = S.profile ? toCustomer(S.profile, o.data || [], r.data || []) : null;
     S.meLoaded = true;
+    const seenKey = 'suj.stamps.' + S.uid, now = card(S.me).stamps, seen = store.get(seenKey);
+    if (seen === null || seen === '' || now < +seen) store.set(seenKey, String(now));
+    else if (now > +seen) { S.fresh = now - +seen; if (S.tab !== 'card') toast(`New Joy Card stamp! Open your card to see it.`); }
     if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; }
   }
   async function loadAdmin() {
@@ -128,6 +132,7 @@
     renderAccount(); renderTabs();
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
+    renderWelcome();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
@@ -140,11 +145,34 @@
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
       ? [['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
-      : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready], ['mine', 'My orders'], ['home', 'What should we cook?']];
+      : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready || (S.fresh ? 'new' : 0)], ['mine', 'My orders', S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0], ['home', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { order: 'Order', card: 'Joy Card', mine: 'Orders', home: 'Cook next' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
     $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${S.view === 'kitchen' ? '' : ICONS[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
+  }
+  function renderWelcome() {
+    const el = $('#welcome');
+    const show = S.welcome >= 0 && S.view === 'customer' && !!S.config;
+    el.hidden = !show;
+    if (!show) return;
+    const c = cfg(), d = deal(), n = need();
+    const picks = (c.pickups || []).map((p) => esc(p.label.replace(/\s*\(.*\)/, ''))).join(', ').replace(/, ([^,]*)$/, ' or $1');
+    const slides = [
+      ['happy', 'Halo! I’m Joy.', `Stirring Up Joy cooks Indonesian home food in London in small batches. Pre-order before the batch closes and we cook it fresh for you.`],
+      ['wow', 'Pick up near you', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` Order ${+d.minItems} or more dishes and get ${money(d.off)} off.` : ''}`],
+      ['cheer', 'Collect Joy Card stamps', `Every collected order earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
+    ];
+    const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
+    el.innerHTML = `<div class="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
+      <button class="wl-skip" data-act="welcome-done">Skip</button>
+      <div class="wl-joy">${mascot(mood, 120)}</div>
+      <h2 id="wl-title">${title}</h2>
+      <p>${body}</p>
+      <div class="wl-dots" aria-hidden="true">${slides.map((_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div>
+      <button class="btn" id="wl-next" data-act="${last ? 'welcome-done' : 'welcome-next'}">${last ? 'Start ordering' : 'Next'}</button>
+    </div>`;
+    setTimeout(() => document.getElementById('wl-next')?.focus({ preventScroll: true }), 0);
   }
   function renderCartbar() {
     const bar = $('#cartbar');
@@ -202,7 +230,7 @@
       <div class="dm-bar" aria-hidden="true">${Array.from({ length: min }, (_, i) => `<span class="${i < filled ? 'on' : ''}"></span>`).join('')}</div>
     </div>`;
   }
-  const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid and on the cooking list'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
+  const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid and on the cooking list'], ['ready', 'Ready', 'Come and pick it up'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
   function timeline(o) {
     if (o.status === 'cancelled') return `<p class="hint" style="margin:0">This order was cancelled.</p>`;
     const at = STEPS.findIndex((x) => x[0] === o.status);
@@ -354,12 +382,12 @@
         <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
       </div>
       <div class="stamps" style="--n:${Math.min(n, 8)}">
-        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
       </div>
       <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
       ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
     </section>
-    <section class="sec">${c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
+    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a free item')}.`) : c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
     <section class="sec">
       <div class="sec-h"><h3>How it works</h3></div>
       <div class="panel" style="display:grid;gap:8px">
@@ -377,8 +405,8 @@
     const orders = ordersOf(S.me);
     if (!orders.length) return `<div class="empty"><b>No orders yet</b>Your pre-orders and their status show up here.<br><br><button class="btn small" data-act="tab" data-v="order">Order now</button></div>`;
     const ratings = S.me?.ratings || {};
-    const active = orders.filter((o) => o.status === 'new' || o.status === 'confirmed');
-    const past = orders.filter((o) => !(o.status === 'new' || o.status === 'confirmed'));
+    const active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
+    const past = orders.filter((o) => !OPEN_STATUSES.includes(o.status));
     const toRate = past.filter((o) => o.status === 'collected' && !ratings[o.id]).length;
     const seg = S.seg || (active.length ? 'active' : 'past');
     const shown = seg === 'active' ? active : past;
@@ -485,9 +513,10 @@
           ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
           <div class="row">
             ${o.status === 'new' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="confirmed" ${S.busy ? 'disabled' : ''}>Confirm (paid)</button>` : ''}
-            ${o.status === 'confirmed' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>Collected · give stamp</button>` : ''}
-            ${o.status === 'new' || o.status === 'confirmed' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
-            ${o.status === 'collected' || o.status === 'cancelled' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="${o.status === 'collected' ? 'confirmed' : 'new'}" ${S.busy ? 'disabled' : ''}>Undo</button>` : ''}
+            ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>Ready for pick-up</button>` : ''}
+            ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>Collected · give stamp</button>` : ''}
+            ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
+            ${o.status !== 'new' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="${{ confirmed: 'new', ready: 'confirmed', collected: 'ready', cancelled: 'new' }[o.status]}" ${S.busy ? 'disabled' : ''}>Undo</button>` : ''}
           </div>
         </article>`;
       }).join('')}
@@ -511,7 +540,8 @@
     <section class="sec"><div class="sec-h"><h3>Bags per pick-up point</h3></div>
       <div class="cols">${pickups.map((p) => {
         const list = os.filter((o) => o.pickupId === p.id);
-        return `<div class="panel"><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span>
+        const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
+        return `<div class="panel"><div class="row" style="justify-content:space-between"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ready</button>` : ''}</div>
           <div class="list" style="margin-top:8px">${list.map((o) => `<div class="lines"><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ')}</div>`).join('') || '<span class="hint">No orders</span>'}</div></div>`;
       }).join('')}</div>
     </section>`}`;
@@ -703,8 +733,11 @@
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
     if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
-    else if (a === 'tab') { if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'tab') {
+      if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; } if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
     else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'welcome-next') { S.welcome++; render(); }
+    else if (a === 'welcome-done') { S.welcome = -1; store.set('suj.welcomed', '1'); render(); }
     else if (a === 'seg') { S.seg = b.dataset.v; render(); }
     else if (a === 'jump') { const el = document.getElementById(b.dataset.v); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - (matchMedia('(min-width: 900px)').matches ? 90 : 120), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -743,6 +776,7 @@
       }, 'Saved. Terima kasih!');
     }
     else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
+    else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
     else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.draft.menu.at(-1)?.category || '', available: true }); render(); }
     else if (a === 'del-item') { S.draft.menu.splice(+b.dataset.i, 1); render(); }
@@ -801,7 +835,8 @@
   if (!conf.supabaseUrl || !conf.supabaseAnonKey || !window.supabase) { S.noConfig = true; render(); return; }
   S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
   render();
-  Promise.all([loadConfig(), loadSummary()]).then(render);
+  Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); render(); } });
   let lastUid;
   S.sb.auth.onAuthStateChange((_ev, session) => {
     const u = session?.user || null;
