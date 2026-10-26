@@ -34,6 +34,7 @@
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
   const CAP = window.Capacitor;
   const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+  const KITCHEN_EMAIL = 'kitchen@stirringupjoy.app';
   const APK_URL = 'https://github.com/rfim/stirring-up-joy/releases/download/android-latest/stirring-up-joy.apk';
   const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
@@ -268,9 +269,7 @@
     el.hidden = !S.pin;
     if (!S.pin) return;
     const p = S.pin;
-    const body = !S.authUser
-      ? `<p>Sign in with your email first, then hold the logo again.</p>${signIn('Sign in to open the kitchen')}`
-      : `<div class="pin-dots ${p.shake ? 'shake' : ''}" aria-label="${p.code.length} of 6 digits">${Array.from({ length: 6 }, (_, i) => `<span class="${i < p.code.length ? 'on' : ''}"></span>`).join('')}</div>
+    const body = `<div class="pin-dots ${p.shake ? 'shake' : ''}" aria-label="${p.code.length} of 6 digits">${Array.from({ length: 6 }, (_, i) => `<span class="${i < p.code.length ? 'on' : ''}"></span>`).join('')}</div>
          <p class="pin-msg ${p.msg ? 'err' : ''}" role="status">${esc(p.msg || 'Enter the kitchen PIN')}</p>
          <div class="pin-keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => k ? `<button data-act="pin-key" data-v="${k}" ${p.busy ? 'disabled' : ''} aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '⌫' : k}</button>` : '<span></span>').join('')}</div>`;
     el.innerHTML = `<div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="pin-title">
@@ -288,7 +287,17 @@
     render();
     if (p.code.length < 6) return;
     p.busy = true; render();
-    const { data, error } = await S.sb.rpc('unlock_admin', { pin: p.code });
+    // Signed out: the PIN is the password of the shared Kitchen account (an admin).
+    // Signed in: the server checks the PIN and makes this account an admin.
+    let data, error;
+    if (!S.authUser) {
+      ({ error } = await S.sb.auth.signInWithPassword({ email: KITCHEN_EMAIL, password: 'suj-kitchen:' + p.code }));
+      data = error ? (/rate|too many/i.test(error.message || '') ? 'locked' : /invalid login/i.test(error.message || '') ? 'wrong' : null) : 'ok';
+      if (data === 'wrong' || data === 'locked') error = null;
+      if (!error && data === 'ok') { p.busy = false; S.pin = null; S.goKitchen = true; render(); return; }
+    } else {
+      ({ data, error } = await S.sb.rpc('unlock_admin', { pin: p.code }));
+    }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
       S.pin = null; S.admin = true; S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true;
@@ -296,7 +305,7 @@
       return;
     }
     p.shake = true;
-    p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait 15 minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
+    p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait a few minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
     render();
   }
   // ---------- motion ----------
@@ -1270,6 +1279,7 @@
       const back = store.get('suj.tab'); if (back) { S.tab = back; store.set('suj.tab', ''); }
     }
     if (!S.admin) S.view = 'customer';
+    if (S.goKitchen) { S.goKitchen = false; if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true; toast('Selamat datang di dapur! Welcome to the kitchen.'); } else toast('Couldn’t open the kitchen. Try again.'); }
     render();
     await Promise.all([loadMe(), loadAdmin()]);
     render();

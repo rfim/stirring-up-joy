@@ -36,7 +36,11 @@ Pages publishes from GitHub Actions (**Settings → Pages → Source: GitHub Act
 You can also run it by hand from the **Actions** tab.
 
 ### 5. Open the kitchen (admin)
-Sign in on the site, then **hold the logo for about a second**. A PIN pad opens; the right PIN makes that account an admin and opens the kitchen. The PIN is only stored as a hash in Supabase (see the end of `schema.sql` to change it), and five wrong tries lock that account out for 15 minutes.
+Use the hidden shortcut (see the owner's notes) to open the PIN pad. Signed out, the right PIN signs in to the shared **Kitchen** account (`kitchen@stirringupjoy.app`, an admin) and opens the kitchen; signed in, it makes that account an admin. To change the PIN, update both the `admin_pin` hash (end of `schema.sql`) and the Kitchen account's password, which is `suj-kitchen:` followed by the PIN:
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('suj-kitchen:<PIN>', extensions.gen_salt('bf', 10)) where email = 'kitchen@stirringupjoy.app';
+``` The PIN is only stored as a hash in Supabase (see the end of `schema.sql` to change it), and five wrong tries lock that account out for 15 minutes.
 
 You can also make someone admin directly in the SQL Editor:
 
