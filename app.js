@@ -5,6 +5,13 @@
   const STATUS = { new: 'New', confirmed: 'Confirmed', collected: 'Collected', cancelled: 'Cancelled' };
   const FAN = 'Not Indonesian, I just love the food';
   const PROVINCES = [FAN, 'Indonesian, grew up abroad', 'Aceh', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Jambi', 'Sumatera Selatan', 'Bengkulu', 'Lampung', 'Bangka Belitung', 'Kepulauan Riau', 'DKI Jakarta', 'Jawa Barat', 'Banten', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Bali', 'NTB', 'NTT', 'Kalimantan', 'Sulawesi', 'Maluku', 'Papua'];
+  const svg = (d) => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICONS = {
+    order: svg('<path d="M3 11h18a9 6 0 0 1-18 0z"/><path d="M2 11h20M10 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/>'),
+    card: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
+    mine: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+    home: svg('<path d="M12 21s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
+  };
   const AREAS = ['Central London', 'North London', 'East London', 'South London', 'West London', 'Outside London'];
   const S = {
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
@@ -117,6 +124,7 @@
     const active = document.activeElement, aid = active && active.id;
     let selS, selE; try { selS = active.selectionStart; selE = active.selectionEnd; } catch {}
     $('#wrap').classList.toggle('wide', S.view === 'kitchen');
+    document.body.dataset.view = S.view;
     renderAccount(); renderTabs();
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
@@ -134,7 +142,9 @@
       ? [['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
       : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready], ['mine', 'My orders'], ['home', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
-    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${label}${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
+    const short = { order: 'Order', card: 'Joy Card', mine: 'Orders', home: 'Cook next' };
+    $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
+    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${S.view === 'kitchen' ? '' : ICONS[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
   }
   function renderCartbar() {
     const bar = $('#cartbar');
@@ -160,7 +170,7 @@
     if (S.noConfig) return `<div class="empty"><b>This site isn't connected to its database yet</b>Add the Supabase URL and anon key to <code>config.js</code>. The README explains each step.</div>`;
     if (!S.configLoaded) return skeleton();
     if (!S.config) return `<div class="empty"><b>No pre-order is set up yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
-    if (S.tab === 'card') return joyCard();
+    if (S.tab === 'card') return `<div class="joy-layout">${joyCard()}</div>`;
     if (S.tab === 'mine') return myOrders();
     if (S.tab === 'home') return tasteOfHome();
     return orderPage();
@@ -175,7 +185,7 @@
     const lines = cartLines(), t = totals(lines);
     const cc = card(S.me);
     return `
-    <section class="poster">
+    <section class="poster hero">
       <div class="halal" aria-label="Halal">HALAL<br>FOOD</div>
       <div class="kick">Stirring Up Joy</div>
       <h2>${open ? 'Open<br>Pre-Order' : 'Pre-Order<br>Closed'}</h2>
@@ -187,8 +197,11 @@
       </div>
     </section>
     <p class="lede sec">Home-cooked Indonesian street food in London. Order before the batch closes, then collect on pick-up day. New to Indonesian food? Every dish says what's in it.</p>
-    ${cats.map((cat) => `
-      <section class="sec">
+    <div class="order-layout">
+    <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
+    <div class="menu-col">
+    ${cats.map((cat, i) => `
+      <section class="sec cat" id="cat-${i}">
         <div class="sec-h"><h3>${esc(cat)}</h3></div>
         <div class="menu">
           ${menu().filter((m) => (m.category || 'Menu') === cat).map((m) => {
@@ -211,9 +224,10 @@
           }).join('')}
         </div>
       </section>`).join('')}
-    <section class="sec" id="checkout">
+    </div>
+    <aside class="sec checkout-col" id="checkout">
       <div class="sec-h"><h3>Your order</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
-      ${!t.qty ? `<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish above. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
+      ${!t.qty ? `<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
         <div class="sum">
           ${lines.map((l) => `<div><span>${l.qty}× ${esc(l.name)}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
@@ -237,7 +251,8 @@
           <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Place pre-order · ' + money(t.total)}</button>
         </div>
       </div>`}
-    </section>`;
+    </aside>
+    </div>`;
   }
   function waText(o) {
     return `Hi Stirring Up Joy! Pre-order ${o.code}\n${o.lines.map((l) => `${l.qty}x ${l.name}`).join('\n')}\nPick-up: ${o.pickup}\nTotal: ${money(o.total)}\nName: ${o.name}`;
@@ -626,6 +641,7 @@
     if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') { if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
     else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'jump') { const el = document.getElementById(b.dataset.v); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - (matchMedia('(min-width: 900px)').matches ? 90 : 120), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }

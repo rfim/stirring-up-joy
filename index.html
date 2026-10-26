@@ -221,6 +221,89 @@ img { max-width: 100%; }
 [hidden] { display: none !important; }
 a.btn { text-decoration: none; }
 code { font-family: var(--mono); font-size: .9em; }
+
+/* ===== shared pieces for both layouts ===== */
+.tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.tabs .ti { width: 20px; height: 20px; flex: none; }
+.tabs .short { display: none; }
+.catnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.catnav button { flex: none; display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; }
+.catnav small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+/* ===== phone: app layout with a bottom tab bar ===== */
+@media (max-width: 899px) {
+  .top { padding-block: 6px 8px; gap: 10px; }
+  .logo { width: 48px; height: 48px; }
+  .brand h1 { font-size: 24px; }
+  .brand p { font-size: 10px; letter-spacing: .1em; }
+  body[data-view="customer"] .wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+  .tabs.cust {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: visible;
+    padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(46, 28, 18, .08);
+  }
+  .tabs.cust button { position: relative; flex-direction: column; gap: 3px; border: 0; background: transparent; border-radius: 12px; padding: 6px 2px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .tabs.cust button[aria-selected="true"] { background: transparent; color: var(--sambal); }
+  .tabs.cust button[aria-selected="true"] .ti { stroke-width: 2.4; }
+  .tabs.cust .long { display: none; }
+  .tabs.cust .short { display: inline; }
+  .tabs.cust .dot { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
+  body[data-view="customer"] .cartbar { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: 10px; border-radius: 16px 16px 0 0; }
+  body[data-view="customer"] #toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+  .catnav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 4; background: var(--paper); padding-block: 10px; margin-top: 8px; }
+  .cat { scroll-margin-top: 70px; }
+  .poster h2 { font-size: clamp(40px, 12vw, 58px); }
+}
+
+/* ===== desktop: website layout with a side menu and a fixed order panel ===== */
+@media (min-width: 900px) {
+  .wrap, .wrap.wide { max-width: 1240px; }
+  .top { padding-block: 20px 8px; gap: 16px; }
+  .logo { width: 76px; height: 76px; }
+  .brand h1 { font-size: 40px; }
+  .tabs { gap: 4px; padding-block: 0; margin-bottom: 24px; border-bottom: 1.5px solid var(--line); overflow: visible; }
+  .tabs button { border: 0; background: transparent; border-radius: 0; padding: 14px 14px 12px; border-bottom: 3px solid transparent; margin-bottom: -1.5px; color: var(--muted); font-size: 15px; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { background: transparent; color: var(--ink); border-bottom-color: var(--sambal); }
+  .tabs .ti { width: 18px; height: 18px; }
+
+  .poster.hero { display: grid; grid-template-columns: minmax(0, 1fr) 230px; column-gap: 40px; align-items: center; text-align: left; padding: 40px 48px; }
+  .poster.hero > * { grid-column: 1; }
+  .poster.hero h2 { font-size: 84px; }
+  .poster.hero .meta { justify-content: flex-start; }
+  .poster.hero .crave { justify-self: start; }
+  .poster.hero + .lede { margin-top: 18px; }
+  .poster.hero::after { content: ""; grid-column: 2; grid-row: 1 / span 5; width: 230px; aspect-ratio: 1; border-radius: 50%; background: #ecdabc url("icon-512.png") center / cover; box-shadow: 0 0 0 6px var(--card), 0 0 0 9px var(--kunyit), 0 0 0 11px var(--sambal), 0 18px 40px rgba(46, 28, 18, .18); }
+  .poster.hero .halal { top: auto; bottom: 34px; right: 40px; width: 64px; height: 64px; font-size: 11px; background: var(--card); z-index: 1; transform: rotate(-10deg); }
+
+  .order-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr) 370px; gap: 32px; align-items: start; }
+  .catnav { position: sticky; top: 72px; flex-direction: column; gap: 2px; overflow: visible; margin-top: 22px; }
+  .catnav button { justify-content: space-between; border: 0; background: transparent; border-radius: 10px; padding: 10px 12px; font-size: 15px; text-align: left; }
+  .catnav button:hover { background: var(--card); }
+  .cat { scroll-margin-top: 80px; }
+  .menu-col .menu { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .menu-col .dish { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding: 0; gap: 0; overflow: hidden; align-items: stretch; transition: transform .15s ease, box-shadow .15s ease; }
+  .menu-col .dish:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(46, 28, 18, .1); }
+  .menu-col .dish .thumb { width: 100%; height: auto; aspect-ratio: 4 / 3; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 64px; }
+  .menu-col .dish > div:nth-child(2) { padding: 14px 16px 0; }
+  .menu-col .dish div.thumb { aspect-ratio: 16 / 7; font-size: 44px; }
+  .checkout-col .pick { padding: 8px 12px; }
+  .checkout-col .panel > .row:last-child { position: sticky; bottom: 0; margin: 0 -16px -16px; padding: 12px 16px 16px; background: var(--card); border-top: 1px solid var(--line); }
+  .joy-layout > .joy { grid-row: span 2; }
+  .menu-col .dish .step { justify-self: end; margin: 12px 16px 16px; }
+  .checkout-col { position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; margin-top: 22px; }
+  .checkout-col .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .cartbar { display: none !important; }
+
+  .joy-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .joy-layout > * { grid-column: auto; }
+  .joy-layout > .sec { margin-top: 0; }
+  .joy-layout > section:nth-child(n+3) { grid-column: 2; }
+  .joy { padding: 32px; }
+  .joy h3 { font-size: 52px; }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) { .menu-col .dish, .menu-col .dish:hover { transition: none; transform: none; } }
 </style>
 </head>
 <body>
