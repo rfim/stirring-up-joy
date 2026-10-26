@@ -440,6 +440,17 @@ code { font-family: var(--mono); font-size: .9em; }
   .top:has(.switch) .acct { width: 100%; justify-content: space-between; }
   .brand h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+.seg.mini { justify-self: start; margin: 0; }
+.seg.mini button { padding: 5px 12px; font-size: 13px; }
+.signin input[type=email], .signin input[type=password] { font-size: 16px; }
+#pwdlg { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(46, 28, 18, .55); }
+#pwdlg[hidden] { display: none; }
+input[type=password], input[type=email] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); min-width: 0; }
+
+@media (max-width: 899px) {
+  #toast, body[data-view="customer"] #toast, body[data-view="kitchen"] #toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
+}
 </style>
 </head>
 <body>
@@ -460,6 +471,7 @@ code { font-family: var(--mono); font-size: .9em; }
 <div id="toast" role="status" hidden></div>
 <div id="welcome" hidden></div>
 <div id="pinpad" hidden></div>
+<div id="pwdlg" hidden></div>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>

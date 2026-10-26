@@ -27,7 +27,7 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'order', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, authMode: 'link', linkKind: 'login', setPw: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
@@ -146,6 +146,7 @@
     renderCartbar();
     renderWelcome();
     renderPin();
+    renderPw();
     if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
   }
   function renderAccount() {
@@ -287,11 +288,52 @@
   }
 
   function signIn(why) {
-    if (S.linkSent) return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent a sign-in link to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
-    return `<form class="panel" data-form="signin" style="display:grid;gap:10px">
-      <b>${esc(why)}</b>
-      <span class="hint">No password. We email you a link, you tap it, you're in. Your Joy Card stamps stay on your account.</span>
-      <div class="row"><label class="sr" for="si-email">Email</label><input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required style="flex:1;min-width:0"><button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Email me a link'}</button></div>
+    if (S.linkSent) {
+      const what = { login: 'a sign-in link', confirm: 'a link to confirm your account', reset: 'a link to choose a new password' }[S.linkKind] || 'a link';
+      return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent ${what} to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
+    }
+    const mode = S.authMode;
+    const tabs = `<div class="seg mini" role="group" aria-label="How to sign in"><button type="button" data-act="authmode" data-v="link" aria-pressed="${mode === 'link'}">Email link</button><button type="button" data-act="authmode" data-v="password" aria-pressed="${mode !== 'link'}">Password</button></div>`;
+    const email = `<label class="f">Email<input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required></label>`;
+    if (mode === 'link') return `<form class="panel signin" data-form="signin" style="display:grid;gap:10px">
+      <b>${esc(why)}</b>${tabs}
+      <span class="hint">No password needed. We email you a link, you tap it, you're in.</span>
+      ${email}
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Email me a link'}</button>
+    </form>`;
+    const signup = mode === 'signup';
+    return `<form class="panel signin" data-form="signin-pw" style="display:grid;gap:10px">
+      <b>${esc(signup ? 'Create your account' : why)}</b>${tabs}
+      ${email}
+      <label class="f">Password${signup ? ' <span class="h">At least 8 characters</span>' : ''}<input type="password" id="si-pw" data-f="pw" value="${esc(S.form.pw || '')}" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 8 : 1}" required></label>
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
+      <div class="row" style="justify-content:space-between">
+        ${signup ? `<button type="button" class="linkish" data-act="authmode" data-v="password">I already have an account</button>` : `<button type="button" class="linkish" data-act="authmode" data-v="signup">Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot password?</button>`}
+      </div>
+    </form>`;
+  }
+  function accountPanel() {
+    if (!S.authUser) return '';
+    const has = !!S.authUser.user_metadata?.has_password;
+    return `<section class="sec panel" style="display:grid;gap:10px">
+      <div class="sec-h" style="margin:0"><h3>Your account</h3></div>
+      <div class="hint">Signed in as <b style="color:var(--ink)">${esc(S.authUser.email || '')}</b></div>
+      <p style="margin:0">${has ? 'You can sign in with your email and password, or with an email link.' : 'Set a password to sign in without waiting for an email next time.'}</p>
+      <div class="row"><button class="btn small" data-act="pw-open">${has ? 'Change password' : 'Set a password'}</button><button class="btn small ghost" data-act="signout">Sign out</button></div>
+    </section>`;
+  }
+  function renderPw() {
+    const el = $('#pwdlg');
+    el.hidden = !S.setPw || !S.authUser;
+    if (el.hidden) return;
+    el.innerHTML = `<form class="pin-card" data-form="setpw" role="dialog" aria-modal="true" aria-labelledby="pw-title" style="text-align:left;justify-items:stretch">
+      <button type="button" class="wl-skip" data-act="pw-close">Close</button>
+      <div style="justify-self:center">${mascot('happy', 64)}</div>
+      <h2 id="pw-title" style="text-align:center">Choose a password</h2>
+      <p class="hint" style="text-align:center;margin:0">For ${esc(S.authUser.email || 'your account')}</p>
+      <label class="f">New password <span class="h">At least 8 characters</span><input type="password" id="pw-new" data-f="pwNew" autocomplete="new-password" minlength="8" required value="${esc(S.form.pwNew || '')}"></label>
+      <label class="f">Type it again<input type="password" id="pw-again" data-f="pwAgain" autocomplete="new-password" minlength="8" required value="${esc(S.form.pwAgain || '')}"></label>
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save password'}</button>
     </form>`;
   }
 
@@ -445,6 +487,7 @@
         <div>Rate your food after pick-up. It tells us what to cook next.</div>
       </div>
     </section>
+    ${accountPanel()}
     ${!orders.length ? `<section class="sec"><div class="empty"><b>No stamps yet</b>Place your first pre-order to start your card.<br><br><button class="btn small" data-act="tab" data-v="order">See this batch's menu</button></div></section>` : ''}`;
   }
 
@@ -788,6 +831,11 @@
     if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
     if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+    if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
+    if (/email not confirmed/i.test(m)) return 'Confirm your email first. Check your inbox for the link.';
+    if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
+    if (/should be different/i.test(m)) return 'Choose a password you haven’t used here before.';
+    if (/password/i.test(m) && /(weak|short|at least|characters)/i.test(m)) return 'Choose a longer password that’s hard to guess.';
     return 'Couldn’t save. Check your connection and try again.';
   }
   async function run(fn, okMsg) {
@@ -828,8 +876,35 @@
     });
   }
 
+  async function passwordSubmit() {
+    const email = S.form.email.trim(), pw = S.form.pw || '';
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
+    if (S.authMode === 'signup' && pw.length < 8) { toast('Use at least 8 characters.'); return document.getElementById('si-pw')?.focus(); }
+    await run(async () => {
+      if (S.authMode === 'signup') {
+        const data = must(await S.sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: REDIRECT, data: { has_password: true } } }));
+        if (!data.session) { S.linkSent = email; S.linkKind = 'confirm'; store.set('suj.tab', S.tab); }
+      } else {
+        must(await S.sb.auth.signInWithPassword({ email, password: pw }));
+      }
+      S.form.pw = '';
+    });
+  }
+  async function savePassword() {
+    const a = S.form.pwNew || '', b = S.form.pwAgain || '';
+    if (a.length < 8) { toast('Use at least 8 characters.'); return document.getElementById('pw-new')?.focus(); }
+    if (a !== b) { toast('The two passwords don’t match.'); return document.getElementById('pw-again')?.focus(); }
+    await run(async () => {
+      const data = must(await S.sb.auth.updateUser({ password: a, data: { has_password: true } }));
+      if (data?.user) S.authUser = data.user;
+      S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = '';
+    }, 'Password saved');
+  }
   document.addEventListener('submit', (e) => {
-    if (e.target.dataset.form === 'signin') { e.preventDefault(); sendLink(); }
+    const f = e.target.dataset.form;
+    if (f === 'signin') { e.preventDefault(); S.linkKind = 'login'; sendLink(); }
+    else if (f === 'signin-pw') { e.preventDefault(); passwordSubmit(); }
+    else if (f === 'setpw') { e.preventDefault(); savePassword(); }
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
@@ -851,6 +926,14 @@
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
+    else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.form.email ? (S.authMode === 'link' ? 'si-email' : 'si-pw') : 'si-email')?.focus(), 0); }
+    else if (a === 'pw-reset') {
+      const email = S.form.email.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email first, then tap Forgot password.'); document.getElementById('si-email')?.focus(); return; }
+      run(async () => { must(await S.sb.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT })); S.linkSent = email; S.linkKind = 'reset'; });
+    }
+    else if (a === 'pw-open') { S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
+    else if (a === 'pw-close') { S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = ''; render(); }
     else if (a === 'signout') { S.sb.auth.signOut(); }
     else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'copy') {
@@ -945,6 +1028,7 @@
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => { if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
   document.addEventListener('keydown', (e) => {
+    if (S.setPw && e.key === 'Escape') { S.setPw = false; render(); return; }
     if (!S.pin) return;
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinKey(e.key); }
     else if (e.key === 'Backspace') { e.preventDefault(); pinKey('del'); }
@@ -962,8 +1046,10 @@
   })();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); render(); } });
   let lastUid;
-  S.sb.auth.onAuthStateChange((_ev, session) => {
+  S.sb.auth.onAuthStateChange((ev, session) => {
     const u = session?.user || null;
+    if (ev === 'PASSWORD_RECOVERY') { S.setPw = true; S.authUser = u; setTimeout(render, 0); }
+    if (ev === 'USER_UPDATED' && u) S.authUser = u;
     if ((u?.id || null) === lastUid) return;
     lastUid = u?.id || null;
     setTimeout(() => onAuth(u), 0);
@@ -976,6 +1062,7 @@
         if (p.get('access_token') && p.get('refresh_token')) {
           const { error } = await S.sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') });
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
+          if (!error && p.get('type') === 'recovery') { S.setPw = true; render(); }
         } else if (p.get('code')) {
           const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
