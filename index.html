@@ -886,6 +886,25 @@ body.drawer-open { overflow: hidden; }
 .mem-stamps i { width: 18px; height: 18px; border-radius: 50%; background: var(--line); }
 .mem-stamps i.on { background: var(--kunyit); }
 .mem-stamps em { font-style: normal; font-weight: 900; font-size: 13px; margin-left: auto; }
+/* member directory and member page */
+.mem-top { display: grid; gap: 12px; margin-bottom: 14px; }
+.mem-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mem-tools input[type=search] { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); font-size: 16px; min-width: 0; }
+.mem-tools select { width: auto; }
+.mem-open { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); width: 100%; }
+.mem-open i { font-style: normal; font-size: 24px; color: var(--muted); }
+.mem-wa { justify-self: start; text-decoration: none; }
+.mem-back { margin-bottom: 10px; font-size: 15px; }
+.mem-hero { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: var(--card); border-radius: 26px; padding: 18px; box-shadow: var(--shadow-sm); }
+.mem-hero .btn { text-decoration: none; margin-left: auto; }
+.dr-avatar.big { width: 64px; height: 64px; font-size: 28px; }
+.mem-id { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.mem-id h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 24px; }
+.mem-id span { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.mem-id small { color: var(--muted); font-size: 12px; }
+.mem-joy { margin-top: 14px; }
+.mem-joy .btn { justify-self: start; background: #fbe8b4; color: #6e1a0e; }
+.mem-rate { display: grid; gap: 6px; }
 </style>
 </head>
 <body>

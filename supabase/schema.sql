@@ -348,3 +348,16 @@ end $$;
 revoke all on function public.guard_payment_fields() from public, anon, authenticated;
 create trigger orders_guard_payment before update on public.orders
   for each row execute function public.guard_payment_fields();
+
+-- ---------- member directory (admin) ----------
+create or replace function public.admin_member_emails()
+returns table (id uuid, email text, joined_at timestamptz, last_sign_in_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can see member emails';
+  end if;
+  return query select u.id, u.email::text, u.created_at, u.last_sign_in_at from auth.users u;
+end $$;
+revoke all on function public.admin_member_emails() from public, anon;
+grant execute on function public.admin_member_emails() to authenticated;

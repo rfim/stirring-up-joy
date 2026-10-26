@@ -28,7 +28,7 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
@@ -145,6 +145,14 @@
     ]);
     const os = o.data || [], rs = r.data || [];
     S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
+    // Emails and sign-up dates come from an admin-only function; people who signed up but never ordered get a stub.
+    const em = await S.sb.rpc('admin_member_emails');
+    for (const u of em.data || []) {
+      if (u.email === KITCHEN_EMAIL) { S.customers = S.customers.filter((c) => c.id !== u.id); continue; }
+      let c = S.customers.find((x) => x.id === u.id);
+      if (!c) { c = toCustomer({ id: u.id, name: '', phone: '', hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 }, [], []); S.customers.push(c); }
+      c.email = u.email; c.joinedAt = u.joined_at; c.lastSeen = u.last_sign_in_at;
+    }
     S.custLoaded = true;
   }
   let refreshT;
@@ -1021,25 +1029,94 @@
       ${comments.length ? `<div class="list">${comments.map((r) => `<blockquote class="quote">${esc(r.comment)}<cite>${esc(r.name || 'Customer')} · ${'★'.repeat(r.stars || 0)}</cite></blockquote>`).join('')}</div>` : `<div class="empty"><b>No comments yet</b>Customers can rate each dish after you mark their order collected.</div>`}
     </section>`;
   }
+  function memberStats(c) {
+    const os = ordersOf(c), live = os.filter((o) => o.status !== 'cancelled');
+    const spent = live.reduce((a, o) => a + (+o.total || 0), 0);
+    return { os, live, spent, k: card(c), last: os[0]?.createdAt || null };
+  }
   function members() {
-    const cs = S.customers.filter((c) => ordersOf(c).length).map((c) => ({ c, k: card(c), os: ordersOf(c).filter((o) => o.status !== 'cancelled') }));
-    cs.sort((a, b) => b.k.ready - a.k.ready || b.k.stamps - a.k.stamps);
-    if (!cs.length) return `<div class="empty"><b>No Joy Card members yet</b>Everyone who places a pre-order gets a card. Stamps are added when you mark an order collected.</div>`;
-    const n = need();
-    return `<p class="lede">${n} stamps = ${esc(cfg().reward?.label || 'a free item')}. Mark a reward used when you hand it over.</p>
-    <div class="mem-list">${cs.map(({ c, k, os }) => {
+    if (S.member) return memberDetail(S.member);
+    const n = need(), q = S.memQ.trim().toLowerCase();
+    let rows = S.customers.map((c) => ({ c, ...memberStats(c) }));
+    if (q) rows = rows.filter(({ c }) => [c.name, c.phone, c.email, c.hometown, c.area].some((v) => String(v || '').toLowerCase().includes(q)));
+    const sorts = { reward: (a, b) => b.k.ready - a.k.ready || b.k.stamps - a.k.stamps, orders: (a, b) => b.live.length - a.live.length, spent: (a, b) => b.spent - a.spent, newest: (a, b) => String(b.c.joinedAt || '').localeCompare(String(a.c.joinedAt || '')) };
+    rows.sort(sorts[S.memSort] || sorts.reward);
+    const withOrders = S.customers.filter((c) => ordersOf(c).length).length;
+    return `<div class="mem-top">
+      <div class="tiles"><div class="tile"><small>Members</small><b>${S.customers.length}</b><span>${withOrders} have ordered</span></div>
+        <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}</span></div></div>
+      <div class="mem-tools">
+        <label class="sr" for="mem-q">Search members</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, email, area…" autocomplete="off">
+        <label class="sr" for="mem-sort">Sort</label><select id="mem-sort" data-act-change="memsort">${[['reward', 'Reward ready first'], ['orders', 'Most orders'], ['spent', 'Most spent'], ['newest', 'Newest']].map(([k, l]) => `<option value="${k}" ${S.memSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      </div>
+    </div>
+    ${!rows.length ? `<div class="empty"><b>${q ? 'No members match' : 'No members yet'}</b>${q ? 'Try a different search.' : 'People appear here once they create an account.'}</div>` : `<div class="mem-list">${rows.map(({ c, k, live, spent }) => {
       const wa = (c.phone || '').replace(/[^\d]/g, '');
       return `<article class="mem ${k.ready ? 'has-reward' : ''}">
-        <div class="mem-h">
-          <span class="dr-avatar" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>
-          <div class="mem-n"><b>${esc(c.name || 'Customer')}</b><small>${esc(c.hometown || '')}${c.hometown && c.area ? ' · ' : ''}${esc(c.area || '')}</small></div>
-          ${wa ? `<a class="btn small ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(c.name || '')}">WhatsApp</a>` : ''}
-        </div>
-        <div class="mem-stats"><span><b>${os.length}</b> orders</span><span><b>${money(os.reduce((a, o) => a + (+o.total || 0), 0))}</b> spent</span><span><b>${k.redeemed}</b> rewards used</span></div>
+        <button class="mem-open" data-act="member-open" data-id="${esc(c.id)}" aria-label="Open ${esc(c.name || c.email || 'member')}">
+          <span class="dr-avatar" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
+          <span class="mem-n"><b>${esc(c.name || c.email || 'Customer')}</b><small>${esc([c.hometown, c.area].filter(Boolean).join(' · ') || c.email || '')}</small></span>
+          <i aria-hidden="true">›</i>
+        </button>
+        <div class="mem-stats"><span><b>${live.length}</b> orders</span><span><b>${money(spent)}</b> spent</span><span><b>${k.redeemed}</b> rewards used</span></div>
         <div class="mem-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < k.onCard ? 'on' : ''}"></i>`).join('')}<em>${k.onCard}/${n}</em></div>
         ${k.ready ? `<button class="btn ok" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used${k.ready > 1 ? ` (${k.ready})` : ''}</button>` : ''}
+        ${wa ? `<a class="btn small ghost mem-wa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
       </article>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`}`;
+  }
+  function memberDetail(id) {
+    const c = S.customers.find((x) => x.id === id);
+    if (!c) return `<div class="empty"><b>Member not found</b><button class="btn small" data-act="member-back">Back to members</button></div>`;
+    const { os, live, spent, k } = memberStats(c), n = need();
+    const wa = (c.phone || '').replace(/[^\d]/g, '');
+    const names = Object.fromEntries(menu().map((m) => [m.id, m.name]));
+    const ratings = Object.entries(c.ratings || {}).map(([oid, r]) => ({ oid, ...r, code: c.orders?.[oid]?.code })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const wishes = Object.keys(c.wishes || {}).filter((w) => c.wishes[w]);
+    const fav = new Map(); for (const o of live) for (const l of o.lines || []) fav.set(l.name, (fav.get(l.name) || 0) + l.qty);
+    const favs = [...fav].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const paidSum = live.filter((o) => o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status)).reduce((a, o) => a + (+o.total || 0), 0);
+    return `<button class="linkish mem-back" data-act="member-back">‹ All members</button>
+    <section class="mem-hero">
+      <span class="dr-avatar big" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
+      <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
+        <span>${esc(c.email || '')}</span>
+        <span>${esc(c.phone || 'No WhatsApp number yet')}</span>
+        <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
+        <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
+      </div>
+      ${wa ? `<a class="btn ok" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+    </section>
+    <div class="tiles sec">
+      <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.length - live.length} cancelled</span></div>
+      <div class="tile"><small>Spent</small><b>${money(spent)}</b><span>${money(paidSum)} paid</span></div>
+      <div class="tile"><small>Avg order</small><b>${money(live.length ? spent / live.length : 0)}</b><span>after deals</span></div>
+      <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamps all time</span></div>
+    </div>
+    <section class="sec dr-joy mem-joy">
+      <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
+      <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift">FREE</span>' : '<span class="ds"></span>').join('')}</div>
+      ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}</small>`}
+    </section>
+    <section class="sec cols">
+      <div class="panel"><div class="sec-h"><h3>Wants us to cook</h3><small>their votes</small></div>
+        ${wishes.length || c.wishOther ? `<div class="wishes">${wishes.map((w) => `<span class="wish" aria-pressed="true">${esc(w)}</span>`).join('')}${c.wishOther ? `<span class="wish">${esc(c.wishOther)}</span>` : ''}</div>` : '<p class="hint" style="margin:0">No votes yet.</p>'}</div>
+      <div class="panel"><div class="sec-h"><h3>Favourite dishes</h3><small>portions ordered</small></div>${bars(favs, '', (v) => v)}</div>
+    </section>
+    <section class="sec"><div class="sec-h"><h3>Ratings & comments</h3><small>${ratings.length}</small></div>
+      ${ratings.length ? `<div class="list">${ratings.map((r) => `<div class="panel mem-rate"><div class="row" style="justify-content:space-between"><span class="code">${esc(r.code || '')}</span><span class="stars">${'★'.repeat(r.stars || 0)}<span style="opacity:.3">${'★'.repeat(5 - (r.stars || 0))}</span></span></div>
+        ${Object.entries(r.dishes || {}).filter(([, v]) => v).map(([d, v]) => `<span class="hint">${esc(names[d] || d)} ${'★'.repeat(+v)}</span>`).join(' · ')}
+        ${r.comment ? `<blockquote class="quote">${esc(r.comment)}</blockquote>` : ''}</div>`).join('')}</div>` : '<p class="hint">No ratings yet.</p>'}
+    </section>
+    <section class="sec"><div class="sec-h"><h3>Transactions</h3><small>${os.length} order${os.length === 1 ? '' : 's'}</small></div>
+      ${os.length ? `<div class="list">${os.map((o) => `<article class="order">
+        <div class="h"><span><span class="code">${esc(o.code)}</span> · <span class="hint">${esc(fmtDate(o.createdAt))}</span></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+        <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
+        <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}</dd></div></dl>
+        ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : o.paidClaimedAt && o.status === 'new' ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))}</div>` : ''}
+        <div class="row">${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}">Record payment</button>` : ''}<button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button></div>
+      </article>`).join('')}</div>` : '<div class="empty"><b>No orders yet</b>This member signed up but hasn’t ordered.</div>'}
+    </section>`;
   }
 
   function newDraft() {
@@ -1223,7 +1300,7 @@
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
       // Orders live on the Joy Card page; "mine" opens it at the orders list.
       const toOrders = b.dataset.v === 'mine';
-      if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
+      if (S.view === 'kitchen' && b.closest('#tabs')) { S.ktab = b.dataset.v; S.member = null; } else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
       S.enter = true;
       const go = () => {
         render();
@@ -1253,6 +1330,8 @@
     else if (a === 'place') placeOrder();
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
+    else if (a === 'member-open') { S.member = b.dataset.id; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
+    else if (a === 'member-back') { S.member = null; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
     else if (a === 'pay-open') { const o = findOrder(b.dataset.o); if (o) { S.paySheet = { id: o.id, method: o.paidClaimedAt ? 'bank' : 'bank', amount: String(o.total) }; render(); } }
     else if (a === 'pay-close') { S.paySheet = null; render(); }
     else if (a === 'pay-method') { S.paySheet.method = b.dataset.v; render(); }
@@ -1345,6 +1424,7 @@
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
+    else if (el.dataset.mem) { S.memQ = val; render(); }
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }
@@ -1354,6 +1434,7 @@
   document.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
+    if (el.dataset.actChange === 'memsort') { S.memSort = el.value; render(); }
     if (el.dataset.photo != null && el.files?.[0]) {
       const i = +el.dataset.photo, file = el.files[0];
       if (file.size > 5 * 1024 * 1024) return toast('Photo is over 5 MB. Pick a smaller one.');
