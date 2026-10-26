@@ -1243,6 +1243,15 @@
     logo.addEventListener('contextmenu', (e) => { e.preventDefault(); open(); });
     logo.addEventListener('click', () => { taps++; clearTimeout(tapT); tapT = setTimeout(() => (taps = 0), 1500); if (taps >= 5) open(); });
     logo.addEventListener('dragstart', (e) => e.preventDefault());
+    // On the web: type "open sesame" anywhere (outside form fields).
+    let typed = '';
+    document.addEventListener('keydown', (e) => {
+      if (S.pin || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      typed = (typed + e.key.toLowerCase()).replace(/[^a-z]/g, '').slice(-10);
+      if (typed === 'opensesame') { typed = ''; open(); }
+    });
     logo.draggable = false;
   })();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); render(); } });
