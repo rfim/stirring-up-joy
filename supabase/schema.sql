@@ -18,11 +18,11 @@ create table public.admins (
 
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.admins where user_id = auth.uid());
+  select exists (select 1 from public.admins where user_id = (select auth.uid()));
 $$;
 
 create or replace function public.touch_updated_at() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   new.updated_at := now();
   return new;
@@ -164,6 +164,7 @@ create table public.ratings (
   comment text not null default '' check (char_length(comment) <= 1000),
   created_at timestamptz not null default now()
 );
+create index ratings_user_idx on public.ratings (user_id);
 
 -- Public average per dish, without exposing who rated what.
 create or replace function public.dish_rating_summary()
@@ -211,8 +212,10 @@ grant update (status) on public.orders to authenticated;
 
 grant select, insert on public.ratings to authenticated;
 
-revoke all on function public.is_admin(), public.rewards_ready(uuid), public.redeem_reward(uuid), public.dish_rating_summary() from public;
-grant execute on function public.is_admin(), public.rewards_ready(uuid), public.redeem_reward(uuid) to authenticated;
+-- Internal helpers: only triggers and other functions call these.
+revoke all on function public.price_order(), public.rewards_ready(uuid), public.touch_updated_at() from public, anon, authenticated;
+revoke all on function public.is_admin(), public.redeem_reward(uuid), public.dish_rating_summary() from public, anon;
+grant execute on function public.is_admin(), public.redeem_reward(uuid) to authenticated;
 grant execute on function public.dish_rating_summary() to anon, authenticated;
 
 -- ---------- row level security ----------
@@ -223,7 +226,7 @@ alter table public.orders enable row level security;
 alter table public.ratings enable row level security;
 
 create policy "see own admin row" on public.admins for select to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 
 create policy "menu is public" on public.menu_config for select to anon, authenticated using (true);
 create policy "admins create menu" on public.menu_config for insert to authenticated with check (public.is_admin());
@@ -231,29 +234,29 @@ create policy "admins edit menu" on public.menu_config for update to authenticat
   using (public.is_admin()) with check (public.is_admin());
 
 create policy "own profile or admin" on public.profiles for select to authenticated
-  using (id = auth.uid() or public.is_admin());
+  using (id = (select auth.uid()) or public.is_admin());
 create policy "create own profile" on public.profiles for insert to authenticated
-  with check (id = auth.uid());
+  with check (id = (select auth.uid()));
 create policy "edit own profile" on public.profiles for update to authenticated
-  using (id = auth.uid()) with check (id = auth.uid());
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
 create policy "own orders or admin" on public.orders for select to authenticated
-  using (user_id = auth.uid() or public.is_admin());
+  using (user_id = (select auth.uid()) or public.is_admin());
 create policy "place own order" on public.orders for insert to authenticated
-  with check (user_id = auth.uid());
+  with check (user_id = (select auth.uid()));
 create policy "cancel own new order" on public.orders for update to authenticated
-  using (user_id = auth.uid() and status = 'new')
-  with check (user_id = auth.uid() and status = 'cancelled');
+  using (user_id = (select auth.uid()) and status = 'new')
+  with check (user_id = (select auth.uid()) and status = 'cancelled');
 create policy "admins change status" on public.orders for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 create policy "own ratings or admin" on public.ratings for select to authenticated
-  using (user_id = auth.uid() or public.is_admin());
+  using (user_id = (select auth.uid()) or public.is_admin());
 create policy "rate own collected order" on public.ratings for insert to authenticated
   with check (
-    user_id = auth.uid()
+    user_id = (select auth.uid())
     and exists (select 1 from public.orders o
-                where o.id = order_id and o.user_id = auth.uid() and o.status = 'collected')
+                where o.id = order_id and o.user_id = (select auth.uid()) and o.status = 'collected')
   );
 
 -- ---------- live updates ----------
