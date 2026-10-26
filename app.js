@@ -166,6 +166,8 @@
     $('#wrap').classList.toggle('wide', S.view === 'kitchen');
     document.body.dataset.view = S.view;
     renderAccount(); renderTabs();
+    // A redraw that is not a page change (data arrived, a tap) must not replay the entrance from invisible.
+    if (!S.enter) { $('#main').classList.remove('enter'); document.body.classList.remove('entering'); }
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
     renderWelcome();
@@ -195,7 +197,7 @@
   function renderDrawer() {
     const el = $('#drawer');
     const show = S.drawer && !!S.authUser && S.view === 'customer';
-    el.hidden = !show;
+    showOverlay(el, show);
     document.body.classList.toggle('drawer-open', show);
     if (!show) return;
     const k = card(S.me), n = need();
@@ -254,7 +256,7 @@
   function renderWelcome() {
     const el = $('#welcome');
     const show = S.welcome >= 0 && S.view === 'customer' && !!S.config;
-    el.hidden = !show;
+    showOverlay(el, show);
     if (!show) return;
     const c = cfg(), d = deal(), n = need();
     const picks = (c.pickups || []).map((p) => esc(p.label.replace(/\s*\(.*\)/, ''))).join(', ').replace(/, ([^,]*)$/, ' or $1');
@@ -274,29 +276,53 @@
     </div>`;
     setTimeout(() => document.getElementById('wl-next')?.focus({ preventScroll: true }), 0);
   }
+  // Overlays animate in once when they open, never on later redraws.
+  function showOverlay(el, show) {
+    const was = !el.hidden;
+    el.hidden = !show;
+    if (show && !was && !REDUCED) { el.classList.add('just-open'); clearTimeout(el._jo); el._jo = setTimeout(() => el.classList.remove('just-open'), 800); }
+    return show && !was;
+  }
+  // The PIN pad is built once per opening; key presses only repaint the dots and message (no app redraw).
   function renderPin() {
     const el = $('#pinpad');
-    el.hidden = !S.pin;
-    if (!S.pin) return;
-    const p = S.pin;
-    const body = `<div class="pin-dots ${p.shake ? 'shake' : ''}" aria-label="${p.code.length} of 6 digits">${Array.from({ length: 6 }, (_, i) => `<span class="${i < p.code.length ? 'on' : ''}"></span>`).join('')}</div>
-         <p class="pin-msg ${p.msg ? 'err' : ''}" role="status">${esc(p.msg || 'Enter the kitchen PIN')}</p>
-         <div class="pin-keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => k ? `<button data-act="pin-key" data-v="${k}" ${p.busy ? 'disabled' : ''} aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '⌫' : k}</button>` : '<span></span>').join('')}</div>`;
-    el.innerHTML = `<div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="pin-title">
-      <button class="wl-skip" data-act="pin-close">Close</button>
-      ${mascot(p.msg ? 'wow' : 'happy', 72)}
-      <h2 id="pin-title">Kitchen</h2>
-      ${body}
-    </div>`;
+    showOverlay(el, !!S.pin);
+    if (!S.pin) { el.dataset.built = ''; return; }
+    if (el.dataset.built !== '1') {
+      el.innerHTML = `<div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+        <button class="wl-skip" data-act="pin-close">Close</button>
+        <span class="pin-joy">${mascot('happy', 72)}</span>
+        <h2 id="pin-title">Kitchen</h2>
+        <div class="pin-dots" aria-live="polite">${'<span></span>'.repeat(6)}</div>
+        <p class="pin-msg" role="status"></p>
+        <div class="pin-keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => k ? `<button data-act="pin-key" data-v="${k}" aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '⌫' : k}</button>` : '<span></span>').join('')}</div>
+      </div>`;
+      el.dataset.built = '1';
+    }
+    paintPin();
+  }
+  function paintPin() {
+    const el = $('#pinpad'), p = S.pin;
+    if (!p || el.dataset.built !== '1') return;
+    const dots = el.querySelector('.pin-dots');
+    dots.querySelectorAll('span').forEach((d, i) => d.classList.toggle('on', i < p.code.length));
+    dots.setAttribute('aria-label', `${p.code.length} of 6 digits`);
+    dots.classList.toggle('checking', !!p.busy);
+    if (p.shake) { dots.classList.remove('shake'); void dots.offsetWidth; dots.classList.add('shake'); p.shake = false; }
+    const msg = el.querySelector('.pin-msg');
+    msg.textContent = p.busy ? 'Checking…' : p.msg || 'Enter the kitchen PIN';
+    msg.classList.toggle('err', !!p.msg);
+    el.querySelectorAll('.pin-keys button').forEach((b) => (b.disabled = !!p.busy));
   }
   async function pinKey(k) {
     const p = S.pin; if (!p || p.busy) return;
     p.msg = ''; p.shake = false;
     if (k === 'del') p.code = p.code.slice(0, -1);
     else if (p.code.length < 6) p.code += k;
-    render();
+    try { navigator.vibrate && navigator.vibrate(8); } catch {}
+    paintPin();
     if (p.code.length < 6) return;
-    p.busy = true; render();
+    p.busy = true; paintPin();
     // Signed out: the PIN is the password of the shared Kitchen account (an admin).
     // Signed in: the server checks the PIN and makes this account an admin.
     let data, error;
@@ -316,18 +342,14 @@
     }
     p.shake = true;
     p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait a few minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
-    render();
+    paintPin();
   }
   // ---------- motion ----------
   const REDUCED = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
-  const PAGE_ANIMS = ['rise', 'slide-l', 'slide-r', 'zoom', 'flip', 'blur', 'pop', 'swing'];
-  // Cross-fade between pages where supported. A cancelled transition (e.g. the viewport resized) is harmless, so swallow it.
+  const PAGE_ANIMS = ['rise', 'slide-l', 'slide-r', 'zoom'];
+  // Page changes animate through the #main entrance only; a second cross-fade on top made them feel slow.
   function withTransition(fn) {
-    if (!document.startViewTransition || REDUCED) { fn(); return; }
-    try {
-      const vt = document.startViewTransition(fn);
-      [vt.ready, vt.finished, vt.updateCallbackDone].forEach((pr) => pr && pr.catch(() => {}));
-    } catch { fn(); }
+    fn();
   }
   function afterRender() {
     const main = $('#main');
@@ -336,7 +358,7 @@
       main.dataset.anim = PAGE_ANIMS[Math.floor(Math.random() * PAGE_ANIMS.length)];
       void main.offsetWidth;
       main.classList.add('enter'); document.body.classList.add('entering');
-      clearTimeout(S.enterT); S.enterT = setTimeout(() => { main.classList.remove('enter'); document.body.classList.remove('entering'); }, 1400);
+      clearTimeout(S.enterT); S.enterT = setTimeout(() => { main.classList.remove('enter'); document.body.classList.remove('entering'); }, 700);
       countUp(main);
     }
     S.enter = false;
@@ -378,7 +400,7 @@
   function renderPaySheet() {
     const el = $('#paysheet');
     const o = S.paySheet && findOrder(S.paySheet.id);
-    el.hidden = !o || S.view !== 'kitchen';
+    showOverlay(el, !!o && S.view === 'kitchen');
     if (el.hidden) return;
     const f = S.paySheet;
     el.innerHTML = `<form class="pin-card sheet" data-form="record-pay" role="dialog" aria-modal="true" aria-labelledby="ps-title">
@@ -402,7 +424,7 @@
   function renderInvoice() {
     const el = $('#invoice');
     const o = S.invoice && findOrder(S.invoice);
-    el.hidden = !o;
+    showOverlay(el, !!o);
     document.body.classList.toggle('printing-invoice', !!o);
     if (!o) return;
     const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status);
@@ -547,7 +569,7 @@
   }
   function renderPw() {
     const el = $('#pwdlg');
-    el.hidden = !S.setPw || !S.authUser;
+    showOverlay(el, !!S.setPw && !!S.authUser);
     if (el.hidden) return;
     el.innerHTML = `<form class="pin-card" data-form="setpw" role="dialog" aria-modal="true" aria-labelledby="pw-title" style="text-align:left;justify-items:stretch">
       ${S.forcePin ? '' : '<button type="button" class="wl-skip" data-act="pw-close">Close</button>'}
@@ -594,9 +616,9 @@
     ${ready ? `<button class="ready-card" data-act="tab" data-v="mine">${mascot('cheer', 52)}<span><b>Your order is ready!</b><small>${esc(active.find((o) => o.status === 'ready').pickup)}</small></span><i>›</i></button>` : ''}
     <h3 class="home-h">What would you like today?</h3>
     <div class="home-tiles">
-      <button class="ht ht-pink ht-batch" data-act="tab" data-v="order"><span class="ht-pics">${batchPics.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('')}</span><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
+      <button class="ht ht-pink ht-batch" data-act="tab" data-v="order"><span class="ht-pics">${batchPics.map((src) => `<img src="${esc(src)}" alt="" decoding="sync">`).join('')}</span><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
       <button class="ht ht-white ht-joy" data-act="tab" data-v="card"><span class="ht-pics"><span class="mini-joy"><i>Joy Card</i>${mascot('cheer', 30)}</span></span><small>Joy Card</small><b>${S.authUser ? `${k.onCard} of ${n} stamps` : 'Collect stamps'}</b><span class="ht-dots">${dots}</span></button>
-      <button class="ht ht-white ht-orders" data-act="tab" data-v="mine"><span class="ht-pics">${orderPics.length ? orderPics.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('') : mascot(active.length ? 'cheer' : 'happy', 64)}</span><small>My orders</small><b>${active.length ? `${active.length} active` : 'Track orders'}</b><span>${ready ? `<i class="ht-flag">${ready} ready for pick-up</i>` : 'Received → Ready → Collected'}</span></button>
+      <button class="ht ht-white ht-orders" data-act="tab" data-v="mine"><span class="ht-pics">${orderPics.length ? orderPics.map((src) => `<img src="${esc(src)}" alt="" decoding="sync">`).join('') : mascot(active.length ? 'cheer' : 'happy', 64)}</span><small>My orders</small><b>${active.length ? `${active.length} active` : 'Track orders'}</b><span>${ready ? `<i class="ht-flag">${ready} ready for pick-up</i>` : 'Received → Ready → Collected'}</span></button>
       <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you miss</span></button>
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
@@ -604,7 +626,7 @@
     <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}"><span class="${S.bumpId === m.id ? 'bump' : ''}">${q || '+'}</span></button></div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
-  function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" loading="lazy">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
+  function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" decoding="sync">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
   function orderPage() {
     const c = cfg(), open = isOpen();
     if (S.lastOrder) return confirmation(S.lastOrder);
