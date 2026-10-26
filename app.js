@@ -312,40 +312,51 @@
     return `<ol class="steps">${STEPS.map((x, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="sd"></span><b>${x[1]}</b>${i === at ? `<small>${x[2]}</small>` : ''}</li>`).join('')}</ol>`;
   }
 
+  // Customers use a 6-digit PIN. Supabase stores it as the account password, with a fixed prefix so it meets the password rules.
+  const pinToPassword = (pin) => 'suj-pin:' + pin;
+  function pinProblem(pin) {
+    if (!/^\d{6}$/.test(pin)) return 'Enter 6 digits.';
+    if (/^(\d)\1{5}$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin)) return 'That PIN is too easy to guess. Pick another one.';
+    return '';
+  }
+  const pinInput = (id, key, label, auto) => `<label class="f">${label}<input type="password" class="pin-input" id="${id}" data-f="${key}" value="${esc(S.form[key] || '')}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="${auto}" placeholder="••••••" required></label>`;
   function signIn(why) {
     if (S.linkSent) {
-      const what = { login: 'a sign-in link', confirm: 'a link to confirm your account', reset: 'a link to choose a new password' }[S.linkKind] || 'a link';
+      const what = { login: 'a sign-in link', confirm: 'a link to confirm your account', reset: 'a link to choose a new PIN' }[S.linkKind] || 'a link';
       return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent ${what} to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
     }
     const mode = S.authMode;
-    const tabs = `<div class="seg mini" role="group" aria-label="How to sign in"><button type="button" data-act="authmode" data-v="link" aria-pressed="${mode === 'link'}">Email link</button><button type="button" data-act="authmode" data-v="password" aria-pressed="${mode !== 'link'}">Password</button></div>`;
+    const tabs = `<div class="seg mini" role="group" aria-label="How to sign in"><button type="button" data-act="authmode" data-v="link" aria-pressed="${mode === 'link'}">Email link</button><button type="button" data-act="authmode" data-v="password" aria-pressed="${mode !== 'link'}">PIN</button></div>`;
     const google = (window.SUJ_CONFIG || {}).googleSignIn ? `<button type="button" class="btn ghost gbtn" data-act="google" ${S.busy ? 'disabled' : ''}><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button><div class="or"><span>or</span></div>` : '';
     const email = `<label class="f">Email<input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required></label>`;
-    if (mode === 'link') return `<form class="panel signin" data-form="signin" style="display:grid;gap:10px">
-      <b>${esc(why)}</b>${google}${tabs}
-      <span class="hint">No password needed. We email you a link, you tap it, you're in.</span>
+    const signup = mode === 'signup', link = mode === 'link';
+    const title = signup ? 'Create your account' : why;
+    const hint = link ? 'No PIN needed. We email you a link, you tap it, you’re in.'
+      : signup ? 'Choose a 6-digit PIN. We’ll email you once to confirm your account.'
+      : 'Sign in with your email and your 6-digit PIN.';
+    const pw = link ? '' : pinInput('si-pw', 'pw', signup ? 'Choose a 6-digit PIN' : '6-digit PIN', signup ? 'new-password' : 'current-password');
+    const cta = S.busy ? (link ? 'Sending…' : 'One moment…') : link ? 'Email me a link' : signup ? 'Create account' : 'Sign in';
+    const foot = link ? `<span class="hint">New here? The link creates your account.</span>`
+      : signup ? `<button type="button" class="linkish" data-act="authmode" data-v="password">I already have an account</button>`
+      : `<button type="button" class="linkish" data-act="authmode" data-v="signup">Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot PIN?</button>`;
+    return `<form class="panel signin" data-form="${link ? 'signin' : 'signin-pw'}">
+      <b class="si-title">${esc(title)}</b>
+      ${google}${tabs}
+      <p class="si-hint">${hint}</p>
       ${email}
-      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Email me a link'}</button>
-    </form>`;
-    const signup = mode === 'signup';
-    return `<form class="panel signin" data-form="signin-pw" style="display:grid;gap:10px">
-      <b>${esc(signup ? 'Create your account' : why)}</b>${google}${tabs}
-      ${email}
-      <label class="f">Password${signup ? ' <span class="h">At least 8 characters</span>' : ''}<input type="password" id="si-pw" data-f="pw" value="${esc(S.form.pw || '')}" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="${signup ? 8 : 1}" required></label>
-      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
-      <div class="row" style="justify-content:space-between">
-        ${signup ? `<button type="button" class="linkish" data-act="authmode" data-v="password">I already have an account</button>` : `<button type="button" class="linkish" data-act="authmode" data-v="signup">Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot password?</button>`}
-      </div>
+      ${pw}
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${cta}</button>
+      <div class="si-foot">${foot}</div>
     </form>`;
   }
   function accountPanel() {
     if (!S.authUser) return '';
-    const has = !!S.authUser.user_metadata?.has_password;
+    const has = !!S.authUser.user_metadata?.has_pin;
     return `<section class="sec panel" style="display:grid;gap:10px">
       <div class="sec-h" style="margin:0"><h3>Your account</h3></div>
       <div class="hint">Signed in as <b style="color:var(--ink)">${esc(S.authUser.email || '')}</b></div>
-      <p style="margin:0">${has ? 'You can sign in with your email and password, or with an email link.' : 'Set a password to sign in without waiting for an email next time.'}</p>
-      <div class="row"><button class="btn small" data-act="pw-open">${has ? 'Change password' : 'Set a password'}</button><button class="btn small ghost" data-act="signout">Sign out</button></div>
+      <p style="margin:0">${has ? 'You can sign in with your email and PIN, or with an email link.' : 'Set a 6-digit PIN to sign in without waiting for an email next time.'}</p>
+      <div class="row"><button class="btn small" data-act="pw-open">${has ? 'Change PIN' : 'Set a PIN'}</button><button class="btn small ghost" data-act="signout">Sign out</button></div>
     </section>`;
   }
   function renderPw() {
@@ -355,11 +366,11 @@
     el.innerHTML = `<form class="pin-card" data-form="setpw" role="dialog" aria-modal="true" aria-labelledby="pw-title" style="text-align:left;justify-items:stretch">
       <button type="button" class="wl-skip" data-act="pw-close">Close</button>
       <div style="justify-self:center">${mascot('happy', 64)}</div>
-      <h2 id="pw-title" style="text-align:center">Choose a password</h2>
+      <h2 id="pw-title" style="text-align:center">Choose a PIN</h2>
       <p class="hint" style="text-align:center;margin:0">For ${esc(S.authUser.email || 'your account')}</p>
-      <label class="f">New password <span class="h">At least 8 characters</span><input type="password" id="pw-new" data-f="pwNew" autocomplete="new-password" minlength="8" required value="${esc(S.form.pwNew || '')}"></label>
-      <label class="f">Type it again<input type="password" id="pw-again" data-f="pwAgain" autocomplete="new-password" minlength="8" required value="${esc(S.form.pwAgain || '')}"></label>
-      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save password'}</button>
+      ${pinInput('pw-new', 'pwNew', 'New 6-digit PIN', 'new-password')}
+      ${pinInput('pw-again', 'pwAgain', 'Type it again', 'new-password')}
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save PIN'}</button>
     </form>`;
   }
 
@@ -858,11 +869,11 @@
     if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
     if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
-    if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
+    if (/invalid login credentials/i.test(m)) return 'Wrong email or PIN.';
     if (/email not confirmed/i.test(m)) return 'Confirm your email first. Check your inbox for the link.';
     if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
-    if (/should be different/i.test(m)) return 'Choose a password you haven’t used here before.';
-    if (/password/i.test(m) && /(weak|short|at least|characters)/i.test(m)) return 'Choose a longer password that’s hard to guess.';
+    if (/should be different/i.test(m)) return 'Choose a PIN you haven’t used here before.';
+    if (/password/i.test(m) && /(weak|short|at least|characters)/i.test(m)) return 'That PIN is too easy to guess. Pick another one.';
     return 'Couldn’t save. Check your connection and try again.';
   }
   async function run(fn, okMsg) {
@@ -906,26 +917,28 @@
   async function passwordSubmit() {
     const email = S.form.email.trim(), pw = S.form.pw || '';
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
-    if (S.authMode === 'signup' && pw.length < 8) { toast('Use at least 8 characters.'); return document.getElementById('si-pw')?.focus(); }
+    const bad = S.authMode === 'signup' ? pinProblem(pw) : /^\d{6}$/.test(pw) ? '' : 'Enter your 6-digit PIN.';
+    if (bad) { toast(bad); return document.getElementById('si-pw')?.focus(); }
     await run(async () => {
       if (S.authMode === 'signup') {
-        const data = must(await S.sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: REDIRECT, data: { has_password: true } } }));
+        const data = must(await S.sb.auth.signUp({ email, password: pinToPassword(pw), options: { emailRedirectTo: REDIRECT, data: { has_pin: true } } }));
         if (!data.session) { S.linkSent = email; S.linkKind = 'confirm'; store.set('suj.tab', S.tab); }
       } else {
-        must(await S.sb.auth.signInWithPassword({ email, password: pw }));
+        must(await S.sb.auth.signInWithPassword({ email, password: pinToPassword(pw) }));
       }
       S.form.pw = '';
     });
   }
   async function savePassword() {
     const a = S.form.pwNew || '', b = S.form.pwAgain || '';
-    if (a.length < 8) { toast('Use at least 8 characters.'); return document.getElementById('pw-new')?.focus(); }
-    if (a !== b) { toast('The two passwords don’t match.'); return document.getElementById('pw-again')?.focus(); }
+    const bad = pinProblem(a);
+    if (bad) { toast(bad); return document.getElementById('pw-new')?.focus(); }
+    if (a !== b) { toast('The two PINs don’t match.'); return document.getElementById('pw-again')?.focus(); }
     await run(async () => {
-      const data = must(await S.sb.auth.updateUser({ password: a, data: { has_password: true } }));
+      const data = must(await S.sb.auth.updateUser({ password: pinToPassword(a), data: { has_pin: true } }));
       if (data?.user) S.authUser = data.user;
       S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = '';
-    }, 'Password saved');
+    }, 'PIN saved');
   }
   document.addEventListener('submit', (e) => {
     const f = e.target.dataset.form;
@@ -967,7 +980,7 @@
     }
     else if (a === 'pw-reset') {
       const email = S.form.email.trim();
-      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email first, then tap Forgot password.'); document.getElementById('si-email')?.focus(); return; }
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email first, then tap Forgot PIN.'); document.getElementById('si-email')?.focus(); return; }
       run(async () => { must(await S.sb.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT })); S.linkSent = email; S.linkKind = 'reset'; });
     }
     else if (a === 'pw-open') { S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
@@ -1021,6 +1034,7 @@
 
   document.addEventListener('input', (e) => {
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }

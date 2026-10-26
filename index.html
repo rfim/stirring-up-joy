@@ -469,6 +469,19 @@ input[type=password], input[type=email] { width: 100%; padding: 10px 12px; borde
 .app-x { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); padding: 4px 6px; }
 @media (min-width: 900px) { .app-banner { display: none; } }
 @media (max-width: 420px) { .getapp span { display: none; } .getapp { padding: 6px 10px; } }
+/* sign-in box: one layout for every mode */
+.signin { display: grid; gap: 12px; }
+.signin .si-title { font-size: 16px; }
+.signin .si-hint { margin: 0; color: var(--muted); font-size: 14px; min-height: 2.9em; }
+.signin .f { gap: 6px; }
+.signin input[type=email], .signin input[type=password] { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--paper); font-size: 16px; }
+.signin input:focus { outline: none; border-color: var(--sambal); box-shadow: 0 0 0 3px rgba(194, 51, 28, .15); }
+.signin .btn { width: 100%; }
+.signin .si-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 24px; font-size: 14px; }
+.signin .si-foot .linkish { font-size: 14px; }
+.signin input.pin-input, #pwdlg input.pin-input { font-family: var(--mono); font-size: 22px; letter-spacing: .5em; text-align: center; padding: 10px 14px; width: 100%; border-radius: 12px; border: 1.5px solid var(--line); background: var(--paper); }
+.pin-input::placeholder { letter-spacing: .5em; color: var(--muted); opacity: .6; }
+#pwdlg input.pin-input:focus { outline: none; border-color: var(--sambal); box-shadow: 0 0 0 3px rgba(194, 51, 28, .15); }
 </style>
 </head>
 <body>
