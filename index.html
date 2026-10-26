@@ -600,6 +600,14 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .ht-pics img { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; border: 3px solid var(--card); box-shadow: var(--shadow-sm); background: var(--peach); }
 .ht-pics img + img { margin-left: -18px; }
 .ht-pics .mascot { filter: drop-shadow(0 4px 6px rgba(43, 29, 22, .12)); }
+.how { display: grid; gap: 8px; }
+.how summary { cursor: pointer; font-weight: 900; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+.how summary::-webkit-details-marker { display: none; }
+.how summary::after { content: "+"; font-size: 22px; line-height: 1; color: var(--sambal); }
+.how[open] summary::after { content: "−"; }
+.how[open] summary { margin-bottom: 6px; }
+@media (max-width: 899px) { .tabs.cust { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .joy-layout > .joy { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: 80px; } .joy-layout > :not(.joy) { grid-column: 2; } }
 </style>
 </head>
 <body>

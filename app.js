@@ -166,7 +166,7 @@
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
       ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
-      : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', c.ready || (S.fresh ? 'new' : 0)], ['mine', 'My orders', S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0], ['vote', 'What should we cook?']];
+      : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
@@ -332,7 +332,7 @@
     return `<section class="sec panel" style="display:grid;gap:10px">
       <div class="sec-h" style="margin:0"><h3>Your account</h3></div>
       <div class="hint">Signed in as <b style="color:var(--ink)">${esc(S.authUser.email || '')}</b></div>
-      <p style="margin:0">${has ? 'You can sign in with your email and PIN, or with an email link.' : 'Set a 6-digit PIN to sign in without waiting for an email next time.'}</p>
+      <p style="margin:0">${has ? 'You sign in with your email and 6-digit PIN. Forgot it? Sign out and tap Forgot PIN.' : 'Set a 6-digit PIN so you can sign in with your email and PIN.'}</p>
       <div class="row"><button class="btn small" data-act="pw-open">${has ? 'Change PIN' : 'Set a PIN'}</button><button class="btn small ghost" data-act="signout">Sign out</button></div>
     </section>`;
   }
@@ -357,7 +357,6 @@
     if (!S.configLoaded) return skeleton();
     if (!S.config) return `<div class="empty"><b>No pre-order is set up yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
     if (S.tab === 'card') return `<div class="joy-layout">${joyCard()}</div>`;
-    if (S.tab === 'mine') return myOrders();
     if (S.tab === 'vote') return tasteOfHome();
     if (S.tab === 'home') return homeView();
     return orderPage();
@@ -533,16 +532,17 @@
       ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
     </section>
     <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a free item')}.`) : c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
-    <section class="sec">
-      <div class="sec-h"><h3>How it works</h3></div>
-      <div class="panel" style="display:grid;gap:8px">
-        <div>1 collected pre-order = 1 stamp. Stamps appear once we mark your order collected at pick-up.</div>
-        <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
-        <div>Rate your food after pick-up. It tells us what to cook next.</div>
-      </div>
+    <section class="sec" id="orders">
+      <div class="sec-h"><h3>My orders</h3>${orders.length ? `<small>${orders.length} in total</small>` : ''}</div>
+      ${myOrders()}
     </section>
-    ${accountPanel()}
-    ${!orders.length ? `<section class="sec"><div class="empty"><b>No stamps yet</b>Place your first pre-order to start your card.<br><br><button class="btn small" data-act="tab" data-v="order">See this batch's menu</button></div></section>` : ''}`;
+    <details class="sec panel how">
+      <summary>How the Joy Card works</summary>
+      <div>1 collected pre-order = 1 stamp. Stamps appear once we mark your order collected at pick-up.</div>
+      <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
+      <div>Rate your food after pick-up. It tells us what to cook next.</div>
+    </details>
+    ${accountPanel()}`;
   }
 
   function myOrders() {
@@ -963,7 +963,14 @@
     const a = b.dataset.act;
     if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
-      if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; } if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
+      if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
+      // Orders live on the Joy Card page; "mine" opens it at the orders list.
+      const toOrders = b.dataset.v === 'mine';
+      if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
+      render();
+      const el = toOrders && S.authUser && document.getElementById('orders');
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 12 }); else window.scrollTo({ top: 0 });
+    }
     else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
