@@ -1302,7 +1302,8 @@
     else if (e.key === 'Escape') { S.pin = null; render(); }
   });
   function openKitchenPad() {
-    if (S.pin || S.welcome >= 0) return;
+    if (S.pin) return;
+    if (S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); }
     try { navigator.vibrate && navigator.vibrate(30); } catch {}
     S.drawer = false;
     if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
@@ -1334,10 +1335,13 @@
     // On the web: type "open sesame" anywhere (outside form fields).
     let typed = '';
     document.addEventListener('keydown', (e) => {
-      if (S.pin || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      if (S.pin || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      typed = (typed + e.key.toLowerCase()).replace(/[^a-z]/g, '').slice(-10);
+      // e.key can be "Process" or "Unidentified" with some keyboards and input tools; fall back to the physical key.
+      const ch = e.key && e.key.length === 1 ? e.key : /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3) : '';
+      if (!ch) return;
+      typed = (typed + ch.toLowerCase()).replace(/[^a-z]/g, '').slice(-10);
       if (typed === 'opensesame') { typed = ''; open(); }
     });
     logo.draggable = false;
