@@ -45,6 +45,36 @@
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
   let toastT;
+  // ---------- kitchen session: locks after 30 minutes without a tap ----------
+  const KITCHEN_IDLE = 30 * 60e3;
+  S.kUntil = +store.get('suj.kuntil') || 0;
+  let kSaved = 0;
+  const kitchenOpen = () => S.admin && Date.now() < S.kUntil;
+  function touchKitchen() {
+    S.kUntil = Date.now() + KITCHEN_IDLE; S.kWarned = false;
+    if (S.kUntil - kSaved > 15e3) { kSaved = S.kUntil; store.set('suj.kuntil', String(S.kUntil)); }
+  }
+  function lockKitchen(idle) {
+    S.kUntil = 0; kSaved = 0; store.set('suj.kuntil', '');
+    const shared = S.authUser?.email === KITCHEN_EMAIL;
+    S.view = 'customer'; S.member = null; S.invoice = null; S.paySheet = null; S.enter = true;
+    if (shared) S.sb.auth.signOut();
+    render(); window.scrollTo({ top: 0 });
+    toast(idle ? 'Dapur terkunci setelah 30 menit. Kitchen locked after 30 minutes idle.' : shared ? 'Signed out of the kitchen.' : 'Kitchen locked.');
+  }
+  const mmss = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  function tickKitchen() {
+    if (!S.admin || !S.kUntil) return;
+    const left = S.kUntil - Date.now();
+    if (left <= 0) { lockKitchen(true); return; }
+    const t = $('#acct .kt-t'); if (t) t.textContent = mmss(left);
+    const chip = $('#acct .ktimer'); if (chip) chip.classList.toggle('low', left < 2 * 60e3);
+    if (left < 60e3 && !S.kWarned) { S.kWarned = true; toast('Kitchen locks in 1 minute. Tap anywhere to stay.'); }
+  }
+  setInterval(tickKitchen, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickKitchen(); });
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, (e) => { if (kitchenOpen() && !e.target.closest?.('[data-act="klock"]')) touchKitchen(); }, true));
+
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 
   // ---------- derived data ----------
@@ -182,7 +212,8 @@
   function renderAccount() {
     const el = $('#acct');
     if (S.noConfig) { el.innerHTML = ''; return; }
-    el.innerHTML = `${S.admin ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
+    const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Kitchen locks after 30 minutes without a tap. Tap to lock now." aria-label="Lock the kitchen now"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span></button>` : '';
+    el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
       <a class="btn small ghost ig" href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" aria-label="Stirring Up Joy on Instagram"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg><span>Instagram</span></a>
       ${S.authUser ? joyButton() : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
   }
@@ -336,7 +367,7 @@
     }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true;
+      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true;
       render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
@@ -1316,6 +1347,8 @@
     if (S.suppressClick) { S.suppressClick = false; if (b && b.closest('.tab-order')) return; }
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
+    if (a === 'klock') { lockKitchen(false); return; }
+    if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
     if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
       S.drawer = false;
@@ -1482,7 +1515,10 @@
       S.admin = data === true;
       const back = store.get('suj.tab'); if (back) { S.tab = back; store.set('suj.tab', ''); }
     }
-    if (!S.admin) S.view = 'customer';
+    if (S.goKitchen && S.admin) touchKitchen();
+    // The shared Kitchen account never outlives its 30 minutes, even across reloads.
+    if (S.admin && !kitchenOpen() && user?.email === KITCHEN_EMAIL) { S.goKitchen = false; S.admin = false; S.sb.auth.signOut(); }
+    if (!kitchenOpen()) { S.view = 'customer'; if (S.kUntil) { S.kUntil = 0; store.set('suj.kuntil', ''); } }
     if (S.goKitchen) { S.goKitchen = false; if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true; toast('Selamat datang di dapur! Welcome to the kitchen.'); } else toast('Couldn’t open the kitchen. Try again.'); }
     render();
     await Promise.all([loadMe(), loadAdmin()]);
@@ -1512,7 +1548,7 @@
     if (S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); }
     try { navigator.vibrate && navigator.vibrate(30); } catch {}
     S.drawer = false;
-    if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
+    if (kitchenOpen()) { touchKitchen(); S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
     render();
   }
   // Easter egg: hold the logo (or tap it 5 times quickly) to open the kitchen PIN pad.
