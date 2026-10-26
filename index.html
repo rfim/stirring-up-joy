@@ -820,6 +820,10 @@ body.drawer-open { overflow: hidden; }
   .wish[aria-pressed="true"] { animation: num-pop .35s cubic-bezier(.2, .9, .3, 1.6); }
   .seg button[aria-pressed="true"], .chips button[aria-pressed="true"] { animation: num-pop .3s ease; }
 }
+@media (max-width: 899px) {
+  body[data-view="customer"] .cartbar { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  body[data-view="customer"] .wrap { padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
+}
 </style>
 </head>
 <body>
