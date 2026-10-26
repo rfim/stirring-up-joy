@@ -18,7 +18,7 @@
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'order', ktab: 'orders', batchFilter: 'current',
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null,
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null,
   };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -152,9 +152,62 @@
     const show = S.view === 'customer' && S.tab === 'order' && t.qty > 0 && !S.lastOrder;
     bar.hidden = !show;
     if (!show) return;
-    bar.innerHTML = `<div class="in"><span>${t.qty} item${t.qty > 1 ? 's' : ''} · <b>${money(t.total)}</b>${t.discount ? ` <small>(${money(t.discount)} off)</small>` : ''}</span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
+    const left = (+deal().minItems || 0) - t.qty;
+    bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : +deal().off && left > 0 ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
   }
   const skeleton = () => `<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+
+  // Joy, the sambal-bowl mascot. Moods: happy, wow, cheer, sleepy.
+  function mascot(mood = 'happy', size = 56) {
+    const ink = '#2e1c12';
+    const eyes = mood === 'cheer'
+      ? `<path d="M19 37q5-6 10 0M35 37q5-6 10 0" stroke="${ink}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`
+      : mood === 'sleepy'
+        ? `<path d="M19 37h9M36 37h9" stroke="${ink}" stroke-width="2.8" stroke-linecap="round"/>`
+        : `<circle cx="24" cy="36" r="5" fill="#fff"/><circle cx="40" cy="36" r="5" fill="#fff"/><circle cx="${mood === 'wow' ? 24 : 25}" cy="${mood === 'wow' ? 35.5 : 36.6}" r="2.5" fill="${ink}"/><circle cx="${mood === 'wow' ? 40 : 41}" cy="${mood === 'wow' ? 35.5 : 36.6}" r="2.5" fill="${ink}"/>`;
+    const mouth = mood === 'wow'
+      ? `<ellipse cx="32" cy="45.5" rx="3" ry="3.6" fill="${ink}"/>`
+      : mood === 'sleepy'
+        ? `<path d="M29 46q3 2 6 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`
+        : `<path d="M26.5 43.5q5.5 6 11 0" stroke="${ink}" stroke-width="2.6" fill="${mood === 'cheer' ? '#a8321c' : 'none'}" stroke-linecap="round"/>`;
+    return `<svg class="mascot" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M22 16c-3-4 3-6 0-10M31 15c-3-4 3-6 0-10" stroke="#c9a27a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M52 3 41 23" stroke="#8a5a3a" stroke-width="3.4" stroke-linecap="round"/><ellipse cx="53" cy="3.5" rx="4" ry="2.8" transform="rotate(-60 53 3.5)" fill="#8a5a3a"/>
+      <path d="M6 26h52c0 17-11.6 31-26 31S6 43 6 26z" fill="#e0532e"/>
+      <path d="M12 30h40c-1 6-3 10-6 13" stroke="#f07a55" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/>
+      <rect x="3.5" y="21.5" width="57" height="8" rx="4" fill="#f3c45a"/>
+      ${eyes}<circle cx="16.5" cy="43" r="3.6" fill="#ffa48f" opacity=".85"/><circle cx="47.5" cy="43" r="3.6" fill="#ffa48f" opacity=".85"/>${mouth}
+    </svg>`;
+  }
+  function buddy(mood, html, cls = '') {
+    return `<div class="buddy ${cls}">${mascot(mood)}<div class="bubble" role="status">${html}</div></div>`;
+  }
+  function joyTip(t) {
+    const c = cfg(), d = deal(), first = (S.me?.name || '').trim().split(/\s+/)[0];
+    const hi = first ? `Hi ${esc(first)}!` : 'Halo, I’m Joy!';
+    if (!isOpen()) return ['sleepy', `${hi} This batch is closed. Tell us <button class="linkish" data-act="tab" data-v="home">what to cook next</button> and we’ll open a new pre-order soon.`];
+    const left = (+d.minItems || 0) - t.qty;
+    const by = c.closesAt ? ` before <b>${esc(fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` : '';
+    if (!t.qty) return ['happy', `${hi} Pick your dishes${by}. New to Indonesian food? Every dish says what’s in it.`];
+    if (+d.off && left > 0) return ['wow', `Add <b>${left} more dish${left > 1 ? 'es' : ''}</b> and get ${money(d.off)} off!`];
+    if (t.discount) return ['cheer', `Yay, <b>${money(t.discount)} off</b> unlocked! Check out when you’re ready.`];
+    return ['happy', 'Looking good! Check out when you’re ready.'];
+  }
+  function dealMeter(t) {
+    const d = deal(), min = +d.minItems || 0, off = +d.off || 0;
+    if (!min || !off) return '';
+    const done = t.qty >= min, filled = Math.min(t.qty, min);
+    return `<div class="deal-meter ${done ? 'done' : ''}">
+      <div class="dm-h"><b>${done ? `${money(off)} off unlocked` : `${filled} of ${min} items for ${money(off)} off`}</b><small>${done ? 'Pre-order deal' : `${min - filled} to go`}</small></div>
+      <div class="dm-bar" aria-hidden="true">${Array.from({ length: min }, (_, i) => `<span class="${i < filled ? 'on' : ''}"></span>`).join('')}</div>
+    </div>`;
+  }
+  const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid and on the cooking list'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
+  function timeline(o) {
+    if (o.status === 'cancelled') return `<p class="hint" style="margin:0">This order was cancelled.</p>`;
+    const at = STEPS.findIndex((x) => x[0] === o.status);
+    return `<ol class="steps">${STEPS.map((x, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="sd"></span><b>${x[1]}</b>${i === at ? `<small>${x[2]}</small>` : ''}</li>`).join('')}</ol>`;
+  }
 
   function signIn(why) {
     if (S.linkSent) return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent a sign-in link to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
@@ -196,9 +249,9 @@
         ${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off when you order ${+d.minItems}+ items</span>` : ''}
       </div>
     </section>
-    <p class="lede sec">Home-cooked Indonesian street food in London. Order before the batch closes, then collect on pick-up day. New to Indonesian food? Every dish says what's in it.</p>
+    ${buddy(...joyTip(t), 'sec')}
     <div class="order-layout">
-    <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
+    <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button class="c${i % 4}" data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
     <div class="menu-col">
     ${cats.map((cat, i) => `
       <section class="sec cat" id="cat-${i}">
@@ -227,8 +280,9 @@
     </div>
     <aside class="sec checkout-col" id="checkout">
       <div class="sec-h"><h3>Your order</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
-      ${!t.qty ? `<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
+      ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
+        ${dealMeter(t)}
         <div class="sum">
           ${lines.map((l) => `<div><span>${l.qty}× ${esc(l.name)}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${+d.minItems}+ items)</span><span>−${money(t.discount)}</span></div>` : (+d.off && +d.minItems && t.qty < +d.minItems ? `<div class="hint"><span>Add ${+d.minItems - t.qty} more item${+d.minItems - t.qty > 1 ? 's' : ''} to get ${money(d.off)} off</span></div>` : '')}
@@ -300,11 +354,12 @@
         <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
       </div>
       <div class="stamps" style="--n:${Math.min(n, 8)}">
-        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on" title="Stamp ${i + 1}">${stampSvg()}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
       </div>
       <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
       ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
     </section>
+    <section class="sec">${c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
     <section class="sec">
       <div class="sec-h"><h3>How it works</h3></div>
       <div class="panel" style="display:grid;gap:8px">
@@ -322,12 +377,21 @@
     const orders = ordersOf(S.me);
     if (!orders.length) return `<div class="empty"><b>No orders yet</b>Your pre-orders and their status show up here.<br><br><button class="btn small" data-act="tab" data-v="order">Order now</button></div>`;
     const ratings = S.me?.ratings || {};
-    return `<div class="list">${orders.map((o) => {
+    const active = orders.filter((o) => o.status === 'new' || o.status === 'confirmed');
+    const past = orders.filter((o) => !(o.status === 'new' || o.status === 'confirmed'));
+    const toRate = past.filter((o) => o.status === 'collected' && !ratings[o.id]).length;
+    const seg = S.seg || (active.length ? 'active' : 'past');
+    const shown = seg === 'active' ? active : past;
+    return `<div class="seg" role="group" aria-label="Show orders"><button data-act="seg" data-v="active" aria-pressed="${seg === 'active'}">Active<small>${active.length}</small></button><button data-act="seg" data-v="past" aria-pressed="${seg === 'past'}">Past<small>${past.length}</small></button></div>
+    ${seg === 'past' && toRate ? buddy('wow', `You have <b>${toRate} order${toRate > 1 ? 's' : ''}</b> to rate. Your stars tell us what to cook next!`) : ''}
+    ${seg === 'active' && !active.length ? buddy('sleepy', `No active orders. <button class="linkish" data-act="tab" data-v="order">See this batch’s menu</button>`) : ''}
+    <div class="list" style="margin-top:12px">${shown.map((o) => {
       const r = ratings[o.id], draft = S.rate[o.id];
       return `<article class="order">
         <div class="h"><span class="code">${esc(o.code)}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+        ${timeline(o)}
         <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
-        <div class="row hint"><span>${esc(o.batchTitle || '')}</span><span>·</span><span>${esc(o.pickup)}</span><span>·</span><span>${money(o.total)}</span>${o.useReward ? '<span>· Joy reward requested</span>' : ''}</div>
+        <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}${o.useReward ? ' · Joy reward requested' : ''}</dd></div></dl>
         ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
         ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>` : ''}
         ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
@@ -641,6 +705,7 @@
     if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') { if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
     else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'seg') { S.seg = b.dataset.v; render(); }
     else if (a === 'jump') { const el = document.getElementById(b.dataset.v); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - (matchMedia('(min-width: 900px)').matches ? 90 : 120), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
