@@ -47,20 +47,24 @@
   let toastT;
   // ---------- kitchen session: locks after 30 minutes without a tap ----------
   const KITCHEN_IDLE = 30 * 60e3;
-  S.kUntil = +store.get('suj.kuntil') || 0;
+  // The unlock belongs to the account that entered the PIN; any sign-out or other account needs the PIN again.
+  S.kUntil = +store.get('suj.kuntil') || 0; S.kUid = store.get('suj.kuid') || '';
   let kSaved = 0;
-  const kitchenOpen = () => S.admin && Date.now() < S.kUntil;
+  const kitchenOpen = () => S.admin && !!S.uid && S.kUid === S.uid && Date.now() < S.kUntil;
   function touchKitchen() {
     S.kUntil = Date.now() + KITCHEN_IDLE; S.kWarned = false;
+    if (S.kUid !== S.uid) { S.kUid = S.uid || ''; store.set('suj.kuid', S.kUid); }
     if (S.kUntil - kSaved > 15e3) { kSaved = S.kUntil; store.set('suj.kuntil', String(S.kUntil)); }
   }
+  function clearKitchen() { S.kUntil = 0; S.kUid = ''; kSaved = 0; store.set('suj.kuntil', ''); store.set('suj.kuid', ''); }
+  // Log out of the kitchen: sign the account out at once; getting back in needs the shortcut and the PIN.
   function lockKitchen(idle) {
-    S.kUntil = 0; kSaved = 0; store.set('suj.kuntil', '');
-    const shared = S.authUser?.email === KITCHEN_EMAIL;
-    S.view = 'customer'; S.member = null; S.invoice = null; S.paySheet = null; S.enter = true;
-    if (shared) S.sb.auth.signOut();
+    clearKitchen();
+    S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
+    S.admin = false; S.customers = []; S.custLoaded = false;
+    S.sb.auth.signOut();
     render(); window.scrollTo({ top: 0 });
-    toast(idle ? 'Dapur terkunci setelah 30 menit. Kitchen locked after 30 minutes idle.' : shared ? 'Signed out of the kitchen.' : 'Kitchen locked.');
+    toast(idle ? 'Logged out after 30 minutes idle. Use the shortcut and PIN to come back.' : 'Logged out of the kitchen.');
   }
   const mmss = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   function tickKitchen() {
@@ -69,7 +73,7 @@
     if (left <= 0) { lockKitchen(true); return; }
     const t = $('#acct .kt-t'); if (t) t.textContent = mmss(left);
     const chip = $('#acct .ktimer'); if (chip) chip.classList.toggle('low', left < 2 * 60e3);
-    if (left < 60e3 && !S.kWarned) { S.kWarned = true; toast('Kitchen locks in 1 minute. Tap anywhere to stay.'); }
+    if (left < 60e3 && !S.kWarned) { S.kWarned = true; toast('You will be logged out in 1 minute. Tap anywhere to stay.'); }
   }
   setInterval(tickKitchen, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tickKitchen(); });
@@ -212,7 +216,7 @@
   function renderAccount() {
     const el = $('#acct');
     if (S.noConfig) { el.innerHTML = ''; return; }
-    const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Kitchen locks after 30 minutes without a tap. Tap to lock now." aria-label="Lock the kitchen now"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span></button>` : '';
+    const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Logs out after 30 minutes without a tap. Tap to log out now." aria-label="Log out of the kitchen"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span><span class="kt-out">Log out</span></button>` : '';
     el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
       <a class="btn small ghost ig" href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" aria-label="Stirring Up Joy on Instagram"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg><span>Instagram</span></a>
       ${S.authUser ? joyButton() : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
@@ -1428,7 +1432,7 @@
     }
     else if (a === 'pw-open') { S.drawer = false; S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
     else if (a === 'pw-close') { S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = ''; render(); }
-    else if (a === 'signout') { S.drawer = false; S.sb.auth.signOut(); }
+    else if (a === 'signout') { S.drawer = false; clearKitchen(); S.sb.auth.signOut(); }
     else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'copy') {
       const el = document.getElementById('watext'), txt = el?.textContent || '';
@@ -1518,7 +1522,7 @@
     if (S.goKitchen && S.admin) touchKitchen();
     // The shared Kitchen account never outlives its 30 minutes, even across reloads.
     if (S.admin && !kitchenOpen() && user?.email === KITCHEN_EMAIL) { S.goKitchen = false; S.admin = false; S.sb.auth.signOut(); }
-    if (!kitchenOpen()) { S.view = 'customer'; if (S.kUntil) { S.kUntil = 0; store.set('suj.kuntil', ''); } }
+    if (!kitchenOpen()) { S.view = 'customer'; if (S.kUntil || S.kUid) clearKitchen(); }
     if (S.goKitchen) { S.goKitchen = false; if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true; toast('Selamat datang di dapur! Welcome to the kitchen.'); } else toast('Couldn’t open the kitchen. Try again.'); }
     render();
     await Promise.all([loadMe(), loadAdmin()]);

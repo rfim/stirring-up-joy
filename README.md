@@ -42,7 +42,7 @@ Use the hidden shortcut (see the owner's notes) to open the PIN pad. Signed out,
 update auth.users set encrypted_password = extensions.crypt('suj-kitchen:<PIN>', extensions.gen_salt('bf', 10)) where email = 'kitchen@stirringupjoy.app';
 ``` The PIN is only stored as a hash in Supabase (see the end of `schema.sql` to change it), and five wrong tries lock that account out for 15 minutes.
 
-The kitchen locks after **30 minutes without a tap**. A timer next to the Customer/Admin switch counts down and turns red in the last 2 minutes, and a message appears 1 minute before the lock. Tap the timer to lock straight away. When it locks, the shared Kitchen account is signed out; an admin signed in with their own account goes back to the customer view and needs the PIN again. The lock also applies after a reload or when the phone was asleep. It is a screen lock in the app, not a database rule: an admin's own account keeps its admin rights in Supabase.
+The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** button next to the Customer/Admin switch counts down, turns red in the last 2 minutes, and a message appears 1 minute before. Tap it to log out straight away. Logging out (by tap or timer) signs the account out at once, whether it is the shared Kitchen account or an admin's own account; getting back in needs the hidden shortcut and the PIN again. The unlock belongs to the account that entered the PIN and also expires across reloads and while the phone sleeps; signing out from the Joy Card panel clears it too.
 
 You can also make someone admin directly in the SQL Editor:
 
