@@ -1,4 +1,5 @@
 -- First menu, taken from the Stirring Up Joy Instagram PO posters.
+-- Photos in img/menu/ are cropped from the Instagram feed.
 -- Run after schema.sql. Dates and pick-up times are examples: change them
 -- on the site's Admin -> Menu & batch page.
 insert into public.menu_config (id, data) values (1, $menu${
@@ -65,7 +66,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8,
       "unit": "",
       "category": "Street food",
-      "available": true
+      "available": true,
+      "photo": "img/menu/siomay.jpg"
     },
     {
       "id": "pempek",
@@ -74,7 +76,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 10,
       "unit": "",
       "category": "Street food",
-      "available": true
+      "available": true,
+      "photo": "img/menu/pempek.jpg"
     },
     {
       "id": "batagor",
@@ -83,7 +86,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8,
       "unit": "",
       "category": "Street food",
-      "available": true
+      "available": true,
+      "photo": "img/menu/batagor.jpg"
     },
     {
       "id": "cilok",
@@ -92,7 +96,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 7.5,
       "unit": "",
       "category": "Street food",
-      "available": true
+      "available": true,
+      "photo": "img/menu/cilok.jpg"
     },
     {
       "id": "cireng-ayam",
@@ -101,7 +106,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8.5,
       "unit": "",
       "category": "Street food",
-      "available": true
+      "available": true,
+      "photo": "img/menu/cireng-ayam.jpg"
     },
     {
       "id": "sambel-cumi",
@@ -110,7 +116,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8,
       "unit": "/pack",
       "category": "Sambal series",
-      "available": true
+      "available": true,
+      "photo": "img/menu/sambel-cumi.jpg"
     },
     {
       "id": "sambel-teri",
@@ -119,7 +126,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8,
       "unit": "/pack",
       "category": "Sambal series",
-      "available": true
+      "available": true,
+      "photo": "img/menu/sambel-teri.jpg"
     },
     {
       "id": "oseng-teri",
@@ -128,7 +136,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 8,
       "unit": "/pack",
       "category": "Sambal series",
-      "available": true
+      "available": true,
+      "photo": "img/menu/oseng-teri.jpg"
     },
     {
       "id": "petai",
@@ -146,7 +155,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 16,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-slice.jpg"
     },
     {
       "id": "mm-meses-kacang",
@@ -155,7 +165,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 16,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-slice.jpg"
     },
     {
       "id": "mm-meses-keju-kacang",
@@ -164,7 +175,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 17,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-slice.jpg"
     },
     {
       "id": "mm-nutella",
@@ -173,7 +185,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 15,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-slice.jpg"
     },
     {
       "id": "mm-nutella-keju",
@@ -182,7 +195,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 16,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-top.jpg"
     },
     {
       "id": "mm-nutella-keju-kacang",
@@ -191,7 +205,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 16,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-top.jpg"
     },
     {
       "id": "mm-keju",
@@ -200,7 +215,8 @@ insert into public.menu_config (id, data) values (1, $menu${
       "price": 15,
       "unit": "/whole",
       "category": "Martabak manis",
-      "available": true
+      "available": true,
+      "photo": "img/menu/martabak-top.jpg"
     }
   ]
 }$menu$::jsonb)
