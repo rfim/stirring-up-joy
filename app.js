@@ -230,6 +230,10 @@
     const { data } = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
     S.config = data?.data || null; S.configLoaded = true;
     if (!S.form.pickup && S.config?.pickups?.[0]) S.form.pickup = S.config.pickups[0].id;
+    if (!S.cartRestored) {
+      S.cartRestored = true;
+      try { const c = JSON.parse(store.get('suj.cart') || 'null'); if (c && c.batch === S.config?.batchId && !Object.keys(S.cart).length) { S.cart = c.cart || {}; if (c.note && !S.form.note) S.form.note = c.note; } } catch {}
+    }
   }
   async function loadSummary() {
     const { data } = await S.sb.rpc('dish_rating_summary');
@@ -297,6 +301,7 @@
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
     paintDirty();
+    if (S.cartRestored) { const c = JSON.stringify({ batch: cfg().batchId, cart: S.cart, note: S.form.note || '' }); if (c !== S.cartSaved) { S.cartSaved = c; store.set('suj.cart', Object.values(S.cart).some((q) => q > 0) || S.form.note ? c : ''); } }
     renderWelcome();
     renderPin();
     renderPw();
@@ -702,8 +707,8 @@
     el.innerHTML = `<form class="pin-card" data-form="setpw" role="dialog" aria-modal="true" aria-labelledby="pw-title" style="text-align:left;justify-items:stretch">
       ${S.forcePin ? '' : '<button type="button" class="wl-skip" data-act="pw-close">Close</button>'}
       <div style="justify-self:center">${mascot('happy', 64)}</div>
-      <h2 id="pw-title" style="text-align:center">${S.forcePin ? 'Set your PIN to finish' : 'Choose a PIN'}</h2>
-      <p class="hint" style="text-align:center;margin:0">For ${esc(S.authUser.email || 'your account')}</p>
+      <h2 id="pw-title" style="text-align:center">${S.forcePin ? (S.authUser.user_metadata?.pin_reset_at ? 'Choose your new PIN' : 'Set your PIN to finish') : 'Choose a PIN'}</h2>
+      <p class="hint" style="text-align:center;margin:0">${S.forcePin && S.authUser.user_metadata?.pin_reset_at ? 'You signed in with a one-time PIN from the kitchen. Pick your own 6 digits now.' : `For ${esc(S.authUser.email || 'your account')}`}</p>
       ${pinInput('pw-new', 'pwNew', 'New 6-digit PIN', 'new-password')}
       ${pinInput('pw-again', 'pwAgain', 'Type it again', 'new-password')}
       <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save PIN'}</button>
@@ -976,7 +981,8 @@
     </section>`;
     if (!S.authUser) return hero + `<section class="sec"><div class="wishes">${list.map((d) => `<span class="wish">${esc(d)}</span>`).join('')}</div></section><section class="sec">${signIn('Sign in to vote')}</section>`;
     if (!S.meLoaded) return hero + skeleton();
-    const w = S.wish || (S.wish = { wishes: Object.assign({}, S.me?.wishes || {}), other: S.me?.wishOther || '', hometown: S.me?.hometown || '', area: S.me?.area || '' });
+    const w = S.wish || (S.wish = S.wishSaved || { wishes: Object.assign({}, S.me?.wishes || {}), other: S.me?.wishOther || '', hometown: S.me?.hometown || '', area: S.me?.area || '' });
+    S.wishSaved = null;
     const picked = Object.values(w.wishes).filter(Boolean).length;
     return hero + `
     <section class="sec">
@@ -1251,6 +1257,10 @@
       <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift">FREE</span>' : '<span class="ds"></span>').join('')}</div>
       ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}</small>`}
     </section>
+    <section class="sec panel mem-pin">
+      <div><b>Forgot their PIN?</b><small>Give ${esc((c.name || 'this member').split(' ')[0])} a one-time PIN. They choose their own right after signing in.</small></div>
+      <button class="btn ghost" data-act="pin-emergency" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Emergency PIN</button>
+    </section>
     <section class="sec cols">
       <div class="panel"><div class="sec-h"><h3>Wants us to cook</h3><small>their votes</small></div>
         ${wishes.length || c.wishOther ? `<div class="wishes">${wishes.map((w) => `<span class="wish" aria-pressed="true">${esc(w)}</span>`).join('')}${c.wishOther ? `<span class="wish">${esc(c.wishOther)}</span>` : ''}</div>` : '<p class="hint" style="margin:0">No votes yet.</p>'}</div>
@@ -1304,6 +1314,45 @@
   function dropDraft() { S.draft = null; S.draftBase = null; store.set('suj.draft', ''); }
   let keepT;
   function keepDraft() { clearTimeout(keepT); keepT = setTimeout(() => { if (S.draft && S.draftBase) store.set('suj.draft', isDirty() ? JSON.stringify({ base: S.draftBase, draft: S.draft }) : ''); }, 300); }
+  // ---------- every editable page: one save bar, one reminder ----------
+  // Each form says where it lives, how many unsaved changes it has, and how to save or discard them.
+  const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const picksOf = (o) => Object.keys(o || {}).filter((k) => o[k]).sort();
+  function wishDiff() {
+    const w = S.wish, me = S.me;
+    if (!w || !S.authUser || !S.meLoaded) return 0;
+    const a = picksOf(w.wishes), b = picksOf(me?.wishes);
+    return a.filter((x) => !b.includes(x)).length + b.filter((x) => !a.includes(x)).length
+      + (String(w.other || '').trim() !== String(me?.wishOther || '').trim()) + ((w.hometown || '') !== (me?.hometown || '')) + ((w.area || '') !== (me?.area || ''));
+  }
+  const rateDrafts = () => Object.entries(S.rate || {}).filter(([, d]) => d && (d.stars || String(d.comment || '').trim() || Object.values(d.dishes || {}).some(Boolean)));
+  const FORMS = [
+    { id: 'menu', tab: 'menu', here: () => S.view === 'kitchen' && S.ktab === 'menu', count: () => (S.draft ? draftDiff().count : 0),
+      note: 'Not live yet', saveLabel: 'Save & publish', save: () => publishDraft(false), discard: () => { dropDraft(); toast('Changes discarded.'); },
+      ask: (n) => `You changed ${n} thing${n > 1 ? 's' : ''} in the menu. Customers won’t see ${n > 1 ? 'them' : 'it'} until you save.` },
+    { id: 'vote', tab: 'vote', here: () => S.view === 'customer' && S.tab === 'vote', count: wishDiff,
+      note: 'Not saved yet', saveLabel: 'Save my picks', save: () => saveWish(), discard: () => { S.wish = null; keepForms(); toast('Picks put back.'); },
+      ask: () => 'You changed your picks for what we cook next. Save them so the kitchen sees them.' },
+    { id: 'rate', tab: 'card', here: () => S.view === 'customer' && S.tab === 'card', count: () => rateDrafts().length,
+      note: 'Not sent yet', saveLabel: 'Send rating', save: () => sendRatings(), discard: () => { S.rate = {}; keepForms(); toast('Rating cleared.'); },
+      ask: (n) => `You started rating ${n > 1 ? n + ' orders' : 'an order'} but didn’t send it.` },
+  ];
+  const activeForm = () => FORMS.find((f) => f.here() && f.count() > 0);
+  // Keep unsaved picks and ratings on the phone, per account, so a reload doesn't lose them.
+  let formT;
+  function keepForms() {
+    clearTimeout(formT);
+    formT = setTimeout(() => {
+      if (!S.uid) return;
+      store.set('suj.wishdraft.' + S.uid, S.wish && wishDiff() ? JSON.stringify(S.wish) : '');
+      store.set('suj.ratedraft.' + S.uid, rateDrafts().length ? JSON.stringify(Object.fromEntries(rateDrafts())) : '');
+    }, 300);
+  }
+  function restoreForms() {
+    if (!S.uid) return;
+    try { const r = JSON.parse(store.get('suj.ratedraft.' + S.uid) || 'null'); if (r) S.rate = r; } catch {}
+    try { const w = JSON.parse(store.get('suj.wishdraft.' + S.uid) || 'null'); if (w && w.wishes) S.wishSaved = w; } catch {}
+  }
   // Repaint only the change marks and the save bar, so typing never loses focus.
   function paintDirty() {
     const diff = draftDiff(), onMenu = S.view === 'kitchen' && S.ktab === 'menu';
@@ -1311,38 +1360,103 @@
       document.querySelectorAll('#main [data-d]').forEach((el) => { const box = el.closest('.f, .check'); if (box) box.classList.toggle('changed', diff.keys.has(el.dataset.d)); });
       document.querySelectorAll('#main .edit-item').forEach((el, i) => el.classList.toggle('changed', diff.items.has(i)));
     }
-    const tab = document.querySelector('#tabs [data-v="menu"]');
-    if (tab && S.view === 'kitchen') tab.classList.toggle('unsaved', diff.count > 0);
-    const bar = $('#savebar'), show = onMenu && diff.count > 0;
-    const was = !bar.hidden;
-    bar.hidden = !show;
-    if (!show) return;
+    if (S.view === 'customer' && S.tab === 'vote' && S.wish) {
+      const me = S.me || {};
+      document.querySelectorAll('#main [data-w]').forEach((el) => { const k = el.dataset.w, now = String(S.wish[k] || '').trim(), was = String((k === 'other' ? me.wishOther : me[k]) || '').trim(); el.closest('.f')?.classList.toggle('changed', now !== was); });
+    }
+    FORMS.forEach((f) => { const tab = document.querySelector(`#tabs [data-v="${f.tab}"]`); if (tab) tab.classList.toggle('unsaved', f.count() > 0); });
+    const form = activeForm(), bar = $('#savebar'), was = !bar.hidden;
+    bar.hidden = !form;
+    if (!form) return;
     if (!was && !REDUCED) { bar.classList.remove('slide-in'); void bar.offsetWidth; bar.classList.add('slide-in'); }
-    const tabs = $('#tabs').getBoundingClientRect();
-    bar.style.bottom = (tabs.top > innerHeight / 2 ? innerHeight - tabs.top + 10 : 16) + 'px';
-    const n = diff.count;
-    bar.innerHTML = `<span class="sb-dot" aria-hidden="true"></span><span class="sb-t"><b>${n} unsaved</b><small>Not live yet</small></span>
-      <button class="btn small ghost" data-act="reset-draft" ${S.busy ? 'disabled' : ''}>Discard</button>
-      <button class="btn small" data-act="save-cfg" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save & publish'}</button>`;
+    const tabs = $('#tabs').getBoundingClientRect(), cart = $('#cartbar');
+    let bottom = tabs.top > innerHeight / 2 ? innerHeight - tabs.top + 10 : 16;
+    if (S.view === 'customer' && tabs.top > innerHeight / 2) bottom = Math.max(bottom, 104); // clear the raised Order button
+    if (cart && !cart.hidden) bottom += cart.offsetHeight + 8;
+    bar.style.bottom = bottom + 'px';
+    const n = form.count();
+    bar.innerHTML = `<span class="sb-dot" aria-hidden="true"></span><span class="sb-t"><b>${n} unsaved</b><small>${form.note}</small></span>
+      <button class="btn small ghost" data-act="form-discard" ${S.busy ? 'disabled' : ''}>Discard</button>
+      <button class="btn small" data-act="form-save" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : form.saveLabel}</button>`;
   }
-  // Ask before leaving the menu editor with unsaved changes. go() is what the tap would have done.
-  function guardLeave(go) {
-    if (!(S.view === 'kitchen' && S.ktab === 'menu' && isDirty())) { go(); return; }
-    const n = draftDiff().count;
+  // Ask before leaving a page with unsaved changes. go() is what the tap would have done.
+  function guardLeave(form, go) {
+    const n = form.count();
     const el = document.createElement('div'); el.id = 'leavedlg'; el.className = 'just-open';
     el.innerHTML = `<div class="pin-card" role="alertdialog" aria-modal="true" aria-labelledby="lv-t" aria-describedby="lv-d">
       ${mascot('wow', 64)}<h2 id="lv-t">Save your changes?</h2>
-      <p id="lv-d" class="pin-msg">You changed ${n} thing${n > 1 ? 's' : ''} in the menu. Customers won’t see ${n > 1 ? 'them' : 'it'} until you save.</p>
-      <div class="lv-btns"><button class="btn" data-lv="save">Save & publish</button><button class="btn ghost" data-lv="discard">Discard changes</button><button class="btn ghost" data-lv="stay">Keep editing</button></div></div>`;
+      <p id="lv-d" class="pin-msg">${esc(form.ask(n))}</p>
+      <div class="lv-btns"><button class="btn" data-lv="save">${esc(form.saveLabel)}</button><button class="btn ghost" data-lv="discard">Discard changes</button><button class="btn ghost" data-lv="stay">Keep editing</button></div></div>`;
     document.body.appendChild(el);
     const close = () => el.remove();
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-lv]'); if (!b) { if (e.target === el) close(); return; }
       if (b.dataset.lv === 'stay') close();
-      else if (b.dataset.lv === 'discard') { close(); dropDraft(); go(); }
-      else { close(); if (await publishDraft(false)) go(); }
+      else if (b.dataset.lv === 'discard') { close(); form.discard(); go(); }
+      else { close(); if (await form.save()) go(); }
     });
     el.querySelector('[data-lv="save"]').focus();
+  }
+  // Emergency PIN: the database makes a one-time PIN, signs the member out everywhere and makes them
+  // choose a new PIN after signing in. The kitchen sees the PIN once, to pass on by WhatsApp or in person.
+  function sheet(html) {
+    const el = document.createElement('div'); el.id = 'leavedlg'; el.className = 'just-open'; el.innerHTML = html;
+    document.body.appendChild(el); return el;
+  }
+  function emergencyPin(id) {
+    const c = S.customers.find((x) => x.id === id); if (!c) return;
+    const first = (c.name || 'this member').split(' ')[0];
+    const el = sheet(`<div class="pin-card" role="alertdialog" aria-modal="true" aria-labelledby="ep-t" aria-describedby="ep-d">
+      ${mascot('wow', 64)}<h2 id="ep-t">Emergency PIN for ${esc(first)}?</h2>
+      <p id="ep-d" class="pin-msg">${esc(c.email || '')}<br>Their old PIN stops working and they are signed out on every phone. Only do this if you know it’s really them asking.</p>
+      <div class="lv-btns"><button class="btn" data-ep="go">Make a one-time PIN</button><button class="btn ghost" data-ep="no">Cancel</button></div></div>`);
+    el.querySelector('[data-ep="no"]').focus();
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ep]');
+      if (!b) { if (e.target === el) el.remove(); return; }
+      if (b.dataset.ep === 'no' || b.dataset.ep === 'done') { el.remove(); return; }
+      if (b.dataset.ep === 'copy') { const t = el.querySelector('.ep-pin').dataset.pin; try { await navigator.clipboard.writeText(t); toast('PIN copied'); } catch { toast(t); } return; }
+      b.disabled = true; b.textContent = 'Making the PIN…';
+      const { data: pin, error } = await S.sb.rpc('admin_reset_member_pin', { target: id });
+      if (error || !/^\d{6}$/.test(String(pin || ''))) {
+        console.error(error);
+        const m = String(error?.message || '');
+        el.querySelector('.pin-msg').textContent = /could not find|does not exist|schema cache/i.test(m) ? 'Emergency PINs aren’t switched on in the database yet. Ask whoever set up Supabase to run the latest schema.sql.' : /kitchen accounts/i.test(m) ? 'Kitchen accounts can’t get an emergency PIN.' : 'Couldn’t make a PIN. Check your connection and try again.';
+        b.disabled = false; b.textContent = 'Try again';
+        return;
+      }
+      const wa = (c.phone || '').replace(/[^\d]/g, '');
+      const msg = `Hi ${first}! Your one-time Stirring Up Joy PIN is ${pin}. Sign in at ${location.host}${location.pathname} with ${c.email} and this PIN, then choose your own new PIN. 🍲`;
+      el.querySelector('.pin-card').innerHTML = `${mascot('cheer', 64)}<h2 id="ep-t">One-time PIN for ${esc(first)}</h2>
+        <div class="ep-pin" data-pin="${pin}" aria-label="PIN ${pin.split('').join(' ')}">${pin.split('').map((d) => `<span>${d}</span>`).join('')}</div>
+        <p class="pin-msg">Pass it on now: it won’t be shown again. ${esc(first)} signs in with ${esc(c.email || 'their email')} and this PIN, then chooses a new one.</p>
+        <div class="lv-btns">${wa ? `<a class="btn ok" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}<button class="btn ghost" data-ep="copy">Copy PIN</button><button class="btn ghost" data-ep="done">Done</button></div>`;
+      toast(`${first} has a one-time PIN.`);
+    });
+  }
+  async function saveWish() {
+    const w = S.wish; let ok = false;
+    await run(async () => {
+      const fields = { wishes: Object.keys(w.wishes).filter((k) => w.wishes[k]), wish_other: w.other.trim(), hometown: w.hometown, area: w.area };
+      await saveProfile(S.profile ? fields : { ...fields, name: S.form.name || '', phone: S.form.phone || '' });
+      await loadMe(); S.wish = null; ok = true; keepForms();
+    }, 'Saved. Terima kasih!');
+    return ok;
+  }
+  async function sendRatings() {
+    const drafts = rateDrafts(), ready = drafts.filter(([, d]) => d.stars);
+    if (ready.length < drafts.length) {
+      const [id] = drafts.find(([, d]) => !d.stars);
+      document.querySelector(`[data-act="star"][data-o="${CSS.escape(id)}"]`)?.closest('.order')?.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+      toast('Pick the stars first, then send.');
+      return false;
+    }
+    let ok = false;
+    await run(async () => {
+      for (const [id, d] of ready) { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: String(d.comment || '').trim() })); delete S.rate[id]; }
+      await Promise.all([loadMe(), loadSummary()]); ok = true; keepForms();
+    }, ready.length > 1 ? 'Thanks for rating!' : 'Thanks for rating!');
+    return ok;
   }
   async function publishDraft(nb) {
     const next = draftToConfig(S.draft, nb);
@@ -1352,7 +1466,7 @@
     await run(async () => { must(await S.sb.from('menu_config').upsert({ id: 1, data: next })); dropDraft(); if (nb) S.batchFilter = 'current'; await loadConfig(); ok = true; }, nb ? 'New batch is open' : 'Saved. The menu is live.');
     return ok;
   }
-  window.addEventListener('beforeunload', (e) => { if (S.draft && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (FORMS.some((f) => f.count() > 0)) { e.preventDefault(); e.returnValue = ''; } });
 
   function newDraft() {
     const c = JSON.parse(JSON.stringify(S.config || {}));
@@ -1530,12 +1644,19 @@
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
     // Leaving the menu editor (another kitchen tab, the customer view, or log out) with unsaved changes asks first.
-    const leaving = (a === 'tab' && b.closest('#tabs') && b.dataset.v !== 'menu') || (a === 'view' && b.dataset.v !== 'kitchen') || a === 'klock';
-    if (leaving && S.view === 'kitchen' && S.ktab === 'menu' && S.draft && isDirty()) {
-      const sel = a === 'klock' ? '[data-act="klock"]' : `[data-act="${a}"][data-v="${b.dataset.v}"]`;
-      guardLeave(() => { const again = document.querySelector(sel); if (again) again.click(); });
-      return;
+    const form = activeForm();
+    if (form && ['tab', 'view', 'klock', 'signout'].includes(a)) {
+      const v = b.dataset.v, inKitchenTabs = S.view === 'kitchen' && b.closest('#tabs');
+      const stays = (a === 'tab' && (inKitchenTabs ? v === S.ktab : S.view === 'customer' && (v === S.tab || (v === 'mine' && S.tab === 'card')))) || (a === 'view' && v === S.view);
+      if (!stays) {
+        const sel = a === 'klock' || a === 'signout' ? `[data-act="${a}"]` : `${inKitchenTabs ? '#tabs ' : ''}[data-act="${a}"][data-v="${v}"]`;
+        guardLeave(form, () => { const again = document.querySelector(sel); if (again) again.click(); });
+        return;
+      }
     }
+    if (a === 'pin-emergency') { emergencyPin(b.dataset.id); return; }
+    if (a === 'form-save') { const f = activeForm(); if (f && !S.busy) f.save(); return; }
+    if (a === 'form-discard') { const f = activeForm(); if (f) { f.discard(); render(); } return; }
     if (a === 'klock') { lockKitchen(false); return; }
     if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
@@ -1630,26 +1751,19 @@
       const o = b.dataset.o, k = b.dataset.k, n = +b.dataset.n;
       const d = S.rate[o] || (S.rate[o] = { stars: 0, dishes: {}, comment: '' });
       if (k === '_') d.stars = n; else d.dishes[k] = n;
-      render();
+      keepForms(); render();
     }
     else if (a === 'rate') {
       const id = b.dataset.id, d = S.rate[id];
       if (!d?.stars) return;
-      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating!');
+      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating!');
     }
     else if (a === 'wish') {
       const w = S.wish, v = b.dataset.v;
       if (!w.wishes[v] && Object.values(w.wishes).filter(Boolean).length >= 5) return toast('Pick up to 5. Untick one first.');
-      w.wishes[v] = !w.wishes[v]; render();
+      w.wishes[v] = !w.wishes[v]; keepForms(); render();
     }
-    else if (a === 'save-wish') {
-      const w = S.wish;
-      run(async () => {
-        const fields = { wishes: Object.keys(w.wishes).filter((k) => w.wishes[k]), wish_other: w.other.trim(), hometown: w.hometown, area: w.area };
-        await saveProfile(S.profile ? fields : { ...fields, name: S.form.name || '', phone: S.form.phone || '' });
-        await loadMe();
-      }, 'Saved. Terima kasih!');
-    }
+    else if (a === 'save-wish') saveWish();
     else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
     else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
@@ -1665,8 +1779,8 @@
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
     else if (el.dataset.mem) { S.memQ = val; render(); }
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
-    else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
-    else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }
+    else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintDirty(); }
+    else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; keepForms(); paintDirty(); }
     else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); }
     else if (el.dataset.m && S.draft) { S.draft.menu[+el.dataset.m][el.dataset.k] = val; keepDraft(); paintDirty(); }
   });
@@ -1689,7 +1803,8 @@
 
   // ---------- boot ----------
   async function onAuth(user) {
-    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.wish = null; S.prefilled = false;
+    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
+    restoreForms();
     if (user) {
       S.linkSent = '';
       const viaEmail = (user.app_metadata?.provider || 'email') === 'email';

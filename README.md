@@ -44,6 +44,8 @@ update auth.users set encrypted_password = extensions.crypt('suj-kitchen:<PIN>',
 
 The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** button next to the Customer/Admin switch counts down, turns red in the last 2 minutes, and a message appears 1 minute before. Tap it to log out straight away. Logging out (by tap or timer) signs the account out at once, whether it is the shared Kitchen account or an admin's own account; getting back in needs the hidden shortcut and the PIN again. The unlock belongs to the account that entered the PIN and also expires across reloads and while the phone sleeps; signing out from the Joy Card panel clears it too.
 
+**Emergency PIN.** When a member forgets their PIN, open them in **Members** and tap **Emergency PIN**. The database makes a one-time 6-digit PIN (shown once, with **Send on WhatsApp** and **Copy**), the old PIN stops working, the member is signed out on every device, and after signing in with the one-time PIN they must choose their own. It never works on kitchen accounts, and every reset is logged in `pin_resets`. Members can still use **Forgot PIN?** on the sign-in form to get an email link themselves.
+
 You can also make someone admin directly in the SQL Editor:
 
 ```sql
@@ -53,8 +55,8 @@ select id from auth.users where email = 'you@example.com';
 
 The kitchen opens on **Recap**: revenue (paid and waiting), order status, orders per day, top dishes and pick-up points, with a button to copy the recap for WhatsApp. It is built for a phone.
 
-### Editing the menu
-Changes in **Menu & batch** are not live until they are saved. Each changed field gets a **Changed** mark, the Menu tab gets a dot, and a bar above the tabs shows how many changes are unsaved, with **Save & publish** and **Discard** always in reach (Ctrl/Cmd+S also saves). Leaving the editor with unsaved changes (another tab, the customer view or Log out) asks **Save & publish / Discard / Keep editing**. Unsaved changes are kept on the phone, so a reload, a closed tab or the 30-minute logout doesn't lose them; they come back the next time the editor opens, as long as nobody published a newer menu in between.
+### Unsaved changes, everywhere
+Every page you can edit keeps unsaved work and reminds you about it: **Menu & batch** in the kitchen, and **What should we cook?** picks and dish ratings for customers (the cart is also kept after a reload). Changes in **Menu & batch** are not live until they are saved. Each changed field gets a **Changed** mark, the Menu tab gets a dot, and a bar above the tabs shows how many changes are unsaved, with **Save & publish** and **Discard** always in reach (Ctrl/Cmd+S also saves). Leaving the editor with unsaved changes (another tab, the customer view or Log out) asks **Save & publish / Discard / Keep editing**. Unsaved changes are kept on the phone, so a reload, a closed tab or the 30-minute logout doesn't lose them; they come back the next time the editor opens, as long as nobody published a newer menu in between.
 
 ### Instagram reel
 **Make an Instagram reel** (on Recap and on Menu & batch) turns the published batch into a 36-second, 9:16 video with music, ready to post. It shows the dishes, the close date and deal, the pick-up points and the Joy Card, and its last frame matches the first so it loops. `reel.js` draws every frame from the time alone and writes the music in code (120 BPM, every cut on a beat), so nothing is licensed or downloaded. In the browser it records in real time (keep the screen on for 36 s); **Share** opens the phone's share sheet. Instagram needs MP4 with H.264 and AAC: iPhone Safari and Chrome on a phone record that, while some desktop browsers only save WebM. Photos under about 1000 px that look blurry are left out when at least three sharp ones are available, and the dialog says how many.

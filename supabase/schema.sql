@@ -361,3 +361,49 @@ begin
 end $$;
 revoke all on function public.admin_member_emails() from public, anon;
 grant execute on function public.admin_member_emails() to authenticated;
+-- Emergency PIN for a member who forgot theirs: an admin gets a one-time 6-digit PIN to pass on.
+-- The old PIN stops working, every device is signed out, and the member must choose a new PIN
+-- right after signing in (has_pin = false triggers the app's "choose a new PIN" step).
+create table if not exists public.pin_resets (
+  id bigint generated always as identity primary key,
+  member uuid not null references auth.users (id) on delete cascade,
+  reset_by uuid references auth.users (id) on delete set null,
+  at timestamptz not null default now()
+);
+alter table public.pin_resets enable row level security;
+drop policy if exists "admins read pin resets" on public.pin_resets;
+create policy "admins read pin resets" on public.pin_resets for select to authenticated using (public.is_admin());
+
+create or replace function public.admin_reset_member_pin(target uuid)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  pin text;
+begin
+  if not public.is_admin() then
+    raise exception 'Only the kitchen can do that' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.admins where user_id = target) then
+    raise exception 'Kitchen accounts can''t get an emergency PIN' using errcode = '42501';
+  end if;
+  if not exists (select 1 from auth.users where id = target) then
+    raise exception 'Member not found';
+  end if;
+  -- 6 random digits from a cryptographic source
+  pin := lpad((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint % 1000000)::text, 6, '0');
+  update auth.users
+     set encrypted_password = extensions.crypt('suj-pin:' || pin, extensions.gen_salt('bf', 10)),
+         raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('has_pin', false, 'pin_reset_at', now()),
+         updated_at = now()
+   where id = target;
+  delete from auth.sessions where user_id = target;          -- signs the member out everywhere
+  delete from auth.refresh_tokens where user_id = target::text;
+  insert into public.pin_resets (member, reset_by) values (target, auth.uid());
+  return pin;
+end;
+$$;
+revoke all on function public.admin_reset_member_pin(uuid) from public, anon;
+grant execute on function public.admin_reset_member_pin(uuid) to authenticated;

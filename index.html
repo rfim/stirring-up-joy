@@ -941,8 +941,8 @@ body[data-view="kitchen"] #main:has(.edit-item) { padding-bottom: 120px; }
 .f.changed::before, .check.changed > span::after { content: "Changed"; display: inline-block; justify-self: start; width: max-content; margin: 0 6px 2px 0; padding: 1px 8px; border-radius: 999px; background: var(--sambal); color: #fff; font-size: 11px; font-weight: 800; vertical-align: middle; }
 .check.changed > span::after { margin: 0 0 0 6px; }
 .edit-item.changed { box-shadow: inset 4px 0 0 var(--sambal); border-radius: 14px; }
-#tabs [data-v="menu"].unsaved { position: relative; }
-#tabs [data-v="menu"].unsaved::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 10px; height: 10px; border-radius: 50%; background: var(--sambal); box-shadow: 0 0 0 2px var(--paper); }
+#tabs button.unsaved { position: relative; }
+#tabs button.unsaved::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 10px; height: 10px; border-radius: 50%; background: var(--sambal); box-shadow: 0 0 0 2px var(--paper); }
 #leavedlg { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(43, 29, 22, .55); }
 #leavedlg.just-open { animation: fade .2s ease; }
 #leavedlg .pin-card { max-width: 380px; text-align: center; }
@@ -950,6 +950,12 @@ body[data-view="kitchen"] #main:has(.edit-item) { padding-bottom: 120px; }
 /* iOS draws date-time inputs wider than their box */
 input[type="datetime-local"], input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; text-align: left; }
 input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
+/* member page: emergency PIN */
+.mem-pin { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mem-pin > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; } .mem-pin small { color: var(--muted); }
+.ep-pin { display: flex; gap: 8px; justify-content: center; margin: 4px 0; }
+.ep-pin span { width: 42px; height: 54px; display: grid; place-items: center; border-radius: 12px; background: var(--butter); color: var(--ink); font: 800 28px/1 "IBM Plex Mono", ui-monospace, monospace; }
+#leavedlg .lv-btns .btn { text-align: center; justify-content: center; }
 </style>
 </head>
 <body>
