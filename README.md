@@ -53,6 +53,9 @@ select id from auth.users where email = 'you@example.com';
 
 The kitchen opens on **Recap**: revenue (paid and waiting), order status, orders per day, top dishes and pick-up points, with a button to copy the recap for WhatsApp. It is built for a phone.
 
+### Instagram reel
+**Make an Instagram reel** (on Recap and on Menu & batch) turns the published batch into a 36-second, 9:16 video with music, ready to post. It shows the dishes, the close date and deal, the pick-up points and the Joy Card, and its last frame matches the first so it loops. `reel.js` draws every frame from the time alone and writes the music in code (120 BPM, every cut on a beat), so nothing is licensed or downloaded. In the browser it records in real time (keep the screen on for 36 s); **Share** opens the phone's share sheet. Instagram needs MP4 with H.264 and AAC: iPhone Safari and Chrome on a phone record that, while some desktop browsers only save WebM. Photos under about 1000 px that look blurry are left out when at least three sharp ones are available, and the dialog says how many.
+
 ### 6. Before the first batch
 In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick-up times and the **Payment** details (bank account and an optional Monzo/PayPal link), and add dish photos. New orders show the payment details with the order code as reference; customers tap **I've paid** and the kitchen sees "Customer says paid" before confirming.
 
@@ -75,6 +78,7 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 |---|---|
 | `index.html` | Page shell and styles |
 | `app.js` | The app (plain JavaScript, no build step) |
+| `reel.js` | The Instagram reel: frame drawing and music, used by the kitchen's reel maker |
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |

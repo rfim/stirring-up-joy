@@ -45,6 +45,93 @@
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
   let toastT;
+  // ---------- Instagram reel (reel.js draws it; this is the player and recorder) ----------
+  // The overlay manages its own DOM so app redraws never touch the canvas while it plays or records.
+  const R = { el: null, assets: null, music: null, ac: null, src: null, raf: 0, start: 0, mode: 'idle', rec: null, file: null, url: '' };
+  function reelUI(html) { const box = R.el && R.el.querySelector('.reel-ctl'); if (box) box.innerHTML = html; }
+  function reelProgress(t) { const bar = R.el && R.el.querySelector('.reel-bar i'); if (bar) bar.style.transform = `scaleX(${Math.min(1, t / SUJReel.DURATION)})`; }
+  function reelStop() {
+    cancelAnimationFrame(R.raf); R.raf = 0;
+    try { R.src && R.src.stop(); } catch {} R.src = null;
+  }
+  function reelFrame() {
+    const t = R.ac.currentTime - R.start, cv = R.el.querySelector('canvas');
+    SUJReel.draw(cv.getContext('2d'), t, R.assets, cv.width / SUJReel.W); reelProgress(t);
+    if (R.mode === 'recording') reelUI(`<p class="reel-msg">Recording… ${Math.min(36, Math.floor(t))} / 36 s. Keep this screen open.</p>`);
+    if (t >= SUJReel.DURATION) { if (R.mode === 'recording') R.rec.stop(); else reelReady(); return; }
+    R.raf = requestAnimationFrame(reelFrame);
+  }
+  function reelPlay(dest) {
+    reelStop();
+    const src = R.ac.createBufferSource(); src.buffer = R.music; src.connect(R.ac.destination); if (dest) src.connect(dest);
+    R.src = src; R.start = R.ac.currentTime + 0.05; src.start(R.start);
+    R.raf = requestAnimationFrame(reelFrame);
+  }
+  function reelReady() {
+    reelStop(); R.mode = 'idle';
+    const cv = R.el.querySelector('canvas'); SUJReel.draw(cv.getContext('2d'), 5, R.assets, cv.width / SUJReel.W); reelProgress(0);
+    const soft = R.assets.softPhotos.length;
+    reelUI(`<div class="reel-btns"><button class="btn ghost" data-r="play">▶ Play</button><button class="btn" data-r="save">Save video</button></div>
+      ${R.file ? `<div class="reel-btns">${navigator.canShare && navigator.canShare({ files: [R.file] }) ? '<button class="btn" data-r="share">Share to Instagram…</button>' : ''}<a class="btn ghost" href="${R.url}" download="${esc(R.file.name)}">Download ${R.file.name.endsWith('.mp4') ? 'MP4' : 'video'}</a></div>` : ''}
+      ${R.file && !R.file.name.endsWith('.mp4') ? '<p class="reel-msg">This browser saves WebM. Instagram needs MP4: make the reel on an iPhone or in Chrome on a phone.</p>' : ''}
+      ${R.file && R.file.name.endsWith('.mp4') && !/mp4a/.test(R.mime || '') ? '<p class="reel-msg">This browser saved the sound in a format Instagram may refuse. If it does, make the reel on an iPhone.</p>' : ''}
+      ${soft ? `<p class="reel-msg">${soft} blurry photo${soft > 1 ? 's were' : ' was'} left out. Upload sharper photos (at least 1000 px wide) to show ${soft > 1 ? 'them' : 'it'}.</p>` : ''}`);
+  }
+  function reelMime() {
+    // Instagram wants H.264 in MP4, so ask for it by name; a bare video/mp4 can come back as VP9.
+    const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.4D401F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    return (window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t))) || '';
+  }
+  function reelRecord() {
+    const mime = reelMime();
+    if (!mime) { toast('This browser can’t record video. Try Chrome or Safari.'); return; }
+    const cv = R.el.querySelector('canvas'), dest = R.ac.createMediaStreamDestination();
+    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const chunks = [], rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6, audioBitsPerSecond: 160e3 });
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (R.url) URL.revokeObjectURL(R.url);
+      const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm', blob = new Blob(chunks, { type: mime.split(';')[0] });
+      R.file = new File([blob], `stirring-up-joy-${(cfg().batchId || 'reel').replace(/[^\w-]/g, '')}.${ext}`, { type: blob.type }); R.url = URL.createObjectURL(blob);
+      reelReady(); toast('Your reel is ready.');
+    };
+    R.rec = rec; R.mime = mime; R.mode = 'recording'; rec.start(1000); reelPlay(dest);
+  }
+  async function openReel() {
+    if (R.el) return;
+    const el = document.createElement('div'); el.id = 'reel'; el.className = 'just-open';
+    el.innerHTML = `<div class="reel-card-dlg" role="dialog" aria-modal="true" aria-labelledby="reel-title">
+      <div class="reel-head"><h2 id="reel-title">Instagram reel</h2><button class="wl-skip" data-r="close">Close</button></div>
+      <p class="reel-sub">36 s · 9:16 · made from the published menu of this batch</p>
+      <canvas width="720" height="1280" aria-label="Reel preview"></canvas>
+      <div class="reel-bar"><i></i></div>
+      <div class="reel-ctl"><p class="reel-msg">Making the music and loading the photos…</p></div></div>`;
+    document.body.appendChild(el); R.el = el;
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-r]'); if (!b || b.disabled) return;
+      const r = b.dataset.r;
+      if (r === 'close') closeReel();
+      else if (r === 'play') { if (R.ac.state === 'suspended') await R.ac.resume(); R.mode = 'playing'; reelUI('<div class="reel-btns"><button class="btn ghost" data-r="stop">■ Stop</button></div>'); reelPlay(); }
+      else if (r === 'stop') reelReady();
+      else if (r === 'save') { if (R.ac.state === 'suspended') await R.ac.resume(); reelRecord(); }
+      else if (r === 'share') { try { await navigator.share({ files: [R.file], title: 'Stirring Up Joy' }); } catch {} }
+    });
+    try {
+      R.ac = R.ac || new (window.AudioContext || window.webkitAudioContext)();
+      const [assets] = await Promise.all([SUJReel.prepare(cfg(), { url: location.host + location.pathname.replace(/\/$/, '') })]);
+      R.assets = assets;
+      R.music = await SUJReel.music(44100, assets.stamps, assets.shotLen);
+      if (R.el === el) reelReady();
+    } catch (err) { console.error(err); reelUI('<p class="reel-msg">Couldn’t make the reel on this device. Try another browser.</p>'); }
+  }
+  function closeReel() {
+    if (!R.el) return;
+    if (R.rec && R.rec.state === 'recording') { R.rec.onstop = null; R.rec.stop(); }
+    reelStop(); R.mode = 'idle'; R.rec = null; R.el.remove(); R.el = null;
+  }
+  document.addEventListener('keydown', (e) => { if (R.el && e.key === 'Escape') closeReel(); });
+
   // ---------- kitchen session: locks after 30 minutes without a tap ----------
   const KITCHEN_IDLE = 30 * 60e3;
   // The unlock belongs to the account that entered the PIN; any sign-out or other account needs the PIN again.
@@ -59,7 +146,7 @@
   function clearKitchen() { S.kUntil = 0; S.kUid = ''; kSaved = 0; store.set('suj.kuntil', ''); store.set('suj.kuid', ''); }
   // Log out of the kitchen: sign the account out at once; getting back in needs the shortcut and the PIN.
   function lockKitchen(idle) {
-    clearKitchen();
+    clearKitchen(); closeReel();
     S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
     S.admin = false; S.customers = []; S.custLoaded = false;
     S.sb.auth.signOut();
@@ -940,6 +1027,9 @@
       `Top dishes: ${[...dish].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, q]) => `${n} ${q}`).join(', ') || '-'}`,
       `Pick-up: ${[...pick].map(([n, q]) => `${n} ${q}`).join(' · ') || '-'}`].join('\n');
   }
+  function reelCard() {
+    return `<button class="reel-card" data-act="reel-open"><span class="rcd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg></span><span><b>Make an Instagram reel</b><small>A 36 s video of this batch, with music. Ready to post.</small></span></button>`;
+  }
   function recap() {
     const os = batchOrders(), live = os.filter((o) => o.status !== 'cancelled');
     const sum = (a) => a.reduce((x, o) => x + (+o.total || 0), 0);
@@ -959,7 +1049,7 @@
     const st = (k) => os.filter((o) => o.status === k).length;
     const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
     const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; const e = pick.get(k) || [0, 0]; e[0]++; e[1] += +o.total || 0; pick.set(k, e); }
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${reelCard()}
     <section class="rc-hero">
       <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
       <b data-count="${sum(live)}" data-money="1">${money(sum(live))}</b>
@@ -1191,7 +1281,7 @@
   function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
   function menuEditor() {
     const d = S.draft || (S.draft = newDraft());
-    return `<div class="panel" style="display:grid;gap:12px">
+    return `${reelCard()}<div class="panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>This batch</h3><label class="check"><input type="checkbox" id="d-open" data-d="open" ${d.open ? 'checked' : ''}><span><b>Taking orders</b></span></label></div>
       <div class="grid2">
         <label class="f">Batch name <span class="h">Shown under “Open Pre-Order”</span><input type="text" id="d-title" data-d="title" value="${esc(d.title)}"></label>
@@ -1352,6 +1442,7 @@
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
     if (a === 'klock') { lockKitchen(false); return; }
+    if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
     if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
     else if (a === 'tab') {
