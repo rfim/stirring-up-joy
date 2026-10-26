@@ -1,0 +1,11 @@
+{
+  "name": "Stirring Up Joy",
+  "short_name": "Stirring Up Joy",
+  "description": "Pre-order Indonesian home cooking in London and collect Joy Card stamps.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3e5d0",
+  "theme_color": "#c2331c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,74 @@
+# Stirring Up Joy
+
+Pre-order site for **Stirring Up Joy**, home-cooked Indonesian food in London ([@StirringUp_Joy](https://www.instagram.com/stirringup_joy/)).
+It is for Indonesians living in London and for anyone in London who loves, or wants to try, Indonesian food.
+
+- **Pre-order:** the current batch's menu, the £1 off for 3+ items deal, a pick-up point (Imperial, UCL, N12) and a ready-made WhatsApp message.
+- **Joy Card:** a stamp card. Each collected order adds one stamp, and 6 stamps earn a free portion.
+- **Ratings:** customers rate each dish after pick-up. Average ratings show on the menu.
+- **What should we cook next?:** customers vote for up to 5 dishes and say where they're from (or that they're new fans), so the kitchen knows what to cook next.
+- **Admin:** orders (confirm, collected, cancel), cook list per dish and pick-up point, insights, Joy Card members, and the menu and batch editor with dish photos.
+
+Static site on GitHub Pages; data, sign-in and photos in [Supabase](https://supabase.com) (free tier is enough).
+Customers sign in with a one-time email link, with no password.
+
+## Setup (about 15 minutes)
+
+### 1. Create the Supabase project
+1. Sign up at supabase.com and create a project (region: London, `eu-west-2`).
+2. Open **SQL Editor → New query**, paste [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
+3. In a new query, paste [`supabase/seed.sql`](supabase/seed.sql) and click **Run**. This loads the menu from the Instagram PO posters.
+
+### 2. Allow sign-in links back to the site
+**Authentication → URL Configuration**:
+- Site URL: `https://rfim.github.io/stirring-up-joy/`
+- Redirect URLs: add `https://rfim.github.io/stirring-up-joy/**`
+
+The free Supabase email sender is limited to a few emails per hour. Before launch, add your own SMTP under **Authentication → Emails → SMTP Settings**. Resend, Brevo and Postmark all have free tiers.
+
+### 3. Connect the site
+Copy **Project Settings → API → Project URL** and the **anon public** key into [`config.js`](config.js) and commit.
+Both values are safe to publish: the database's row level security decides what anyone can read or write.
+
+### 4. Turn on GitHub Pages
+Repo **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save**.
+The site appears at `https://rfim.github.io/stirring-up-joy/` within a minute or two.
+
+### 5. Make yourself admin
+Open the site, sign in with your email once, then run this in the SQL Editor:
+
+```sql
+insert into public.admins (user_id)
+select id from auth.users where email = 'you@example.com';
+```
+
+Reload the site. A **Customer / Admin** switch appears in the header. Add the shop owner's email the same way.
+
+### 6. Before the first batch
+In **Admin → Menu & batch**, set the WhatsApp number, the close date and the pick-up times, and add dish photos.
+
+## How the rules are enforced
+
+The browser cannot be trusted, so the database enforces the rules (see `supabase/schema.sql`):
+
+| Rule | Where |
+|---|---|
+| Prices, the deal and the total are recalculated from the published menu, so a customer can't send their own prices | `price_order()` trigger |
+| No orders when the batch is closed, past its close date, or for sold-out dishes | `price_order()` trigger |
+| Customers see and change only their own profile and orders; they can only cancel a `new` order | row level security + column grants |
+| Customers rate only their own collected orders | `ratings` insert policy |
+| Only admins change order status, edit the menu, upload photos or mark rewards used | `is_admin()` policies, `redeem_reward()` |
+| Ratings are public only as an average per dish | `dish_rating_summary()` |
+
+## Files
+
+| File | What it is |
+|---|---|
+| `index.html` | Page shell and styles |
+| `app.js` | The app (plain JavaScript, no build step) |
+| `config.js` | Supabase URL and anon key |
+| `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
+| `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
+
+To run locally: `python3 -m http.server` in this folder, then open `http://localhost:8000`.
+Add `http://localhost:8000/**` to the Supabase redirect URLs so sign-in links work locally.

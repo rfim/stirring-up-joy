@@ -1,0 +1,273 @@
+-- Stirring Up Joy: database schema for Supabase.
+-- Run once in the Supabase dashboard: SQL Editor -> New query -> paste -> Run.
+-- Then run seed.sql for the first menu.
+--
+-- Who can do what (enforced by row level security, not by the web page):
+--   anyone            reads the menu and the per-dish rating summary
+--   signed-in person  reads and edits their own profile, places orders at the
+--                     server's prices, cancels their own order while it is new,
+--                     rates their own collected orders
+--   admin             reads everything, changes order status, edits the menu,
+--                     marks Joy Card rewards used, uploads dish photos
+
+-- ---------- admins ----------
+create table public.admins (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+-- ---------- menu and batch settings (one row) ----------
+create table public.menu_config (
+  id int primary key default 1 check (id = 1),
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create trigger menu_config_touch before update on public.menu_config
+  for each row execute function public.touch_updated_at();
+
+-- ---------- customers ----------
+create table public.profiles (
+  id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  name text not null default '' check (char_length(name) <= 80),
+  phone text not null default '' check (char_length(phone) <= 30),
+  hometown text not null default '' check (char_length(hometown) <= 60),
+  area text not null default '' check (char_length(area) <= 60),
+  wishes text[] not null default '{}' check (cardinality(wishes) <= 5),
+  wish_other text not null default '' check (char_length(wish_other) <= 200),
+  redeemed int not null default 0 check (redeemed >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create trigger profiles_touch before update on public.profiles
+  for each row execute function public.touch_updated_at();
+
+-- ---------- orders ----------
+create table public.orders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  code text not null default '',
+  batch text not null default '',
+  batch_title text not null default '',
+  lines jsonb not null,
+  subtotal numeric(8, 2) not null default 0,
+  discount numeric(8, 2) not null default 0,
+  total numeric(8, 2) not null default 0,
+  pickup_id text not null,
+  pickup text not null default '',
+  name text not null default '' check (char_length(name) <= 80),
+  note text not null default '' check (char_length(note) <= 500),
+  use_reward boolean not null default false,
+  status text not null default 'new' check (status in ('new', 'confirmed', 'collected', 'cancelled')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index orders_user_idx on public.orders (user_id);
+create index orders_batch_idx on public.orders (batch);
+create trigger orders_touch before update on public.orders
+  for each row execute function public.touch_updated_at();
+
+-- Joy Card: stamps not yet turned into a used reward.
+create or replace function public.rewards_ready(target uuid) returns int
+language sql stable security definer set search_path = public as $$
+  with s as (
+    select
+      (select count(*) from public.orders o where o.user_id = target and o.status = 'collected') as stamps,
+      (select redeemed from public.profiles p where p.id = target) as redeemed,
+      greatest(2, coalesce((select (data -> 'reward' ->> 'stamps')::int from public.menu_config where id = 1), 6)) as need
+  )
+  select greatest(0, ((stamps - coalesce(redeemed, 0) * need) / need)::int) from s;
+$$;
+
+-- The server prices every order from the published menu, so a customer
+-- cannot send their own prices, a sold-out dish or a closed batch.
+create or replace function public.price_order() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  cfg jsonb;
+  ln jsonb;
+  item jsonb;
+  pk jsonb;
+  q int;
+  min_items int;
+  priced jsonb := '[]'::jsonb;
+  sub numeric := 0;
+  n int := 0;
+begin
+  select data into cfg from public.menu_config where id = 1;
+  if cfg is null or not coalesce((cfg ->> 'open')::boolean, false)
+     or (coalesce(cfg ->> 'closesAt', '') <> '' and now() > (cfg ->> 'closesAt')::timestamptz) then
+    raise exception 'Pre-order is closed';
+  end if;
+  if jsonb_typeof(new.lines) is distinct from 'array'
+     or jsonb_array_length(new.lines) = 0 or jsonb_array_length(new.lines) > 40 then
+    raise exception 'Order has no dishes';
+  end if;
+
+  for ln in select value from jsonb_array_elements(new.lines) loop
+    q := nullif(ln ->> 'qty', '')::int;
+    if q is null or q < 1 or q > 20 then
+      raise exception 'Quantity must be between 1 and 20';
+    end if;
+    select m into item from jsonb_array_elements(cfg -> 'menu') m
+      where m ->> 'id' = ln ->> 'id' and coalesce((m ->> 'available')::boolean, false);
+    if item is null then
+      raise exception 'Dish is not available: %', ln ->> 'id';
+    end if;
+    priced := priced || jsonb_build_array(jsonb_build_object(
+      'id', item ->> 'id', 'name', item ->> 'name', 'price', (item ->> 'price')::numeric, 'qty', q));
+    sub := sub + q * (item ->> 'price')::numeric;
+    n := n + q;
+  end loop;
+
+  select p into pk from jsonb_array_elements(cfg -> 'pickups') p where p ->> 'id' = new.pickup_id;
+  if pk is null then
+    raise exception 'Unknown pick-up point';
+  end if;
+
+  min_items := coalesce((cfg -> 'deal' ->> 'minItems')::int, 0);
+  new.user_id := auth.uid();
+  new.lines := priced;
+  new.subtotal := sub;
+  new.discount := case when min_items > 0 and n >= min_items
+                       then least(coalesce((cfg -> 'deal' ->> 'off')::numeric, 0), sub) else 0 end;
+  new.total := sub - new.discount;
+  new.batch := coalesce(cfg ->> 'batchId', '');
+  new.batch_title := coalesce(cfg ->> 'title', '');
+  new.pickup := (pk ->> 'label') || case when coalesce(pk ->> 'when', '') <> '' then ' · ' || (pk ->> 'when') else '' end;
+  new.use_reward := new.use_reward and public.rewards_ready(auth.uid()) > 0;
+  new.status := 'new';
+  new.code := 'SUJ-' || upper(substr(md5(gen_random_uuid()::text), 1, 5));
+  new.created_at := now();
+  return new;
+end $$;
+create trigger orders_price before insert on public.orders
+  for each row execute function public.price_order();
+
+-- ---------- ratings ----------
+create table public.ratings (
+  order_id uuid primary key references public.orders (id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  stars int not null check (stars between 1 and 5),
+  dishes jsonb not null default '{}'::jsonb check (jsonb_typeof(dishes) = 'object'),
+  comment text not null default '' check (char_length(comment) <= 1000),
+  created_at timestamptz not null default now()
+);
+
+-- Public average per dish, without exposing who rated what.
+create or replace function public.dish_rating_summary()
+returns table (dish_id text, avg_stars numeric, ratings int)
+language sql stable security definer set search_path = public as $$
+  select d.key, round(avg(d.value::int), 1), count(*)::int
+  from public.ratings r, jsonb_each_text(r.dishes) d
+  where d.value ~ '^[1-5]$'
+  group by d.key;
+$$;
+
+-- Admin hands over a Joy Card reward.
+create or replace function public.redeem_reward(target uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  left_over int;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can mark rewards used';
+  end if;
+  perform 1 from public.profiles where id = target for update;
+  if public.rewards_ready(target) < 1 then
+    raise exception 'No reward ready for this customer';
+  end if;
+  update public.profiles set redeemed = redeemed + 1 where id = target;
+  select public.rewards_ready(target) into left_over;
+  return left_over;
+end $$;
+
+-- ---------- privileges ----------
+revoke all on public.admins, public.menu_config, public.profiles, public.orders, public.ratings from anon, authenticated;
+
+grant select on public.menu_config to anon, authenticated;
+grant insert, update on public.menu_config to authenticated;
+
+grant select on public.admins to authenticated;
+
+grant select on public.profiles to authenticated;
+grant insert (id, name, phone, hometown, area, wishes, wish_other) on public.profiles to authenticated;
+grant update (name, phone, hometown, area, wishes, wish_other) on public.profiles to authenticated;
+
+grant select on public.orders to authenticated;
+grant insert (lines, pickup_id, name, note, use_reward) on public.orders to authenticated;
+grant update (status) on public.orders to authenticated;
+
+grant select, insert on public.ratings to authenticated;
+
+revoke all on function public.is_admin(), public.rewards_ready(uuid), public.redeem_reward(uuid), public.dish_rating_summary() from public;
+grant execute on function public.is_admin(), public.rewards_ready(uuid), public.redeem_reward(uuid) to authenticated;
+grant execute on function public.dish_rating_summary() to anon, authenticated;
+
+-- ---------- row level security ----------
+alter table public.admins enable row level security;
+alter table public.menu_config enable row level security;
+alter table public.profiles enable row level security;
+alter table public.orders enable row level security;
+alter table public.ratings enable row level security;
+
+create policy "see own admin row" on public.admins for select to authenticated
+  using (user_id = auth.uid());
+
+create policy "menu is public" on public.menu_config for select to anon, authenticated using (true);
+create policy "admins create menu" on public.menu_config for insert to authenticated with check (public.is_admin());
+create policy "admins edit menu" on public.menu_config for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy "own profile or admin" on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_admin());
+create policy "create own profile" on public.profiles for insert to authenticated
+  with check (id = auth.uid());
+create policy "edit own profile" on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+create policy "own orders or admin" on public.orders for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy "place own order" on public.orders for insert to authenticated
+  with check (user_id = auth.uid());
+create policy "cancel own new order" on public.orders for update to authenticated
+  using (user_id = auth.uid() and status = 'new')
+  with check (user_id = auth.uid() and status = 'cancelled');
+create policy "admins change status" on public.orders for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy "own ratings or admin" on public.ratings for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy "rate own collected order" on public.ratings for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.orders o
+                where o.id = order_id and o.user_id = auth.uid() and o.status = 'collected')
+  );
+
+-- ---------- live updates ----------
+do $$
+begin
+  alter publication supabase_realtime add table public.orders, public.menu_config;
+exception when undefined_object then
+  raise notice 'supabase_realtime publication not found; live updates are off';
+end $$;
+
+-- ---------- dish photos ----------
+insert into storage.buckets (id, name, public)
+values ('dish-photos', 'dish-photos', true)
+on conflict (id) do nothing;
+
+create policy "admins upload dish photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'dish-photos' and public.is_admin());

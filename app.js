@@ -1,0 +1,735 @@
+// Stirring Up Joy: pre-order, Joy Card, ratings and admin.
+// Data lives in Supabase (see supabase/schema.sql); prices, stamps and
+// permissions are enforced there, this page only displays and asks.
+(() => {
+  const STATUS = { new: 'New', confirmed: 'Confirmed', collected: 'Collected', cancelled: 'Cancelled' };
+  const FAN = 'Not Indonesian, I just love the food';
+  const PROVINCES = [FAN, 'Indonesian, grew up abroad', 'Aceh', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Jambi', 'Sumatera Selatan', 'Bengkulu', 'Lampung', 'Bangka Belitung', 'Kepulauan Riau', 'DKI Jakarta', 'Jawa Barat', 'Banten', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Bali', 'NTB', 'NTT', 'Kalimantan', 'Sulawesi', 'Maluku', 'Papua'];
+  const AREAS = ['Central London', 'North London', 'East London', 'South London', 'West London', 'Outside London'];
+  const S = {
+    sb: null, noConfig: false, authUser: null, uid: null, admin: false,
+    config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
+    view: 'customer', tab: 'order', ktab: 'orders', batchFilter: 'current',
+    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null,
+  };
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n) => '£' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+  const initial = (s) => esc((s || '?').trim().charAt(0).toUpperCase());
+  const fmtDate = (iso, opts) => { try { return new Date(iso).toLocaleString('en-GB', Object.assign({ timeZone: 'Europe/London' }, opts || { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })); } catch { return ''; } };
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+  let toastT;
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+
+  // ---------- derived data ----------
+  const cfg = () => S.config || {};
+  const menu = () => (cfg().menu || []);
+  const deal = () => cfg().deal || { minItems: 3, off: 1 };
+  const need = () => Math.max(2, +(cfg().reward?.stamps) || 6);
+  const ordersOf = (c) => Object.entries((c && c.orders) || {}).map(([id, o]) => ({ id, ...o })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const stampsOf = (c) => ordersOf(c).filter((o) => o.status === 'collected').length;
+  function card(c) {
+    const stamps = stampsOf(c), redeemed = +(c?.redeemed) || 0, n = need();
+    const progress = Math.max(0, stamps - redeemed * n);
+    const ready = Math.floor(progress / n);
+    return { stamps, redeemed, ready, onCard: ready ? n : progress % n };
+  }
+  function isOpen() {
+    const c = cfg();
+    if (!c.open) return false;
+    if (c.closesAt && Date.now() > Date.parse(c.closesAt)) return false;
+    return true;
+  }
+  function cartLines() {
+    return menu().filter((m) => S.cart[m.id] > 0).map((m) => ({ id: m.id, name: m.name, price: +m.price, qty: S.cart[m.id] }));
+  }
+  function totals(lines) {
+    const qty = lines.reduce((a, l) => a + l.qty, 0);
+    const subtotal = lines.reduce((a, l) => a + l.qty * l.price, 0);
+    const d = deal();
+    const discount = +d.minItems > 0 && qty >= +d.minItems ? Math.min(+d.off || 0, subtotal) : 0;
+    return { qty, subtotal, discount, total: subtotal - discount };
+  }
+  function closesText() {
+    const c = cfg();
+    if (!c.closesAt) return '';
+    const ms = Date.parse(c.closesAt) - Date.now();
+    if (ms <= 0) return 'Pre-order closed';
+    const h = Math.floor(ms / 36e5), d = Math.floor(h / 24);
+    return 'Closes ' + fmtDate(c.closesAt) + (d >= 1 ? ` · ${d} day${d > 1 ? 's' : ''} left` : ` · ${h} h left`);
+  }
+
+  // ---------- rows -> page shapes ----------
+  function toOrder(o) {
+    return { code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+  }
+  function toCustomer(p, os, rs) {
+    return {
+      id: p.id, name: p.name, phone: p.phone, hometown: p.hometown, area: p.area, redeemed: p.redeemed,
+      wishes: Object.fromEntries((p.wishes || []).map((w) => [w, true])), wishOther: p.wish_other,
+      orders: Object.fromEntries(os.map((o) => [o.id, toOrder(o)])),
+      ratings: Object.fromEntries(rs.map((r) => [r.order_id, { stars: r.stars, dishes: r.dishes || {}, comment: r.comment, at: r.created_at }])),
+    };
+  }
+  const must = (res) => { if (res.error) throw res.error; return res.data; };
+
+  // ---------- loading ----------
+  async function loadConfig() {
+    const { data } = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
+    S.config = data?.data || null; S.configLoaded = true;
+    if (!S.form.pickup && S.config?.pickups?.[0]) S.form.pickup = S.config.pickups[0].id;
+  }
+  async function loadSummary() {
+    const { data } = await S.sb.rpc('dish_rating_summary');
+    S.summary = Object.fromEntries((data || []).map((r) => [r.dish_id, { avg: +r.avg_stars, n: r.ratings }]));
+  }
+  async function loadMe() {
+    if (!S.uid) { S.me = null; S.profile = null; S.meLoaded = true; return; }
+    const [p, o, r] = await Promise.all([
+      S.sb.from('profiles').select('*').eq('id', S.uid).maybeSingle(),
+      S.sb.from('orders').select('*').eq('user_id', S.uid).order('created_at', { ascending: false }),
+      S.sb.from('ratings').select('*').eq('user_id', S.uid),
+    ]);
+    S.profile = p.data || null;
+    S.me = S.profile ? toCustomer(S.profile, o.data || [], r.data || []) : null;
+    S.meLoaded = true;
+    if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; }
+  }
+  async function loadAdmin() {
+    if (!S.admin) return;
+    const [p, o, r] = await Promise.all([
+      S.sb.from('profiles').select('*'),
+      S.sb.from('orders').select('*').order('created_at', { ascending: false }).limit(5000),
+      S.sb.from('ratings').select('*'),
+    ]);
+    const os = o.data || [], rs = r.data || [];
+    S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
+    S.custLoaded = true;
+  }
+  let refreshT;
+  function refreshSoon() { clearTimeout(refreshT); refreshT = setTimeout(refresh, 400); }
+  async function refresh() { await Promise.all([loadConfig(), loadSummary(), loadMe(), loadAdmin()]); render(); }
+
+  // ---------- render ----------
+  function render() {
+    const active = document.activeElement, aid = active && active.id;
+    let selS, selE; try { selS = active.selectionStart; selE = active.selectionEnd; } catch {}
+    $('#wrap').classList.toggle('wide', S.view === 'kitchen');
+    renderAccount(); renderTabs();
+    $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
+    renderCartbar();
+    if (aid) { const el = document.getElementById(aid); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selE); } catch {} } }
+  }
+  function renderAccount() {
+    const el = $('#acct');
+    if (S.noConfig) { el.innerHTML = ''; return; }
+    el.innerHTML = `${S.admin ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
+      ${S.authUser ? `<button class="btn small ghost" data-act="signout" title="${esc(S.authUser.email || '')}">Sign out</button>` : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
+  }
+  function renderTabs() {
+    const c = card(S.me);
+    const tabs = S.view === 'kitchen'
+      ? [['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
+      : [['order', 'Pre-order'], ['card', 'Joy Card', c.ready], ['mine', 'My orders'], ['home', 'What should we cook?']];
+    const key = S.view === 'kitchen' ? 'ktab' : 'tab';
+    $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => `<button role="tab" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}">${label}${n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
+  }
+  function renderCartbar() {
+    const bar = $('#cartbar');
+    const t = totals(cartLines());
+    const show = S.view === 'customer' && S.tab === 'order' && t.qty > 0 && !S.lastOrder;
+    bar.hidden = !show;
+    if (!show) return;
+    bar.innerHTML = `<div class="in"><span>${t.qty} item${t.qty > 1 ? 's' : ''} · <b>${money(t.total)}</b>${t.discount ? ` <small>(${money(t.discount)} off)</small>` : ''}</span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
+  }
+  const skeleton = () => `<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+
+  function signIn(why) {
+    if (S.linkSent) return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent a sign-in link to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
+    return `<form class="panel" data-form="signin" style="display:grid;gap:10px">
+      <b>${esc(why)}</b>
+      <span class="hint">No password. We email you a link, you tap it, you're in. Your Joy Card stamps stay on your account.</span>
+      <div class="row"><label class="sr" for="si-email">Email</label><input type="email" id="si-email" data-f="email" value="${esc(S.form.email)}" placeholder="you@example.com" autocomplete="email" required style="flex:1;min-width:0"><button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Email me a link'}</button></div>
+    </form>`;
+  }
+
+  // ===== customer =====
+  function customer() {
+    if (S.noConfig) return `<div class="empty"><b>This site isn't connected to its database yet</b>Add the Supabase URL and anon key to <code>config.js</code>. The README explains each step.</div>`;
+    if (!S.configLoaded) return skeleton();
+    if (!S.config) return `<div class="empty"><b>No pre-order is set up yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
+    if (S.tab === 'card') return joyCard();
+    if (S.tab === 'mine') return myOrders();
+    if (S.tab === 'home') return tasteOfHome();
+    return orderPage();
+  }
+  function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" loading="lazy">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
+  function orderPage() {
+    const c = cfg(), open = isOpen();
+    if (S.lastOrder) return confirmation(S.lastOrder);
+    const cats = [];
+    for (const m of menu()) if (!cats.includes(m.category || 'Menu')) cats.push(m.category || 'Menu');
+    const d = deal();
+    const lines = cartLines(), t = totals(lines);
+    const cc = card(S.me);
+    return `
+    <section class="poster">
+      <div class="halal" aria-label="Halal">HALAL<br>FOOD</div>
+      <div class="kick">Stirring Up Joy</div>
+      <h2>${open ? 'Open<br>Pre-Order' : 'Pre-Order<br>Closed'}</h2>
+      <div class="crave">Craving Indonesian food?</div>
+      <div class="batch">${esc(c.title || '')}</div>
+      <div class="meta">
+        ${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}
+        ${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off when you order ${+d.minItems}+ items</span>` : ''}
+      </div>
+    </section>
+    <p class="lede sec">Home-cooked Indonesian street food in London. Order before the batch closes, then collect on pick-up day. New to Indonesian food? Every dish says what's in it.</p>
+    ${cats.map((cat) => `
+      <section class="sec">
+        <div class="sec-h"><h3>${esc(cat)}</h3></div>
+        <div class="menu">
+          ${menu().filter((m) => (m.category || 'Menu') === cat).map((m) => {
+            const q = S.cart[m.id] || 0, off = !m.available || !open;
+            const rr = S.summary[m.id];
+            return `<article class="dish ${m.available ? '' : 'off'}">
+              ${thumb(m)}
+              <div style="min-width:0">
+                <h4>${esc(m.name)} <span class="price">${money(m.price)}</span>${m.unit ? `<span class="unit">${esc(m.unit)}</span>` : ''}</h4>
+                <p>${esc(m.desc || '')}</p>
+                ${!m.available ? '<p><b>Sold out this batch</b></p>' : ''}
+                ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
+              </div>
+              <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
+                <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
+                <output>${q}</output>
+                <button data-act="qty" data-id="${esc(m.id)}" data-d="1" ${off ? 'disabled' : ''} aria-label="Add one">+</button>
+              </div>
+            </article>`;
+          }).join('')}
+        </div>
+      </section>`).join('')}
+    <section class="sec" id="checkout">
+      <div class="sec-h"><h3>Your order</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
+      ${!t.qty ? `<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish above. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
+      <div class="panel" style="display:grid;gap:14px">
+        <div class="sum">
+          ${lines.map((l) => `<div><span>${l.qty}× ${esc(l.name)}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${t.discount ? `<div class="deal"><span>Pre-order deal (${+d.minItems}+ items)</span><span>−${money(t.discount)}</span></div>` : (+d.off && +d.minItems && t.qty < +d.minItems ? `<div class="hint"><span>Add ${+d.minItems - t.qty} more item${+d.minItems - t.qty > 1 ? 's' : ''} to get ${money(d.off)} off</span></div>` : '')}
+          <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
+        </div>
+        <div class="grid2">
+          <label class="f">Your name<input type="text" id="f-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80"></label>
+          <label class="f">WhatsApp number<input type="tel" id="f-phone" data-f="phone" value="${esc(S.form.phone)}" placeholder="+44 7…" autocomplete="tel" maxlength="30"></label>
+        </div>
+        <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px">
+          <legend style="font-size:13px;font-weight:600;margin-bottom:6px">Pick-up point</legend>
+          <div class="pickups">
+            ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
+          </div>
+        </fieldset>
+        <label class="f">Note for the kitchen <span class="h">Allergies, extra sambal, delivery request…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
+        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
+        <div class="row" style="justify-content:space-between">
+          <span class="hint">You pay when we confirm on WhatsApp.</span>
+          <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Place pre-order · ' + money(t.total)}</button>
+        </div>
+      </div>`}
+    </section>`;
+  }
+  function waText(o) {
+    return `Hi Stirring Up Joy! Pre-order ${o.code}\n${o.lines.map((l) => `${l.qty}x ${l.name}`).join('\n')}\nPick-up: ${o.pickup}\nTotal: ${money(o.total)}\nName: ${o.name}`;
+  }
+  function confirmation(o) {
+    const wa = (cfg().whatsapp || '').replace(/[^\d]/g, '');
+    return `<section class="poster">
+      <div class="kick">Pre-order received</div>
+      <h2>Terima<br>kasih!</h2>
+      <div class="batch">Your code is <span class="code">${esc(o.code)}</span></div>
+      <div class="meta"><span class="chip">${esc(o.pickup)}</span><span class="chip">${money(o.total)}</span></div>
+    </section>
+    <section class="sec panel" style="display:grid;gap:12px">
+      <p style="margin:0">We'll confirm on WhatsApp${cfg().whatsapp ? ` from <b>${esc(cfg().whatsapp)}</b>` : ''} and send payment details. Want to message us first?</p>
+      <div class="copybox" id="watext">${esc(waText(o))}</div>
+      <div class="row">
+        ${wa ? `<a class="btn small" href="https://wa.me/${wa}?text=${encodeURIComponent(waText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}
+        <button class="btn small ${wa ? 'ghost' : ''}" data-act="copy">Copy message</button>
+        <button class="btn small ghost" data-act="again">Back to menu</button>
+        <button class="btn small ghost" data-act="tab" data-v="mine">See my orders</button>
+      </div>
+      <p class="hint" style="margin:0">Every collected order earns one stamp on your Joy Card.</p>
+    </section>`;
+  }
+
+  function stampSvg() {
+    return `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h28a14 9 0 0 1-28 0z" fill="currentColor"/><path d="M4 20h32M14 12c0-3 3-3 3-6M21 12c0-3 3-3 3-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M32 24l6-3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  }
+  function joyCard() {
+    const n = need();
+    if (!S.authUser) return `
+    <section class="joy" aria-label="Joy Card">
+      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a free item')}</div></div><div class="no">STIRRING UP JOY</div></div>
+      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
+    </section>
+    <section class="sec">${signIn('Sign in to see your Joy Card')}</section>`;
+    if (!S.meLoaded) return skeleton();
+    const c = card(S.me);
+    const no = 'JOY-' + S.uid.replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase();
+    const orders = ordersOf(S.me);
+    return `
+    <section class="joy" aria-label="Joy Card">
+      <div class="t">
+        <div><h3>Joy Card</h3><div class="who">${esc(S.me?.name || S.authUser.email || 'Your stamp card')}</div></div>
+        <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
+      </div>
+      <div class="stamps" style="--n:${Math.min(n, 8)}">
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on" title="Stamp ${i + 1}">${stampSvg()}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+      </div>
+      <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
+      ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
+    </section>
+    <section class="sec">
+      <div class="sec-h"><h3>How it works</h3></div>
+      <div class="panel" style="display:grid;gap:8px">
+        <div>1 collected pre-order = 1 stamp. Stamps appear once we mark your order collected at pick-up.</div>
+        <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
+        <div>Rate your food after pick-up. It tells us what to cook next.</div>
+      </div>
+    </section>
+    ${!orders.length ? `<section class="sec"><div class="empty"><b>No stamps yet</b>Place your first pre-order to start your card.<br><br><button class="btn small" data-act="tab" data-v="order">See this batch's menu</button></div></section>` : ''}`;
+  }
+
+  function myOrders() {
+    if (!S.authUser) return signIn('Sign in to see your orders');
+    if (!S.meLoaded) return skeleton();
+    const orders = ordersOf(S.me);
+    if (!orders.length) return `<div class="empty"><b>No orders yet</b>Your pre-orders and their status show up here.<br><br><button class="btn small" data-act="tab" data-v="order">Order now</button></div>`;
+    const ratings = S.me?.ratings || {};
+    return `<div class="list">${orders.map((o) => {
+      const r = ratings[o.id], draft = S.rate[o.id];
+      return `<article class="order">
+        <div class="h"><span class="code">${esc(o.code)}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+        <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
+        <div class="row hint"><span>${esc(o.batchTitle || '')}</span><span>·</span><span>${esc(o.pickup)}</span><span>·</span><span>${money(o.total)}</span>${o.useReward ? '<span>· Joy reward requested</span>' : ''}</div>
+        ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
+        ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>` : ''}
+        ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
+      </article>`;
+    }).join('')}</div>`;
+  }
+  function stars(name, val, id) {
+    return `<span class="rate" role="radiogroup" aria-label="${esc(name)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${val === n}" aria-label="${n} star${n > 1 ? 's' : ''}" class="${val >= n ? 'on' : ''}" data-act="star" data-o="${esc(id.o)}" data-k="${esc(id.k)}" data-n="${n}">★</button>`).join('')}</span>`;
+  }
+  function rateForm(o, d) {
+    d = d || { stars: 0, dishes: {}, comment: '' };
+    return `<div class="panel" style="display:grid;gap:10px;background:var(--paper)">
+      <b>How was it?</b>
+      <div class="row" style="justify-content:space-between"><span>Overall</span>${stars('Overall', d.stars, { o: o.id, k: '_' })}</div>
+      ${(o.lines || []).map((l) => `<div class="row" style="justify-content:space-between"><span>${esc(l.name)}</span>${stars(l.name, d.dishes[l.id] || 0, { o: o.id, k: l.id })}</div>`).join('')}
+      <label class="f">What should we cook next, or do better?<textarea id="rc-${esc(o.id)}" data-rc="${esc(o.id)}" maxlength="1000">${esc(d.comment)}</textarea></label>
+      <div><button class="btn small" data-act="rate" data-id="${esc(o.id)}" ${!d.stars || S.busy ? 'disabled' : ''}>Send rating</button></div>
+    </div>`;
+  }
+
+  function tasteOfHome() {
+    const list = cfg().wishlist || [];
+    const hero = `<section class="poster" style="text-align:left">
+      <div class="kick">Kangen masakan rumah? Or just curious?</div>
+      <h2 style="font-size:clamp(34px,9vw,52px)">What should we cook next?</h2>
+      <p class="lede" style="margin-top:8px">Missing a taste of home, or want to try something you saw on holiday in Bali? Pick up to 5 dishes. The most-wanted ones go into the next pre-order.</p>
+    </section>`;
+    if (!S.authUser) return hero + `<section class="sec"><div class="wishes">${list.map((d) => `<span class="wish">${esc(d)}</span>`).join('')}</div></section><section class="sec">${signIn('Sign in to vote')}</section>`;
+    if (!S.meLoaded) return hero + skeleton();
+    const w = S.wish || (S.wish = { wishes: Object.assign({}, S.me?.wishes || {}), other: S.me?.wishOther || '', hometown: S.me?.hometown || '', area: S.me?.area || '' });
+    const picked = Object.values(w.wishes).filter(Boolean).length;
+    return hero + `
+    <section class="sec">
+      <div class="sec-h"><h3>Dishes</h3><small>${picked}/5 picked</small></div>
+      <div class="wishes">${list.map((d) => `<button class="wish" data-act="wish" data-v="${esc(d)}" aria-pressed="${!!w.wishes[d]}">${esc(d)}</button>`).join('')}</div>
+    </section>
+    <section class="sec panel" style="display:grid;gap:12px">
+      <label class="f">Something else? <span class="h">e.g. Soto Banjar, Coto Makassar</span><input type="text" id="w-other" data-w="other" value="${esc(w.other)}" maxlength="200"></label>
+      <div class="grid2">
+        <label class="f">Your connection to Indonesian food<select id="w-home" data-w="hometown"><option value="">Choose…</option>${PROVINCES.map((p) => `<option ${w.hometown === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+        <label class="f">Where do you live in London?<select id="w-area" data-w="area"><option value="">Choose…</option>${AREAS.map((p) => `<option ${w.area === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+      </div>
+      <div class="row" style="justify-content:space-between"><span class="hint">Only the Stirring Up Joy kitchen sees your answers.</span><button class="btn" data-act="save-wish" ${S.busy ? 'disabled' : ''}>Save my picks</button></div>
+    </section>`;
+  }
+
+  // ===== admin =====
+  function kitchen() {
+    if (!S.custLoaded || !S.configLoaded) return skeleton();
+    if (S.ktab === 'cook') return cookList();
+    if (S.ktab === 'insights') return insights();
+    if (S.ktab === 'members') return members();
+    if (S.ktab === 'menu') return menuEditor();
+    return kOrders();
+  }
+  function allOrders() {
+    const out = [];
+    for (const c of S.customers) for (const o of ordersOf(c)) out.push({ ...o, cid: c.id, name: o.name || c.name, phone: c.phone, customer: c });
+    return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+  function batchOrders() {
+    const all = allOrders();
+    if (S.batchFilter === 'all') return all;
+    const b = S.batchFilter === 'current' ? cfg().batchId : S.batchFilter;
+    return all.filter((o) => o.batch === b);
+  }
+  function batchSelect() {
+    const seen = new Map();
+    for (const o of allOrders()) if (o.batch && !seen.has(o.batch)) seen.set(o.batch, o.batchTitle || o.batch);
+    return `<label class="f" style="max-width:320px">Batch<select id="k-batch" data-act-change="batch"><option value="current" ${S.batchFilter === 'current' ? 'selected' : ''}>Current: ${esc(cfg().title || cfg().batchId || '')}</option>${[...seen].filter(([id]) => id !== cfg().batchId).map(([id, t]) => `<option value="${esc(id)}" ${S.batchFilter === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="all" ${S.batchFilter === 'all' ? 'selected' : ''}>All batches</option></select></label>`;
+  }
+  function kOrders() {
+    const os = batchOrders();
+    const live = os.filter((o) => o.status !== 'cancelled');
+    const rev = live.reduce((a, o) => a + (+o.total || 0), 0);
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
+    <div class="tiles">
+      <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.filter((o) => o.status === 'new').length} waiting for confirmation</span></div>
+      <div class="tile"><small>Revenue</small><b>${money(rev)}</b><span>after deals, cancelled excluded</span></div>
+      <div class="tile"><small>Collected</small><b>${os.filter((o) => o.status === 'collected').length}</b><span>stamps given</span></div>
+    </div>
+    <section class="sec"><div class="list">
+      ${!os.length ? `<div class="empty"><b>No orders in this batch yet</b>Share the site link on Instagram and WhatsApp. New pre-orders appear here as they come in.</div>` : os.map((o) => {
+        const cc = card(o.customer);
+        const wa = (o.phone || '').replace(/[^\d]/g, '');
+        return `<article class="order">
+          <div class="h"><span><span class="code">${esc(o.code)}</span> · <b>${esc(o.name)}</b> ${wa ? `<a class="hint" href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(o.phone)}</a>` : ''}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+          <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
+          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
+          ${o.note ? `<div class="quote">${esc(o.note)}</div>` : ''}
+          ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
+          <div class="row">
+            ${o.status === 'new' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="confirmed" ${S.busy ? 'disabled' : ''}>Confirm (paid)</button>` : ''}
+            ${o.status === 'confirmed' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>Collected · give stamp</button>` : ''}
+            ${o.status === 'new' || o.status === 'confirmed' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
+            ${o.status === 'collected' || o.status === 'cancelled' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="${o.status === 'collected' ? 'confirmed' : 'new'}" ${S.busy ? 'disabled' : ''}>Undo</button>` : ''}
+          </div>
+        </article>`;
+      }).join('')}
+    </div></section>`;
+  }
+  function cookList() {
+    const os = batchOrders().filter((o) => o.status !== 'cancelled');
+    const pickups = cfg().pickups || [];
+    const byItem = new Map();
+    for (const o of os) for (const l of o.lines || []) {
+      const row = byItem.get(l.id) || { name: l.name, total: 0, by: {} };
+      row.total += l.qty; row.by[o.pickupId] = (row.by[o.pickupId] || 0) + l.qty; byItem.set(l.id, row);
+    }
+    const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${os.length} orders, cancelled excluded</span></div>
+    ${!rows.length ? `<div class="empty"><b>Nothing to cook yet</b>Portions per dish and per pick-up point add up here as orders come in.</div>` : `
+    <div class="panel tablewrap"><table>
+      <thead><tr><th>Dish</th><th class="num">Total</th>${pickups.map((p) => `<th class="num">${esc(p.label)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td class="num"><b>${r.total}</b></td>${pickups.map((p) => `<td class="num">${r.by[p.id] || '–'}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div>
+    <section class="sec"><div class="sec-h"><h3>Bags per pick-up point</h3></div>
+      <div class="cols">${pickups.map((p) => {
+        const list = os.filter((o) => o.pickupId === p.id);
+        return `<div class="panel"><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span>
+          <div class="list" style="margin-top:8px">${list.map((o) => `<div class="lines"><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ')}</div>`).join('') || '<span class="hint">No orders</span>'}</div></div>`;
+      }).join('')}</div>
+    </section>`}`;
+  }
+  function bars(entries, cls, fmt) {
+    if (!entries.length) return `<p class="hint">No data yet.</p>`;
+    const max = Math.max(...entries.map((e) => e[1]), 1);
+    return `<div class="bars">${entries.map(([n, v, extra]) => `<div class="bar"><span class="n" title="${esc(n)}">${esc(n)}</span><span class="tr"><span class="fl ${cls || ''}" style="width:${(v / max) * 100}%;display:block"></span></span><span class="v">${fmt ? fmt(v, extra) : v}</span></div>`).join('')}</div>`;
+  }
+  function insights() {
+    const cs = S.customers;
+    const orders = allOrders().filter((o) => o.status !== 'cancelled');
+    const buyers = cs.filter((c) => ordersOf(c).some((o) => o.status !== 'cancelled'));
+    const repeat = buyers.filter((c) => ordersOf(c).filter((o) => o.status !== 'cancelled').length >= 2).length;
+    const revenue = orders.reduce((a, o) => a + (+o.total || 0), 0);
+    const ratingsAll = cs.flatMap((c) => Object.values(c.ratings || {}));
+    const avg = ratingsAll.length ? ratingsAll.reduce((a, r) => a + (+r.stars || 0), 0) / ratingsAll.length : 0;
+    const qty = new Map();
+    for (const o of orders) for (const l of o.lines || []) qty.set(l.name, (qty.get(l.name) || 0) + l.qty);
+    const dishR = new Map();
+    const names = Object.fromEntries(menu().map((m) => [m.id, m.name]));
+    for (const c of cs) for (const [oid, r] of Object.entries(c.ratings || {})) for (const [id, v] of Object.entries(r.dishes || {})) {
+      if (!v) continue; const nm = names[id] || (c.orders?.[oid]?.lines || []).find((l) => l.id === id)?.name || id;
+      const e = dishR.get(nm) || [0, 0]; e[0] += +v; e[1]++; dishR.set(nm, e);
+    }
+    const wish = new Map(), others = [];
+    for (const c of cs) { for (const [d, on] of Object.entries(c.wishes || {})) if (on) wish.set(d, (wish.get(d) || 0) + 1); if (c.wishOther) others.push(c.wishOther); }
+    const count = (key) => { const m = new Map(); for (const c of cs) if (c[key]) m.set(c[key], (m.get(c[key]) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+    const pick = new Map(); for (const o of orders) { const k = String(o.pickup || '').split(' · ')[0]; pick.set(k, (pick.get(k) || 0) + 1); }
+    const comments = cs.flatMap((c) => Object.values(c.ratings || {}).filter((r) => r.comment).map((r) => ({ ...r, name: c.name }))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
+    const voters = cs.filter((c) => Object.values(c.wishes || {}).some(Boolean)).length;
+    return `<div class="tiles">
+      <div class="tile"><small>Customers</small><b>${buyers.length}</b><span>${cs.length} signed up in total</span></div>
+      <div class="tile"><small>Repeat rate</small><b>${buyers.length ? Math.round((repeat / buyers.length) * 100) : 0}%</b><span>${repeat} ordered 2+ times</span></div>
+      <div class="tile"><small>Revenue, all batches</small><b>${money(revenue)}</b><span>${orders.length} orders</span></div>
+      <div class="tile"><small>New fans</small><b>${cs.filter((c) => c.hometown === FAN).length}</b><span>non-Indonesian customers who told us</span></div>
+      <div class="tile"><small>Avg rating</small><b>${ratingsAll.length ? avg.toFixed(1) : '–'}</b><span>${ratingsAll.length} rating${ratingsAll.length === 1 ? '' : 's'}</span></div>
+    </div>
+    <section class="sec cols">
+      <div class="panel"><div class="sec-h"><h3>Most wanted dishes</h3><small>${voters} voter${voters === 1 ? '' : 's'}</small></div>
+        ${bars([...wish].sort((a, b) => b[1] - a[1]).slice(0, 10), 'g')}
+        ${others.length ? `<p class="hint" style="margin:10px 0 0">Also asked for: ${others.map(esc).join(' · ')}</p>` : ''}</div>
+      <div class="panel"><div class="sec-h"><h3>Best sellers</h3><small>portions</small></div>${bars([...qty].sort((a, b) => b[1] - a[1]).slice(0, 10))}</div>
+      <div class="panel"><div class="sec-h"><h3>Rating per dish</h3><small>avg of 5</small></div>${bars([...dishR].map(([n, [s, k]]) => [n, s / k, k]).sort((a, b) => b[1] - a[1]), 'p', (v) => v.toFixed(1))}</div>
+      <div class="panel"><div class="sec-h"><h3>Pick-up points</h3><small>orders</small></div>${bars([...pick].sort((a, b) => b[1] - a[1]))}</div>
+      <div class="panel"><div class="sec-h"><h3>Who our customers are</h3><small>hometown or fan</small></div>${bars(count('hometown').slice(0, 10), 'g')}</div>
+      <div class="panel"><div class="sec-h"><h3>London area</h3><small>customers</small></div>${bars(count('area'))}</div>
+    </section>
+    <section class="sec"><div class="sec-h"><h3>What customers said</h3></div>
+      ${comments.length ? `<div class="list">${comments.map((r) => `<blockquote class="quote">${esc(r.comment)}<cite>${esc(r.name || 'Customer')} · ${'★'.repeat(r.stars || 0)}</cite></blockquote>`).join('')}</div>` : `<div class="empty"><b>No comments yet</b>Customers can rate each dish after you mark their order collected.</div>`}
+    </section>`;
+  }
+  function members() {
+    const cs = S.customers.filter((c) => ordersOf(c).length).map((c) => ({ c, k: card(c), os: ordersOf(c).filter((o) => o.status !== 'cancelled') }));
+    cs.sort((a, b) => b.k.ready - a.k.ready || b.k.stamps - a.k.stamps);
+    if (!cs.length) return `<div class="empty"><b>No Joy Card members yet</b>Everyone who places a pre-order gets a card. Stamps are added when you mark an order collected.</div>`;
+    return `<p class="lede">${need()} stamps = ${esc(cfg().reward?.label || 'a free item')}. Mark a reward used when you hand it over.</p>
+    <div class="panel tablewrap"><table>
+      <thead><tr><th>Customer</th><th>WhatsApp</th><th class="num">Orders</th><th class="num">Spent</th><th class="num">Stamps</th><th>Reward</th></tr></thead>
+      <tbody>${cs.map(({ c, k, os }) => `<tr>
+        <td><b>${esc(c.name || 'Customer')}</b><br><span class="hint">${esc(c.hometown || '')}${c.hometown && c.area ? ' · ' : ''}${esc(c.area || '')}</span></td>
+        <td style="user-select:all">${esc(c.phone || '')}</td>
+        <td class="num">${os.length}</td>
+        <td class="num">${money(os.reduce((a, o) => a + (+o.total || 0), 0))}</td>
+        <td class="num">${k.onCard}/${need()}</td>
+        <td>${k.ready ? `<button class="btn small ok" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>${k.ready} ready · mark used</button>` : `<span class="hint">${k.redeemed} used</span>`}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  function newDraft() {
+    const c = JSON.parse(JSON.stringify(S.config || {}));
+    return {
+      title: c.title || '', batchId: c.batchId || '', open: !!c.open,
+      closesAt: c.closesAt ? toLocalInput(c.closesAt) : '', whatsapp: c.whatsapp || '',
+      pickups: (c.pickups || []).map((p) => `${p.label}${p.when ? ' | ' + p.when : ''}`).join('\n'),
+      minItems: c.deal?.minItems ?? 3, off: c.deal?.off ?? 1, stamps: c.reward?.stamps ?? 6, rewardLabel: c.reward?.label || '',
+      wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
+    };
+  }
+  function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+  function menuEditor() {
+    const d = S.draft || (S.draft = newDraft());
+    return `<div class="panel" style="display:grid;gap:12px">
+      <div class="sec-h" style="margin:0"><h3>This batch</h3><label class="check"><input type="checkbox" id="d-open" data-d="open" ${d.open ? 'checked' : ''}><span><b>Taking orders</b></span></label></div>
+      <div class="grid2">
+        <label class="f">Batch name <span class="h">Shown under “Open Pre-Order”</span><input type="text" id="d-title" data-d="title" value="${esc(d.title)}"></label>
+        <label class="f">Orders close (your local time)<input type="datetime-local" id="d-close" data-d="closesAt" value="${esc(d.closesAt)}"></label>
+        <label class="f">WhatsApp number shown to customers <span class="h">With country code, e.g. +44 7…</span><input type="tel" id="d-wa" data-d="whatsapp" value="${esc(d.whatsapp)}"></label>
+        <div class="grid2">
+          <label class="f">Deal: min items<input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
+          <label class="f">Deal: £ off<input type="number" min="0" step="0.5" id="d-off" data-d="off" value="${esc(d.off)}"></label>
+        </div>
+      </div>
+      <label class="f">Pick-up points <span class="h">One per line: place | time</span><textarea id="d-pick" data-d="pickups" rows="3">${esc(d.pickups)}</textarea></label>
+      <div class="grid2">
+        <label class="f">Stamps for a reward<input type="number" min="2" max="12" id="d-stamps" data-d="stamps" value="${esc(d.stamps)}"></label>
+        <label class="f">Reward<input type="text" id="d-reward" data-d="rewardLabel" value="${esc(d.rewardLabel)}"></label>
+      </div>
+      <label class="f">Dishes customers can vote for <span class="h">Comma-separated</span><textarea id="d-wish" data-d="wishlist" rows="2">${esc(d.wishlist)}</textarea></label>
+    </div>
+    <section class="sec panel">
+      <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
+      ${d.menu.map((m, i) => `<div class="edit-item">
+        <div style="display:grid;gap:6px;justify-items:center">${thumb(m)}<label class="hint" style="cursor:pointer;text-decoration:underline">Photo<input class="sr" type="file" accept="image/*" id="ph-${i}" data-photo="${i}"></label></div>
+        <div style="display:grid;gap:8px;min-width:0">
+          <div class="fields">
+            <input type="text" id="m-name-${i}" data-m="${i}" data-k="name" value="${esc(m.name)}" placeholder="Dish name" aria-label="Dish name">
+            <input type="number" step="0.5" min="0" id="m-price-${i}" data-m="${i}" data-k="price" value="${esc(m.price)}" aria-label="Price in pounds">
+            <input type="text" id="m-unit-${i}" data-m="${i}" data-k="unit" value="${esc(m.unit || '')}" placeholder="Unit, e.g. /pack" aria-label="Unit">
+          </div>
+          <div class="fields">
+            <input type="text" id="m-desc-${i}" data-m="${i}" data-k="desc" value="${esc(m.desc || '')}" placeholder="What's in it" aria-label="Description" style="grid-column:span 2">
+            <input type="text" id="m-cat-${i}" data-m="${i}" data-k="category" value="${esc(m.category || '')}" placeholder="Category" aria-label="Category">
+          </div>
+          <div class="row"><label class="check"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span>On sale this batch</span></label><button class="btn small ghost" data-act="del-item" data-i="${i}">Remove</button></div>
+        </div>
+      </div>`).join('')}
+    </section>
+    <div class="row sec" style="justify-content:space-between">
+      <button class="btn ghost" data-act="new-batch" ${S.busy ? 'disabled' : ''}>Start a new batch</button>
+      <div class="row"><button class="btn ghost" data-act="reset-draft">Discard changes</button><button class="btn" data-act="save-cfg" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Save & publish menu'}</button></div>
+    </div>
+    <p class="hint">“Start a new batch” keeps old orders under their batch and gives the cook list a clean start.</p>`;
+  }
+  function draftToConfig(d, newBatch) {
+    const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'p';
+    const pickups = d.pickups.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const [label, when] = s.split('|').map((x) => x.trim()); return { id: slug(label), label, when: when || '' }; });
+    return {
+      title: d.title.trim(), batchId: newBatch || !d.batchId ? 'b' + Date.now().toString(36) : d.batchId,
+      open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
+      pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
+      wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
+      menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, ...(m.photo ? { photo: m.photo } : {}) })),
+    };
+  }
+
+  // ---------- actions ----------
+  function explain(e) {
+    const m = (e && e.message) || '';
+    if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
+    if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
+    if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+    return 'Couldn’t save. Check your connection and try again.';
+  }
+  async function run(fn, okMsg) {
+    if (S.busy) return;
+    S.busy = true; render();
+    try { await fn(); if (okMsg) toast(okMsg); }
+    catch (e) { console.error(e); toast(explain(e)); }
+    finally { S.busy = false; render(); }
+  }
+  async function saveProfile(fields) {
+    if (S.profile) must(await S.sb.from('profiles').update(fields).eq('id', S.uid));
+    else must(await S.sb.from('profiles').insert({ id: S.uid, ...fields }));
+  }
+
+  async function placeOrder() {
+    const lines = cartLines(), t = totals(lines), f = S.form;
+    if (!t.qty) return toast('Add at least one dish.');
+    if (!f.name.trim()) { toast('Add your name so we know whose bag it is.'); return document.getElementById('f-name')?.focus(); }
+    if (f.phone.replace(/\D/g, '').length < 8) { toast('Add a WhatsApp number we can confirm on.'); return document.getElementById('f-phone')?.focus(); }
+    if (!(cfg().pickups || []).some((x) => x.id === f.pickup)) return toast('Choose a pick-up point.');
+    await run(async () => {
+      await saveProfile({ name: f.name.trim(), phone: f.phone.trim() });
+      const row = must(await S.sb.from('orders').insert({
+        lines: lines.map((l) => ({ id: l.id, qty: l.qty })), pickup_id: f.pickup, name: f.name.trim(), note: f.note.trim(), use_reward: !!(f.useReward && card(S.me).ready),
+      }).select().single());
+      S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false;
+      window.scrollTo({ top: 0 });
+      await Promise.all([loadMe(), loadAdmin()]);
+    }, 'Pre-order sent');
+  }
+
+  async function sendLink() {
+    const email = S.form.email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter your email address.'); return document.getElementById('si-email')?.focus(); }
+    await run(async () => {
+      must(await S.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }));
+      S.linkSent = email; store.set('suj.tab', S.tab);
+    });
+  }
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.dataset.form === 'signin') { e.preventDefault(); sendLink(); }
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled || b.tagName === 'SELECT') return;
+    const a = b.dataset.act;
+    if (a === 'view') { S.view = b.dataset.v; render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'tab') { if (S.view === 'kitchen' && b.closest('#tabs')) S.ktab = b.dataset.v; else { S.view = 'customer'; S.tab = b.dataset.v; S.lastOrder = null; } render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'qty') { const id = b.dataset.id; S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + +b.dataset.d)); render(); }
+    else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    else if (a === 'place') placeOrder();
+    else if (a === 'relink') { S.linkSent = ''; render(); }
+    else if (a === 'signout') { S.sb.auth.signOut(); }
+    else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'copy') {
+      const el = document.getElementById('watext'), txt = el?.textContent || '';
+      const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Selected. Copy it with your keyboard or long-press.'); };
+      try { navigator.clipboard.writeText(txt).then(() => toast('Message copied'), sel); } catch { sel(); }
+    }
+    else if (a === 'cancel') run(async () => { must(await S.sb.from('orders').update({ status: 'cancelled' }).eq('id', b.dataset.id)); await loadMe(); }, 'Order cancelled');
+    else if (a === 'star') {
+      const o = b.dataset.o, k = b.dataset.k, n = +b.dataset.n;
+      const d = S.rate[o] || (S.rate[o] = { stars: 0, dishes: {}, comment: '' });
+      if (k === '_') d.stars = n; else d.dishes[k] = n;
+      render();
+    }
+    else if (a === 'rate') {
+      const id = b.dataset.id, d = S.rate[id];
+      if (!d?.stars) return;
+      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating!');
+    }
+    else if (a === 'wish') {
+      const w = S.wish, v = b.dataset.v;
+      if (!w.wishes[v] && Object.values(w.wishes).filter(Boolean).length >= 5) return toast('Pick up to 5. Untick one first.');
+      w.wishes[v] = !w.wishes[v]; render();
+    }
+    else if (a === 'save-wish') {
+      const w = S.wish;
+      run(async () => {
+        const fields = { wishes: Object.keys(w.wishes).filter((k) => w.wishes[k]), wish_other: w.other.trim(), hometown: w.hometown, area: w.area };
+        await saveProfile(S.profile ? fields : { ...fields, name: S.form.name || '', phone: S.form.phone || '' });
+        await loadMe();
+      }, 'Saved. Terima kasih!');
+    }
+    else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
+    else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
+    else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.draft.menu.at(-1)?.category || '', available: true }); render(); }
+    else if (a === 'del-item') { S.draft.menu.splice(+b.dataset.i, 1); render(); }
+    else if (a === 'reset-draft') { S.draft = null; render(); }
+    else if (a === 'save-cfg' || a === 'new-batch') {
+      const nb = a === 'new-batch';
+      const next = draftToConfig(S.draft, nb);
+      if (!next.menu.length) return toast('Add at least one dish.');
+      if (!next.pickups.length) return toast('Add at least one pick-up point.');
+      run(async () => { must(await S.sb.from('menu_config').upsert({ id: 1, data: next })); S.draft = null; if (nb) S.batchFilter = 'current'; await loadConfig(); }, nb ? 'New batch is open' : 'Menu published');
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
+    else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; }
+    else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; }
+    else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; }
+    else if (el.dataset.m && S.draft) { S.draft.menu[+el.dataset.m][el.dataset.k] = val; }
+  });
+  document.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
+    if (el.dataset.photo != null && el.files?.[0]) {
+      const i = +el.dataset.photo, file = el.files[0];
+      if (file.size > 5 * 1024 * 1024) return toast('Photo is over 5 MB. Pick a smaller one.');
+      toast('Uploading photo…');
+      try {
+        const path = `${Date.now()}-${file.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}`;
+        must(await S.sb.storage.from('dish-photos').upload(path, file, { contentType: file.type, upsert: false }));
+        S.draft.menu[i].photo = S.sb.storage.from('dish-photos').getPublicUrl(path).data.publicUrl;
+        render(); toast('Photo added. Save to publish it.');
+      } catch (err) { console.error(err); toast('Couldn’t upload that photo. Try a JPG or PNG under 5 MB.'); }
+    }
+  });
+
+  // ---------- boot ----------
+  async function onAuth(user) {
+    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.wish = null; S.prefilled = false;
+    if (user) {
+      S.linkSent = '';
+      const { data } = await S.sb.rpc('is_admin');
+      S.admin = data === true;
+      const back = store.get('suj.tab'); if (back) { S.tab = back; store.set('suj.tab', ''); }
+    }
+    if (!S.admin) S.view = 'customer';
+    render();
+    await Promise.all([loadMe(), loadAdmin()]);
+    render();
+  }
+
+  S.form.name = store.get('suj.name') || '';
+  S.form.phone = store.get('suj.phone') || '';
+  const conf = window.SUJ_CONFIG || {};
+  if (!conf.supabaseUrl || !conf.supabaseAnonKey || !window.supabase) { S.noConfig = true; render(); return; }
+  S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
+  render();
+  Promise.all([loadConfig(), loadSummary()]).then(render);
+  let lastUid;
+  S.sb.auth.onAuthStateChange((_ev, session) => {
+    const u = session?.user || null;
+    if ((u?.id || null) === lastUid) return;
+    lastUid = u?.id || null;
+    setTimeout(() => onAuth(u), 0);
+  });
+  S.sb.channel('suj-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, refreshSoon)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_config' }, refreshSoon)
+    .subscribe();
+})();
