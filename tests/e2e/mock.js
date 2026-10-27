@@ -39,6 +39,7 @@
         let row = { ...payload };
         if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const p = cfg.pickups.find((x) => x.id === row.pickup_id); row = { ...row, id: 'o' + Date.now(), user_id: UID, lines, subtotal: sub, discount: n >= 3 ? 1 : 0, total: sub - (n >= 3 ? 1 : 0), code: 'SUJ-TEST1', batch: cfg.batchId, batch_title: cfg.title, pickup: p.label + ' · ' + p.when, status: 'new', created_at: new Date().toISOString() }; }
         if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, ...row };
+        if (table === 'ratings') row = { user_id: UID, created_at: new Date().toISOString(), ...row }; // the real table defaults user_id to auth.uid()
         db[table].push(row); out = [row];
       } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => Object.assign(r, payload)); }
       else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }

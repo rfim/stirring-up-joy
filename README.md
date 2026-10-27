@@ -7,6 +7,7 @@ It is for Indonesians living in London and for anyone in London who loves, or wa
 - **Joy Card:** a stamp card. Each collected order adds one stamp, and 6 stamps earn a free portion.
 - **Ratings:** customers rate each dish after pick-up. Average ratings show on the menu.
 - **What should we cook next?:** customers vote for up to 5 dishes and say where they're from (or that they're new fans), so the kitchen knows what to cook next.
+- **Sharing:** customers can share the batch, their Joy Card, their order ("Dinner's sorted") and their 4–5 star reviews as picture cards with a link that opens the menu. Pasted links show a proper preview.
 - **Admin:** orders (confirm, collected, cancel), cook list per dish and pick-up point, insights, Joy Card members, and the menu and batch editor with dish photos.
 
 Static site on GitHub Pages; data, sign-in and photos in [Supabase](https://supabase.com) (free tier is enough).
@@ -89,6 +90,7 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
 | `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |
 | `scripts/render-reel.mjs` | Renders the Instagram reel offline, frame by frame |
+| `share.js`, `scripts/render-share.mjs`, `og.jpg` | Share cards for WhatsApp and Instagram, and the site's link preview |
 | `AGENTS.md`, `.claude/skills/` | How this project is built, for AI coding agents (and curious humans) |
 
 To run locally: `python3 -m http.server` in this folder, then open `http://localhost:8000`.

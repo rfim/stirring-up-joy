@@ -619,5 +619,7 @@
     return new Blob([out], { type: 'audio/wav' });
   }
 
-  window.SUJReel = { W, H, BPM, DURATION, SAFE, prepare, draw, music, wav, pickShots, review, guides };
+  // The drawing kit, shared with the share cards (share.js) so everything looks like one brand.
+  const kit = { C, DISPLAY, BODY, rr, cover, text, chip, wrap, logoStamp, backdrop, grain, loadImage, money, DAWN };
+  window.SUJReel = { W, H, BPM, DURATION, SAFE, prepare, draw, music, wav, pickShots, review, guides, kit };
 })();

@@ -15,6 +15,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 | Tables, policies, functions, sign-in, PINs | `suj-supabase` |
 | A page or dialog where people type and save | `suj-forms` |
 | The Instagram reel (`reel.js`) | `suj-reel` |
+| Share cards, deep links, the link preview | `suj-share` |
 | Writing or running tests | `suj-testing` |
 
 ## What is where
@@ -23,7 +24,9 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 |---|---|
 | `index.html` | Page shell and **all** CSS (design tokens on `:root`, dark mode, phone and desktop blocks) |
 | `app.js` | The whole app: one IIFE, plain JavaScript, no build step, no framework |
-| `reel.js` | Instagram reel: draws frames from time and writes the music in code |
+| `reel.js` | Instagram reel: draws frames from time and writes the music in code; exports the drawing kit |
+| `share.js` | Share cards (batch, Joy Card, order, review) and the link preview image, drawn with the reel's kit |
+| `og.jpg` | The site's link preview (1200×630), made by `scripts/render-share.mjs --og` |
 | `config.js` | Supabase URL and anon key (public by design: row level security protects the data) |
 | `vendor/supabase.js` | supabase-js 2.45.4, pinned |
 | `supabase/schema.sql` | The full database: tables, row level security, functions, triggers. Mirrors what is live |
@@ -48,7 +51,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 - **Same app on every screen.** Customers get the phone layout everywhere: bottom bar with the raised Order button, cart pill with Checkout. Desktop only widens it (side order panel, floating dock). The kitchen keeps top tabs on desktop.
 - **Buttons that save are disabled while saving** (`S.busy`, `run()`), so a double tap never sends twice.
 - **Copy is British English with a dry London voice.** Labels and buttons stay plain; the humour lives in empty states, hints and toasts. Indonesian touches stay. Stored answer values (`FAN`, `AREAS`, `PROVINCES`) are data: never reword them. Details in `suj-copy`.
-- **Privacy:** hometown, area, votes and phone numbers are seen only by the kitchen. Don't show them to other customers.
+- **Privacy:** hometown, area, votes and phone numbers are seen only by the kitchen. Don't show them to other customers. Share cards and messages carry no order code, price, phone or surname.
 - **No new npm packages or CDN scripts without asking.** Vendor files are pinned and copied in.
 - A new top-level file the page loads must be added to `files` (and `versioned` if it is a script) in `scripts/build-www.mjs`, or it won't deploy.
 

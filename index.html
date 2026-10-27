@@ -5,13 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Stirring Up Joy · Indonesian home cooking, London</title>
 <meta name="description" content="Pre-order home-cooked Indonesian street food in London: siomay, pempek, batagor, sambal and martabak manis. Collect stamps on your Joy Card.">
-<meta property="og:title" content="Stirring Up Joy · Open Pre-Order">
-<meta property="og:description" content="Home-cooked Indonesian street food in London. Pre-order, pick up at Imperial, UCL or N12, and collect Joy Card stamps.">
+<meta property="og:title" content="Stirring Up Joy · Indonesian home cooking, London">
+<meta property="og:description" content="Rasa rumah, di London. Pre-order home-cooked Indonesian food, pick up at Imperial, UCL or N12, and collect Joy Card stamps. Loyalty, rewarded in sambal.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#c2331c">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta property="og:image" content="https://rfim.github.io/stirring-up-joy/icon-512.png">
+<meta property="og:image" content="https://rfim.github.io/stirring-up-joy/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Stirring Up Joy: Indonesian home cooking in London. Pre-order, pick up, collect stamps.">
+<meta property="og:url" content="https://rfim.github.io/stirring-up-joy/">
+<meta property="og:site_name" content="Stirring Up Joy">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -982,6 +989,23 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
   .checkout-col, .catnav { top: 20px; }
   .checkout-col { max-height: calc(100vh - 150px); }
 }
+/* sharing */
+#sharedlg { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 12px; background: rgba(43, 29, 22, .55); }
+#sharedlg.just-open { animation: fade .2s ease; }
+.share-dlg { width: min(420px, 100%); max-height: 100%; overflow: auto; background: var(--paper); border-radius: 28px; padding: 16px; display: grid; gap: 12px; box-shadow: 0 20px 60px rgba(43, 29, 22, .35); }
+#sharedlg.just-open .share-dlg { animation: card-pop .38s cubic-bezier(.22, 1, .36, 1); }
+.share-prev { display: grid; place-items: center; min-height: 120px; }
+.share-prev img { width: auto; height: auto; max-width: 100%; max-height: 50vh; border-radius: 18px; box-shadow: var(--shadow-sm); }
+.share-ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.share-ctl .btn { justify-content: center; text-align: center; }
+.share-ctl > :first-child:not(.wa) { grid-column: 1 / -1; }
+.share-ctl .reel-msg { grid-column: 1 / -1; }
+.share-ctl .wa:not(.ghost) { grid-column: 1 / -1; background: #25d366; border-color: #25d366; color: #fff; }
+.share-cta { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 0; border-radius: 20px; background: linear-gradient(120deg, var(--mint), var(--butter)); color: var(--ink); font: inherit; cursor: pointer; }
+.share-cta > span:first-child { font-size: 26px; }
+.share-cta b { display: block; } .share-cta small { color: var(--muted); }
+.share-cta:active { transform: scale(.98); }
+.dr-share { justify-self: start; border: 0; background: rgba(255, 255, 255, .22); color: inherit; font: inherit; font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1010,6 +1034,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="reel.js"></script>
+<script src="share.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

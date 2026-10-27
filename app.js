@@ -166,6 +166,88 @@
     if (e.key === 'Escape') { const d = document.getElementById('leavedlg'); if (d) d.remove(); }
   });
 
+  // ---------- sharing: a picture card + a message + a link that opens on the right page ----------
+  const PUBLIC_URL = 'https://rfim.github.io/stirring-up-joy/';
+  const shareLink = (go, via) => `${NATIVE ? PUBLIC_URL : location.origin + location.pathname}?go=${go}&via=${via}`;
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0];
+  const placeList = () => { const p = (cfg().pickups || []).map((x) => String(x.label || '').replace(/\s*\(.*\)/, '')).filter(Boolean); return p.length > 1 ? p.slice(0, -1).join(', ') + ' or ' + p.at(-1) : p[0] || ''; };
+  const closesShort = () => (cfg().closesAt ? fmtDate(cfg().closesAt, { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  let shareKit = null;
+  async function shareAssets() {
+    const key = (cfg().batchId || '') + (cfg().menu || []).length;
+    if (!shareKit || shareKit.key !== key) shareKit = { key, assets: await SUJReel.prepare(cfg()) };
+    return shareKit.assets;
+  }
+  async function shareData(kind, id) {
+    const k = SUJReel.kit, c = cfg(), dl = deal();
+    const dealText = +dl.off && +dl.minItems ? `${money(dl.off)} off ${+dl.minItems}+ dishes` : '';
+    if (kind === 'menu') {
+      const link = shareLink('order', 'menu');
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), open: isOpen(), title: c.title || '', closes: closesShort(), deal: dealText, places: placeList() },
+        text: isOpen() ? `Stirring Up Joy has a pre-order on: ${c.title || 'home-cooked Indonesian food'}. Order by ${closesShort()}, pick up at ${placeList()}. 🍲 ${link}` : `Stirring Up Joy cooks Indonesian food in London in small batches. Next one soon: ${link}` };
+    }
+    if (kind === 'joy') {
+      const kk = card(S.me), n = need(), link = shareLink('order', 'joy');
+      const since = S.authUser?.created_at ? fmtDate(S.authUser.created_at, { month: 'short', year: 'numeric' }) : '';
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), name: firstName(S.me?.name || S.form.name), since, stamps: kk.onCard, need: n, left: n - kk.onCard, reward: c.reward?.label || 'a free portion' },
+        text: `I’m ${kk.onCard} stamp${kk.onCard === 1 ? '' : 's'} into my Stirring Up Joy Joy Card. Home-cooked Indonesian food in London, and the loyalty is rewarded in sambal. Order with me: ${link}` };
+    }
+    const o = findOrder(id); if (!o) return null;
+    const photo = (lid) => menu().find((m) => m.id === lid)?.photo;
+    if (kind === 'order') {
+      const link = shareLink('order', 'order');
+      const lines = await Promise.all((o.lines || []).map(async (l) => ({ qty: l.qty, name: l.name, img: photo(l.id) ? await k.loadImage(photo(l.id)) : null })));
+      const pickup = String(o.pickup || '').split(',')[0];
+      const names = (o.lines || []).slice(0, 3).map((l) => l.name.toLowerCase()).join(', ');
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), lines, pickup, closes: isOpen() ? closesShort() : '' },
+        text: `Dinner’s sorted: just pre-ordered ${names} from Stirring Up Joy. Fancy some?${isOpen() ? ` Order before ${closesShort()}:` : ''} ${link}` };
+    }
+    if (kind === 'review') {
+      const r = (S.me?.ratings || {})[id]; if (!r) return null;
+      const link = shareLink('order', 'review');
+      const imgs = await Promise.all([...new Set((o.lines || []).map((l) => photo(l.id)).filter(Boolean))].slice(0, 3).map((src) => k.loadImage(src)));
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), stars: r.stars || 0, comment: String(r.comment || '').trim().slice(0, 180), name: firstName(S.me?.name || S.form.name), place: String(o.pickup || '').split(' · ')[0], imgs: imgs.filter(Boolean) },
+        text: `My verdict on Stirring Up Joy: ${'★'.repeat(r.stars || 0)}${r.comment ? ` “${String(r.comment).trim()}”` : ''} Try it yourself: ${link}` };
+    }
+    return null;
+  }
+  const SHARE_TITLES = { menu: 'Share this batch', joy: 'Share your Joy Card', order: 'Tell a friend', review: 'Share your review' };
+  async function openShare(kind, id) {
+    if (document.getElementById('sharedlg')) return;
+    const el = document.createElement('div'); el.id = 'sharedlg'; el.className = 'just-open';
+    el.innerHTML = `<div class="share-dlg" role="dialog" aria-modal="true" aria-labelledby="sh-t">
+      <div class="reel-head"><h2 id="sh-t">${SHARE_TITLES[kind] || 'Share'}</h2><button class="wl-skip" data-sh="close">Close</button></div>
+      <div class="share-prev"><p class="reel-msg">Making your card…</p></div><div class="share-ctl"></div></div>`;
+    document.body.appendChild(el);
+    const close = () => { if (el.dataset.url) URL.revokeObjectURL(el.dataset.url); el.remove(); };
+    let sd = null, file = null;
+    el.addEventListener('click', async (e) => {
+      if (e.target === el) { close(); return; }
+      const b = e.target.closest('[data-sh]'); if (!b) return;
+      if (b.dataset.sh === 'close') close();
+      else if (b.dataset.sh === 'copy' && sd) { try { await navigator.clipboard.writeText(sd.text); toast('Message copied. Paste away.'); } catch { toast(sd.text); } }
+      else if (b.dataset.sh === 'share' && file) { try { await navigator.share({ files: [file], text: sd.text, title: 'Stirring Up Joy' }); } catch {} }
+    });
+    try {
+      const [assets, data] = await Promise.all([shareAssets(), shareData(kind, id)]);
+      sd = data;
+      if (!sd) { close(); return; }
+      const canvas = await SUJShare.card(kind, sd.data, assets);
+      const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+      file = new File([blob], `stirring-up-joy-${kind}.png`, { type: 'image/png' });
+      const url = URL.createObjectURL(blob); el.dataset.url = url;
+      el.querySelector('.share-prev').innerHTML = `<img src="${url}" alt="${esc(SHARE_TITLES[kind] || 'Share card')}" width="1080" height="1350">`;
+      const files = navigator.canShare && navigator.canShare({ files: [file] });
+      el.querySelector('.share-ctl').innerHTML = `${files ? '<button class="btn" data-sh="share">Share…</button>' : ''}
+        <a class="btn ${files ? 'ghost' : ''} wa" href="https://wa.me/?text=${encodeURIComponent(sd.text)}" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn ghost" href="${url}" download="${file.name}">Save picture</a>
+        <button class="btn ghost" data-sh="copy">Copy message</button>
+        <p class="reel-msg">${files ? 'Share… sends the picture with the message. ' : 'On a computer, WhatsApp gets the message and link; save the picture to send it too. '}No order codes, prices or phone numbers on it.</p>`;
+      el.querySelector('[data-sh="share"], .wa')?.focus();
+    } catch (err) { console.error(err); el.querySelector('.share-prev').innerHTML = '<p class="reel-msg">Couldn’t make the picture. The link still works: use Copy message.</p>'; el.querySelector('.share-ctl').innerHTML = '<button class="btn ghost" data-sh="copy">Copy message</button>'; }
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('sharedlg')?.remove(); });
+
   // ---------- kitchen session: locks after 30 minutes without a tap ----------
   const KITCHEN_IDLE = 30 * 60e3;
   // The unlock belongs to the account that entered the PIN; any sign-out or other account needs the PIN again.
@@ -376,6 +458,7 @@
       </div>
       <section class="dr-joy">
         <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
+        <button class="dr-share" data-act="share" data-k="joy">Share my Joy Card</button>
         <div class="dr-stamps" style="--n:${n}">${stamps}</div>
         <small>${k.ready ? `Reward ready: ${esc(cfg().reward?.label || 'a free item')}` : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}`}</small>
       </section>
@@ -786,7 +869,7 @@
       <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you’re homesick for</span></button>
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
-    <div class="sec sec-h"><h3>Going fast this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
+    <div class="sec sec-h"><h3>Going fast this batch</h3><span class="row" style="gap:14px"><button class="linkish" data-act="share" data-k="menu">Share</button><button class="linkish" data-act="tab" data-v="order">See all</button></span></div>
     <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span>${q ? `<div class="pop-step" role="group" aria-label="${esc(m.name)}: ${q} in your bag"><button class="ps-minus" data-act="qty" data-id="${esc(m.id)}" data-d="-1" aria-label="Remove one ${esc(m.name)}">−</button><output class="${S.bumpId === m.id ? 'bump' : ''}" aria-live="polite">${q}</output><button class="pop-add has" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add one ${esc(m.name)}">+</button></div>` : `<button class="pop-add" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}">+</button>`}</div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
@@ -914,6 +997,7 @@
         <button class="btn small ghost" data-act="again">Back to menu</button>
         <button class="btn small ghost" data-act="tab" data-v="mine">See my orders</button>
       </div>
+      <button class="share-cta" data-act="share" data-k="order" data-id="${esc(o.id)}"><span aria-hidden="true">🍲</span><span><b>Tell a friend</b><small>Send a “Dinner’s sorted” card. Good food tastes better with company.</small></span></button>
       <p class="hint" style="margin:0">Every order you collect earns a stamp. Loyalty, rewarded in sambal.</p>
     </section>`;
   }
@@ -984,7 +1068,8 @@
         ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
         ${o.status !== 'cancelled' ? `<div><button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button></div>` : ''}
         ${o.status === 'collected' || o.status === 'cancelled' ? `<div><button class="btn small" data-act="reorder" data-id="${esc(o.id)}">Order this again</button></div>` : ''}
-        ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>` : ''}
+        ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>${(r.stars || 0) >= 4 ? `<div><button class="btn small ghost" data-act="share" data-k="review" data-id="${esc(o.id)}">Share your review</button></div>` : ''}` : ''}
+        ${['new', 'confirmed', 'ready'].includes(o.status) ? `<div><button class="btn small ghost" data-act="share" data-k="order" data-id="${esc(o.id)}">Tell a friend</button></div>` : ''}
         ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
       </article>`;
     }).join('')}</div>`;
@@ -1093,7 +1178,7 @@
     const st = (k) => os.filter((o) => o.status === k).length;
     const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
     const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; const e = pick.get(k) || [0, 0]; e[0]++; e[1] += +o.total || 0; pick.set(k, e); }
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${reelCard()}
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${reelCard()}<button class="btn small ghost" style="margin:-4px 0 14px" data-act="share" data-k="menu">Share this batch as a picture</button>
     <section class="rc-hero">
       <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
       <b data-count="${sum(live)}" data-money="1">${money(sum(live))}</b>
@@ -1487,7 +1572,7 @@
     await run(async () => {
       for (const [id, d] of ready) { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: String(d.comment || '').trim() })); delete S.rate[id]; }
       await Promise.all([loadMe(), loadSummary()]); ok = true; keepForms();
-    }, ready.length > 1 ? 'Thanks for rating. Noted, and taken to heart.' : 'Thanks for rating. Noted, and taken to heart.');
+    }, ready.some(([, d]) => d.stars >= 4) ? 'Thanks for rating. Feeling generous? Share your review.' : 'Thanks for rating. Noted, and taken to heart.');
     return ok;
   }
   async function publishDraft(nb) {
@@ -1687,6 +1772,7 @@
       }
     }
     if (a === 'pin-emergency') { emergencyPin(b.dataset.id); return; }
+    if (a === 'share') { openShare(b.dataset.k, b.dataset.id); return; }
     if (a === 'form-save') { const f = activeForm(); if (f && !S.busy) f.save(); return; }
     if (a === 'form-discard') { const f = activeForm(); if (f) { f.discard(); render(); } return; }
     if (a === 'klock') { lockKitchen(false); return; }
@@ -1788,7 +1874,7 @@
     else if (a === 'rate') {
       const id = b.dataset.id, d = S.rate[id];
       if (!d?.stars) return;
-      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating. Noted, and taken to heart.');
+      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, d.stars >= 4 ? 'Thanks for rating. Feeling generous? Share your review.' : 'Thanks for rating. Noted, and taken to heart.');
     }
     else if (a === 'wish') {
       const w = S.wish, v = b.dataset.v;
@@ -1856,6 +1942,8 @@
     render();
   }
 
+  // Links from share cards open on the right page: ?go=order | card | vote (&via= says which card).
+  { const go = new URLSearchParams(location.search).get('go'); if (['order', 'card', 'vote', 'home'].includes(go)) { S.tab = go; store.set('suj.welcomed', '1'); } }
   S.form.name = store.get('suj.name') || '';
   S.form.phone = store.get('suj.phone') || '';
   const conf = window.SUJ_CONFIG || {};
