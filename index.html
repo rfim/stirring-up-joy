@@ -723,8 +723,8 @@ body.drawer-open { overflow: hidden; }
 @media all {
   .tabs.cust .tab-order { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .tabs.cust .tab-order .fab::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(#f3c45a var(--p, 0deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); opacity: 0; pointer-events: none; }
-  /* The secret stays secret: nothing shows for the first half second, then the ring fades in and fills. */
-  .tabs.cust .tab-order .fab.holding::after { animation: hold-fill .7s .5s linear both; }
+  /* The secret stays secret: nothing shows for the first 2 s, then the ring fades in and fills over the last second. */
+  .tabs.cust .tab-order .fab.holding::after { animation: hold-fill 1s 2s linear both; }
 }
 @property --p { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes hold-fill { 0% { --p: 0deg; opacity: 0; } 20% { opacity: 1; } 100% { --p: 360deg; opacity: 1; } }

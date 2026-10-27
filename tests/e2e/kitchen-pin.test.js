@@ -9,7 +9,7 @@ await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascr
 await p.goto('http://localhost:8765/?as=anon'); await p.waitForTimeout(900);
 const fb = await p.locator('.tab-order .fab').boundingBox(); const x = fb.x + fb.width / 2, y = fb.y + fb.height / 2;
 const cdp = await ctx.newCDPSession(p);
-await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(1400); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(3300); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
 console.log('signed out: keypad shown:', await p.isVisible('.pin-keys'), 'sign-in form shown:', await p.isVisible('.pin-card form.signin'));
 for (const d of '111111') await p.click(`[data-act=pin-key][data-v="${d}"]`); await p.waitForTimeout(400);
 console.log('wrong:', await p.textContent('.pin-msg'));
