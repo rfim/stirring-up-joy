@@ -553,7 +553,12 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .pop b { font-size: 14px; line-height: 1.2; padding: 0 4px; min-height: 2.4em; }
 .pop-f { display: flex; justify-content: space-between; align-items: center; padding: 0 2px 0 4px; }
 .pop-add { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--sambal); color: #fff; font-size: 20px; font-weight: 900; line-height: 1; }
-.pop-add.has { font-size: 15px; background: var(--pandan); }
+.pop-step { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--pandan); color: #fff; }
+.pop-step .pop-add.has, .pop-step .ps-minus { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .2); color: #fff; font-size: 19px; font-weight: 900; line-height: 1; }
+.pop-f:has(.pop-step) { flex-wrap: wrap; row-gap: 8px; }
+.pop-f .pop-step { flex: 1 0 100%; justify-content: space-between; }
+.pop-step output { min-width: 20px; text-align: center; font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pop-step .ps-minus:active, .pop-step .pop-add:active { transform: scale(.88); }
 .pop-add:disabled { opacity: .4; }
 
 /* menu rows: photo tile + white card (like the Symptoms list) */
@@ -784,7 +789,7 @@ body.drawer-open { overflow: hidden; }
   .ht:hover .mini-joy { transform: rotate(4deg) scale(1.05); }
 
   /* counters and adds */
-  output.bump, .pop-add span.bump { display: inline-block; animation: num-pop .4s cubic-bezier(.22, 1, .36, 1); }
+  output.bump, .pop-step output.bump, .pop-add span.bump { display: inline-block; animation: num-pop .4s cubic-bezier(.22, 1, .36, 1); }
   @keyframes num-pop { from { transform: scale(.7); opacity: .5; } }
   .cartbar.slide-in { animation: cart-in .45s cubic-bezier(.22, 1, .36, 1); }
   @keyframes cart-in { from { transform: translateY(120%); opacity: 0; } }

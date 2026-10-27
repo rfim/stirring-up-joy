@@ -757,7 +757,7 @@
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
     <div class="sec sec-h"><h3>Going fast this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
-    <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}"><span class="${S.bumpId === m.id ? 'bump' : ''}">${q || '+'}</span></button></div></article>`; }).join('')}</div>
+    <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span>${q ? `<div class="pop-step" role="group" aria-label="${esc(m.name)}: ${q} in your bag"><button class="ps-minus" data-act="qty" data-id="${esc(m.id)}" data-d="-1" aria-label="Remove one ${esc(m.name)}">−</button><output class="${S.bumpId === m.id ? 'bump' : ''}" aria-live="polite">${q}</output><button class="pop-add has" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add one ${esc(m.name)}">+</button></div>` : `<button class="pop-add" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}">+</button>`}</div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
   function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" decoding="sync">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
