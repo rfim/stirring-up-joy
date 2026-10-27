@@ -1,0 +1,18 @@
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); require('fs').mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = [];
+const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1')}catch(e){}"); const p = await ctx.newPage();
+p.on('pageerror', e => errs.push(e.message));
+await p.route('**/fonts.googleapis.com/**', r => r.abort());
+await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
+await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+await p.goto('http://localhost:8765/?as=anon'); await p.waitForTimeout(900);
+const fb = await p.locator('.tab-order .fab').boundingBox(); const x = fb.x + fb.width / 2, y = fb.y + fb.height / 2;
+const cdp = await ctx.newCDPSession(p);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(1000); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+console.log('signed out: keypad shown:', await p.isVisible('.pin-keys'), 'sign-in form shown:', await p.isVisible('.pin-card form.signin'));
+for (const d of '111111') await p.click(`[data-act=pin-key][data-v="${d}"]`); await p.waitForTimeout(400);
+console.log('wrong:', await p.textContent('.pin-msg'));
+for (const d of '135790') await p.click(`[data-act=pin-key][data-v="${d}"]`); await p.waitForTimeout(900);
+console.log('right -> view:', await p.evaluate(() => document.body.dataset.view), 'tab:', await p.evaluate(() => document.querySelector('#tabs [aria-selected=true]')?.dataset.v), 'pad closed:', !(await p.isVisible('.pin-card')));
+console.log('errors', errs); await b.close(); })();

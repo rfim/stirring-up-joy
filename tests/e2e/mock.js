@@ -1,0 +1,73 @@
+// In-memory stand-in for supabase-js, enough for UI tests.
+(() => {
+  const params = new URLSearchParams(location.search);
+  const role = params.get('as') || 'anon';
+  const UID = role === 'admin' ? 'admin-1' : 'cust-1';
+  const db = window.__db = { menu_config: [{ id: 1, data: window.__seed }], profiles: [], orders: [], ratings: [] };
+  if (role !== 'anon') db.profiles.push({ id: 'cust-1', name: 'Sari', phone: '+44 7700 900000', hometown: 'Jawa Barat', area: 'North London', wishes: ['Rendang', 'Bakso'], wish_other: '', redeemed: 0 });
+  if (role === 'admin') {
+    db.profiles.push({ id: 'cust-2', name: 'Tom', phone: '+44 7700 900111', hometown: 'Not Indonesian, I just love the food', area: 'East London', wishes: ['Rendang', 'Sate Ayam'], wish_other: 'Soto Banjar', redeemed: 0 });
+    const mk = (u, st, lines, pid) => ({ id: 'o' + Math.random().toString(36).slice(2), user_id: u, code: 'SUJ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), batch: 'b-2026-11-a', batch_title: 'Street food, sambal & martabak manis', lines, subtotal: 24, discount: 1, total: 23, pickup_id: pid, pickup: pid === 'ucl' ? 'UCL · Thu 5 Nov, 3–4 pm' : 'Imperial College · Thu 5 Nov, 12–1 pm', name: u === 'cust-1' ? 'Sari' : 'Tom', note: u === 'cust-2' ? 'Extra sambal please' : '', use_reward: false, status: st, created_at: new Date().toISOString() });
+    db.orders.push(mk('cust-1', 'new', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 2 }, { id: 'pempek', name: 'Pempek', price: 10, qty: 1 }], 'ucl'));
+    if (params.get('claimed')) db.orders[db.orders.length - 1].paid_claimed_at = new Date().toISOString();
+    db.orders.push(mk('cust-2', 'confirmed', [{ id: 'batagor', name: 'Batagor', price: 8, qty: 3 }], 'imperial'));
+    db.orders.push(mk('cust-2', 'collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }], 'imperial'));
+    if (params.get('reward')) for (let i = 0; i < 6; i++) db.orders.push(mk('cust-2', 'collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }], 'imperial'));
+    db.ratings.push({ order_id: db.orders[2].id, user_id: 'cust-2', stars: 5, dishes: { cilok: 5 }, comment: 'Tastes like Bandung!', created_at: new Date().toISOString() });
+  }
+  if (params.get('orders')) {
+    const mk2 = (st, lines) => ({ id: 'o' + Math.random().toString(36).slice(2), user_id: 'cust-1', code: 'SUJ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), batch: 'b-2026-11-a', batch_title: 'Street food, sambal & martabak manis', lines, subtotal: 18, discount: 0, total: 18, pickup_id: 'ucl', pickup: 'UCL · Thu 5 Nov, 3–4 pm', name: 'Sari', note: '', use_reward: false, status: st, created_at: new Date().toISOString() });
+    db.orders.push(mk2('confirmed', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }, { id: 'pempek', name: 'Pempek', price: 10, qty: 1 }]));
+    db.orders.push(mk2('ready', [{ id: 'batagor', name: 'Batagor', price: 8, qty: 2 }]));
+    db.orders.push(mk2('new', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }, { id: 'cilok', name: 'Cilok', price: 7.5, qty: 2 }]));
+    if (params.get('claimed')) db.orders[db.orders.length - 1].paid_claimed_at = new Date().toISOString();
+    db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
+    db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
+  }
+  function q(table) {
+    let rows = () => db[table]; const filters = []; let op = 'select', payload, single = false, maybe = false;
+    const b = {
+      select() { return b; }, order() { return b; }, limit() { return b; },
+      eq(k, v) { filters.push((r) => r[k] === v); return b; }, in(k, vs) { filters.push((r) => vs.includes(r[k])); return b; },
+      maybeSingle() { maybe = true; return b; }, single() { single = true; return b; },
+      insert(p) { op = 'insert'; payload = p; return b; }, update(p) { op = 'update'; payload = p; return b; }, upsert(p) { op = 'upsert'; payload = p; return b; },
+      then(res, rej) { return Promise.resolve(exec()).then(res, rej); },
+    };
+    function exec() {
+      let out;
+      if (op === 'insert') {
+        let row = { ...payload };
+        if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const p = cfg.pickups.find((x) => x.id === row.pickup_id); row = { ...row, id: 'o' + Date.now(), user_id: UID, lines, subtotal: sub, discount: n >= 3 ? 1 : 0, total: sub - (n >= 3 ? 1 : 0), code: 'SUJ-TEST1', batch: cfg.batchId, batch_title: cfg.title, pickup: p.label + ' · ' + p.when, status: 'new', created_at: new Date().toISOString() }; }
+        if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, ...row };
+        db[table].push(row); out = [row];
+      } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => Object.assign(r, payload)); }
+      else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }
+      else out = rows().filter((r) => filters.every((f) => f(r)));
+      out = JSON.parse(JSON.stringify(out));
+      return { data: single || maybe ? (out[0] || null) : out, error: null };
+    }
+    return b;
+  }
+  window.supabase = { createClient: () => ({
+    from: q,
+    rpc: async (name, args) => {
+      if (name === 'is_admin') return { data: role === 'admin' || !!window.__kitchen, error: null };
+      if (name === 'admin_member_emails') return { data: [{ id: 'cust-1', email: 'sari@example.com', joined_at: '2026-10-20T10:00:00Z', last_sign_in_at: new Date().toISOString() }, { id: 'cust-2', email: 'tom@example.com', joined_at: '2026-10-22T09:00:00Z', last_sign_in_at: null }, { id: 'cust-3', email: 'dewi@example.com', joined_at: '2026-10-26T08:00:00Z', last_sign_in_at: null }, { id: 'admin-1', email: 'kitchen@stirringupjoy.app', joined_at: '2026-10-26T08:00:00Z' }], error: null };
+      if (name === 'admin_reset_member_pin') { if (window.__noResetFn) return { data: null, error: { message: 'Could not find the function public.admin_reset_member_pin(target) in the schema cache' } }; window.__resets = (window.__resets || []).concat(args.target); return { data: '048213', error: null }; }
+      if (name === 'unlock_admin') return { data: args.pin === '135790' ? 'ok' : 'wrong', error: null };
+      if (name === 'dish_rating_summary') return { data: [{ dish_id: 'cilok', avg_stars: 5, ratings: 1 }], error: null };
+      if (name === 'redeem_reward') { db.profiles.find((p) => p.id === args.target).redeemed++; return { data: 0, error: null }; }
+    },
+    auth: {
+      onAuthStateChange(cb) { window.__authcb = cb; setTimeout(() => cb('INITIAL_SESSION', role === 'anon' ? null : { user: { id: UID, email: role + '@example.com', app_metadata: { provider: 'email' }, user_metadata: params.get('nopin') ? {} : { has_pin: true } } }), 0); return { data: { subscription: { unsubscribe() {} } } }; },
+      signInWithOtp: async () => ({ data: {}, error: null }), signOut: async () => { window.__signedOut = (window.__signedOut || 0) + 1; setTimeout(() => window.__authcb('SIGNED_OUT', null), 0); return { error: null }; },
+      signInWithPassword: async ({ email, password }) => { if (email === 'kitchen@stirringupjoy.app') { if (password !== 'suj-kitchen:135790') return { data: {}, error: { message: 'Invalid login credentials' } }; window.__kitchen = true; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'admin-1', email, app_metadata: { provider: 'email' }, user_metadata: { has_pin: true, name: 'Kitchen' } } }), 0); return { data: {}, error: null }; } if (password !== 'suj-pin:258147') return { data: {}, error: { message: 'Invalid login credentials' } }; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'cust-1', email, user_metadata: { has_password: true } } }), 0); return { data: {}, error: null }; },
+      signUp: async (a) => { window.__signup = a; return { data: { user: {}, session: null }, error: null }; },
+      resetPasswordForEmail: async () => ({ data: {}, error: null }),
+      updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
+    },
+    channel() { const c = { on() { return c; }, subscribe() { return c; } }; return c; },
+    storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },
+  }) };
+  window.SUJ_CONFIG = { supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: 'k' };
+})();

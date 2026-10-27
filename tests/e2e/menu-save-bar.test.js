@@ -1,0 +1,34 @@
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); require('fs').mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = [];
+async function open(init = '') { const ctx = await b.newContext({ ...devices['iPhone 13'], colorScheme: 'dark' }); await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+9e5));localStorage.setItem('suj.kuid','admin-1');" + init + "}catch(e){}");
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.route('**/fonts.googleapis.com/**', r => r.abort());
+  await p.goto('http://localhost:8765/?as=admin&orders=1'); await p.waitForTimeout(1200);
+  await p.click('[data-act=view][data-v=kitchen]'); await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500); return p; }
+let p = await open();
+console.log('clean: bar hidden', await p.isHidden('#savebar'));
+await p.fill('#d-title', 'Rendang night'); await p.fill('#d-off', '2'); await p.fill('#m-price-0', '9');
+console.log('bar:', (await p.textContent('#savebar .sb-t b')), '| focus kept:', await p.evaluate(() => document.activeElement.id));
+console.log('marks: fields', await p.$$eval('.f.changed', (e) => e.length), 'dishes', await p.$$eval('.edit-item.changed', (e) => e.length), 'tab dot', await p.$eval('#tabs [data-v=menu]', (e) => e.classList.contains('unsaved')));
+await p.fill('#d-off', '1'); console.log('undo one -> bar:', await p.textContent('#savebar .sb-t b'));
+await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300); await p.screenshot({ path: OUT + '/save-top.png' });
+await p.click('#tabs [data-v=orders]'); await p.waitForTimeout(300);
+console.log('leave -> dialog', await p.isVisible('#leavedlg'), await p.textContent('#lv-d'));
+await p.screenshot({ path: OUT + '/save-leave.png' });
+await p.click('[data-lv=stay]'); console.log('keep editing -> still menu', await p.evaluate(() => document.querySelector('#tabs [aria-selected=true]').dataset.v), 'value kept', await p.inputValue('#d-title'));
+// reload: draft comes back
+await p.reload(); await p.waitForTimeout(1200); await p.click('[data-act=view][data-v=kitchen]'); await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500);
+console.log('after reload: title', await p.inputValue('#d-title'), 'bar', await p.textContent('#savebar .sb-t b'));
+await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(200); await p.click('[data-lv=save]'); await p.waitForTimeout(1200);
+console.log('save from dialog -> tab', await p.evaluate(() => document.querySelector('#tabs [aria-selected=true]').dataset.v), 'saved title', await p.evaluate(() => window.__db && (window.__db.menu_config?.[0]?.data?.title || JSON.stringify(Object.keys(window.__db)))), 'stored draft cleared', await p.evaluate(() => !localStorage.getItem('suj.draft')));
+await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(300);
+console.log('clean again: bar hidden', await p.isHidden('#savebar'), 'tab dot', await p.$eval('#tabs [data-v=menu]', (e) => e.classList.contains('unsaved')));
+await p.fill('#d-title', 'Discard me'); await p.click('#savebar [data-act=form-discard]'); await p.waitForTimeout(200);
+console.log('discard -> title', await p.inputValue('#d-title'), 'bar hidden', await p.isHidden('#savebar'));
+await p.fill('#d-title', 'Via bar'); await p.click('#savebar [data-act=form-save]'); await p.waitForTimeout(1000);
+console.log('save bar -> hidden', await p.isHidden('#savebar'), 'title', await p.inputValue('#d-title'));
+const box = await p.$eval('#d-close', (e) => [e.getBoundingClientRect().right, e.closest('.panel').getBoundingClientRect().right]); console.log('date input inside panel', box[0] <= box[1], box);
+console.log('errors', errs); await b.close(); })();

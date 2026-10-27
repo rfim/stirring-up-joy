@@ -87,6 +87,9 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
+| `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |
+| `scripts/render-reel.mjs` | Renders the Instagram reel offline, frame by frame |
+| `AGENTS.md`, `.claude/skills/` | How this project is built, for AI coding agents (and curious humans) |
 
 To run locally: `python3 -m http.server` in this folder, then open `http://localhost:8000`.
 Add `http://localhost:8000/**` to the Supabase redirect URLs so sign-in links work locally.

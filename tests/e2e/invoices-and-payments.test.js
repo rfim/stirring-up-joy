@@ -1,0 +1,24 @@
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); require('fs').mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = [];
+async function open(q) { const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+9e5));localStorage.setItem('suj.kuid','admin-1')}catch(e){}"); const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.route('**/fonts.googleapis.com/**', r => r.abort());
+  await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.goto('http://localhost:8765/?' + q); await p.waitForTimeout(900); return p; }
+let p = await open('as=admin&orders=1');
+await p.click('[data-act=view][data-v=kitchen]'); await p.click('#tabs [data-v=orders]'); await p.click('[data-act=kfilter][data-v=new]'); await p.waitForTimeout(300);
+await p.click('[data-act=pay-open] >> nth=0'); await p.waitForTimeout(300);
+await p.click('[data-act=pay-method][data-v=cash]'); await p.fill('#ps-amount', '18'); await p.screenshot({ path: OUT + '/paysheet.png' });
+await p.click('form[data-form=record-pay] button[type=submit]'); await p.waitForTimeout(500);
+console.log('after record:', JSON.stringify(await p.evaluate(() => window.__db.orders.filter(o => o.paid_method).map(o => [o.status, o.paid_method, o.paid_amount]))));
+await p.click('[data-act=kfilter][data-v=confirmed]'); await p.waitForTimeout(300);
+console.log('paid badge:', (await p.textContent('.paid-claim >> nth=0')).replace(/\s+/g, ' '));
+await p.click('[data-act=invoice-open] >> nth=0'); await p.waitForTimeout(500);
+console.log('invoice stamp:', await p.textContent('.inv-stamp'), 'rows:', await p.locator('.inv-t tbody tr').count(), 'wa:', await p.isVisible('.inv-actions a.ok'));
+await p.screenshot({ path: OUT + '/invoice.png' });
+await p.keyboard.press('Escape'); await p.waitForTimeout(200); console.log('esc closes invoice:', !(await p.isVisible('.inv')));
+p = await open('as=cust&orders=1'); await p.click('.ht-orders'); await p.waitForTimeout(400);
+await p.click('[data-act=invoice-open] >> nth=0'); await p.waitForTimeout(400); console.log('customer invoice:', await p.textContent('.inv-stamp'), 'no WA:', !(await p.isVisible('.inv-actions a.ok')));
+console.log('errors', errs); await b.close(); })();

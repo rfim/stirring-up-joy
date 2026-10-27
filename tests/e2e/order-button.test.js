@@ -1,0 +1,24 @@
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); require('fs').mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = [];
+async function open() { const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1')}catch(e){}"); const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.route('**/fonts.googleapis.com/**', r => r.abort());
+  await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.goto('http://localhost:8765/?as=cust&orders=1'); await p.waitForTimeout(900); return p; }
+let p = await open();
+console.log('tabs visible:', await p.evaluate(() => [...document.querySelectorAll('#tabs button')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.dataset.v).join(',')));
+const fb = await p.locator('.tab-order .fab').boundingBox(); const x = fb.x + fb.width / 2, y = fb.y + fb.height / 2;
+await p.touchscreen.tap(x, y); await p.waitForTimeout(600);
+console.log('tap -> tab:', await p.evaluate(() => document.querySelector('#tabs [aria-selected=true]').dataset.v), 'pad open:', await p.isVisible('.pin-card'));
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(400);
+console.log('holding ring:', await p.evaluate(() => !!document.querySelector('.fab.holding')));
+await p.waitForTimeout(600); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+console.log('hold -> pad open:', await p.isVisible('.pin-card'));
+await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+await p.click('[data-act=qty][data-id=siomay][data-d="1"] >> nth=0'); await p.waitForTimeout(100);
+console.log('fly element:', await p.locator('.fly').count(), 'fab count:', await p.textContent('.fab-n'));
+await p.waitForTimeout(800); console.log('fly cleaned up:', await p.locator('.fly').count() === 0);
+console.log('errors', errs); await b.close(); })();

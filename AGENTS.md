@@ -1,0 +1,66 @@
+# Stirring Up Joy: agent guide
+
+Pre-order site, Joy Card (stamp card) and kitchen admin for **Stirring Up Joy**, home-cooked Indonesian food in London. Customers are the Indonesian diaspora and Londoners who like the food.
+
+- Live: https://rfim.github.io/stirring-up-joy/ (GitHub Pages; every push to `main` deploys).
+- Android test APK: rebuilt on every push; the link is in the README.
+- Data, sign-in and photos: Supabase project **stir_joy** (`mjxdymgsxeyrmgmkcwiu`).
+
+This file is a map. The README explains setup for a human; the skills in `.claude/skills/` hold the detailed how-tos. Read the one that matches your task before changing code.
+
+| Task | Skill |
+|---|---|
+| Any screen, animation, overlay or layout change | `suj-ui` |
+| Anything users read: labels, toasts, empty states | `suj-copy` |
+| Tables, policies, functions, sign-in, PINs | `suj-supabase` |
+| A page or dialog where people type and save | `suj-forms` |
+| The Instagram reel (`reel.js`) | `suj-reel` |
+| Writing or running tests | `suj-testing` |
+
+## What is where
+
+| File | What it is |
+|---|---|
+| `index.html` | Page shell and **all** CSS (design tokens on `:root`, dark mode, phone and desktop blocks) |
+| `app.js` | The whole app: one IIFE, plain JavaScript, no build step, no framework |
+| `reel.js` | Instagram reel: draws frames from time and writes the music in code |
+| `config.js` | Supabase URL and anon key (public by design: row level security protects the data) |
+| `vendor/supabase.js` | supabase-js 2.45.4, pinned |
+| `supabase/schema.sql` | The full database: tables, row level security, functions, triggers. Mirrors what is live |
+| `supabase/seed.sql` | First menu |
+| `scripts/build-www.mjs` | Copies the site into `www/` with `?v=<hash>` cache-busting (Pages and Capacitor serve `www/`) |
+| `android/`, `ios/`, `capacitor.config.json` | Capacitor 7 shells, app id `com.stirringupjoy.app` |
+| `tests/e2e/` | Browser tests against a fake Supabase (`mock.js`, data in `seed.js`) |
+
+## How the app works
+
+- State lives in one object `S`. `render()` rebuilds `#main` and repaints the overlays (PIN pad, drawer, pay sheet, invoice, save bar). Event handling is delegated: buttons carry `data-act` (clicks), inputs carry `data-d`, `data-m`, `data-w`, `data-f`... (typing).
+- Two views: `customer` (tabs Home, Order, Joy Card, Cook next?) and `kitchen` (Recap, Orders, Cook, Insights, Members, Menu). The kitchen opens only through the hidden shortcut and the kitchen PIN (see `suj-supabase`).
+- The database is the authority. The browser shows things; Supabase decides what is allowed.
+
+## Rules that must hold
+
+- **Never trust the browser.** Prices, totals, deals, who can see or change a row: enforced in Postgres (triggers, row level security, column grants, `security definer` functions that check `is_admin()`). A UI check without a database check is a bug.
+- **Database changes** go live as a Supabase migration **and** are appended to `supabase/schema.sql` in the same commit, written so they can run twice (`create or replace`, `if not exists`, `drop policy if exists`).
+- **No secrets in the repo; it is public.** The kitchen PIN exists only as a bcrypt hash in Supabase. Tests use the fake PIN `135790`. Never write a real PIN, password or service key into code, commits, tests or the README.
+- **Smooth, calm motion.** Transform and opacity only; ease-out without overshoot; entrances play when a page or dialog opens, never on a redraw; everything honours `prefers-reduced-motion`. Typing and key presses repaint in place, never call `render()`. Details in `suj-ui`.
+- **Nobody loses work.** Every editable page is registered in `FORMS`: save bar, a dot on its tab, "Save your changes?" before leaving, and a draft kept on the device. Details in `suj-forms`.
+- **Same app on every screen.** Customers get the phone layout everywhere: bottom bar with the raised Order button, cart pill with Checkout. Desktop only widens it (side order panel, floating dock). The kitchen keeps top tabs on desktop.
+- **Buttons that save are disabled while saving** (`S.busy`, `run()`), so a double tap never sends twice.
+- **Copy is British English with a dry London voice.** Labels and buttons stay plain; the humour lives in empty states, hints and toasts. Indonesian touches stay. Stored answer values (`FAN`, `AREAS`, `PROVINCES`) are data: never reword them. Details in `suj-copy`.
+- **Privacy:** hometown, area, votes and phone numbers are seen only by the kitchen. Don't show them to other customers.
+- **No new npm packages or CDN scripts without asking.** Vendor files are pinned and copied in.
+- A new top-level file the page loads must be added to `files` (and `versioned` if it is a script) in `scripts/build-www.mjs`, or it won't deploy.
+
+## Before you finish
+
+```bash
+node --check app.js && node --check reel.js
+npm run build          # www/ must build
+npm test               # tests/e2e: every test PASS, and read what each one printed
+```
+
+- A visible change: look at it on a phone width (390) **and** a desktop width (1440+) in light and dark, then send the person a screenshot.
+- Add or update a test in `tests/e2e/` for the behaviour you changed.
+- Update the README when setup, the kitchen or a rule changes.
+- Commit with a message that says what changed for the people using it. Pushing `main` deploys the site and rebuilds the APK; check the two workflow runs succeed.
