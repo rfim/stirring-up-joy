@@ -1042,7 +1042,7 @@
       `Pick-up: ${[...pick].map(([n, q]) => `${n} ${q}`).join(' · ') || '-'}`].join('\n');
   }
   function reelCard() {
-    return `<button class="reel-card" data-act="reel-open"><span class="rcd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg></span><span><b>Make an Instagram reel</b><small>A 36 s video of this batch, with music. Ready to post.</small></span></button>`;
+    return `<button class="reel-card" data-act="reel-open"><span class="rcd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg></span><span><b>Make an Instagram reel</b><small>A 36 s London-flavoured video of this batch, with music. Ready to post.</small></span></button>`;
   }
   function recap() {
     const os = batchOrders(), live = os.filter((o) => o.status !== 'cancelled');

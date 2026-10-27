@@ -162,17 +162,108 @@
     ctx.restore();
   }
 
+  // ---------- London backdrop: sky, drifting clouds, a skyline that pans slowly, drizzle, a bus ----------
+  // Everything is drawn from t, so it stays frame-exact. Landmarks are generic silhouettes.
+  const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  function sky(ctx, top, bottom) { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bottom); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  function clouds(ctx, t, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 4; i++) {
+      const span = W + 700, x = ((hash(i) * span + (t / DURATION) * span) % span) - 350, y = 230 + hash(i + 9) * 520, sc = 0.7 + hash(i + 3) * 0.7;
+      ctx.beginPath();
+      [[0, 0, 70], [70, -30, 90], [160, 0, 72], [90, 30, 80], [-60, 20, 52]].forEach(([dx, dy, r]) => { ctx.moveTo(x + dx * sc + r * sc, y + dy * sc); ctx.arc(x + dx * sc, y + dy * sc, r * sc, 0, Math.PI * 2); });
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Back layer: landmarks. Front layer: terraced houses with chimneys. Both pan, the front a bit faster.
+  const STRIP = 2200;
+  function landmarks(ctx, x0, base) {
+    const tri = (x, w, h) => { ctx.moveTo(x, base); ctx.lineTo(x + w / 2, base - h); ctx.lineTo(x + w, base); };
+    ctx.beginPath();
+    // clock tower
+    ctx.rect(x0 + 60, base - 430, 70, 430); ctx.rect(x0 + 52, base - 470, 86, 50); tri(x0 + 52, 86, 600);
+    // a big wheel
+    ctx.moveTo(x0 + 520, base); ctx.lineTo(x0 + 470, base); ctx.lineTo(x0 + 560, base - 160); ctx.lineTo(x0 + 650, base); ctx.closePath();
+    // the shard
+    ctx.moveTo(x0 + 800, base); ctx.lineTo(x0 + 880, base - 560); ctx.lineTo(x0 + 900, base - 540); ctx.lineTo(x0 + 960, base); ctx.closePath();
+    // a dome with a lantern
+    ctx.rect(x0 + 1080, base - 170, 220, 170); ctx.moveTo(x0 + 1100, base - 170); ctx.arc(x0 + 1190, base - 170, 90, Math.PI, 0); ctx.rect(x0 + 1180, base - 300, 20, 50);
+    // the bullet-shaped tower
+    ctx.moveTo(x0 + 1440, base); ctx.bezierCurveTo(x0 + 1400, base - 300, x0 + 1450, base - 420, x0 + 1490, base - 430); ctx.bezierCurveTo(x0 + 1530, base - 420, x0 + 1580, base - 300, x0 + 1540, base); ctx.closePath();
+    // a bridge with two towers
+    ctx.rect(x0 + 1700, base - 300, 60, 300); ctx.rect(x0 + 1960, base - 300, 60, 300); ctx.rect(x0 + 1700, base - 240, 320, 22); ctx.rect(x0 + 1700, base - 110, 320, 30);
+    tri(x0 + 1692, 76, 360); tri(x0 + 1952, 76, 360);
+    ctx.fill();
+    // the wheel's rim and spokes
+    ctx.save(); ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(x0 + 560, base - 300, 170, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 4;
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.moveTo(x0 + 560, base - 300); ctx.lineTo(x0 + 560 + Math.cos(a) * 170, base - 300 + Math.sin(a) * 170); }
+    ctx.stroke(); ctx.restore();
+  }
+  const ROW = 1100; // 11 houses, then the row repeats
+  function terraces(ctx, x0, base) {
+    ctx.beginPath();
+    for (let i = 0; i < 11; i++) {
+      const x = x0 + i * 100, h = 120 + hash(i + 40) * 70;
+      ctx.rect(x, base - h, 100, h);
+      ctx.moveTo(x, base - h); ctx.lineTo(x + 50, base - h - 46); ctx.lineTo(x + 100, base - h); // roof
+      if (i % 2) ctx.rect(x + 66, base - h - 60, 14, 40);                                         // chimney
+    }
+    ctx.fill();
+  }
+  function skyline(ctx, t, color, alpha) {
+    ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = color;
+    // Both layers move in whole cycles over the reel, so the last frame matches the first.
+    ctx.save(); ctx.globalAlpha = alpha * 0.55; const sway = Math.sin((t / DURATION) * Math.PI * 2) * 40, k = 0.5;
+    ctx.translate(W / 2 - 1040 * k + sway, H - 150); ctx.scale(k, k); landmarks(ctx, 0, 0); ctx.restore();
+    ctx.globalAlpha = alpha; const xf = -((t / DURATION) * ROW * 2 % ROW); for (let r = 0; r < 3; r++) terraces(ctx, xf + r * ROW, H);
+    ctx.restore();
+  }
+  function drizzle(ctx, t, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath();
+    for (let i = 0; i < 70; i++) {
+      const sp = 900 + hash(i) * 500, y = ((hash(i + 7) * (H + 200) + t * sp) % (H + 200)) - 100, x = hash(i + 13) * (W + 300) - y * 0.18;
+      ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 42);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  // A red double-decker crossing the bottom of the frame.
+  function bus(ctx, x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = '#d7261e'; rr(ctx, 0, 0, 420, 190, 26); ctx.fill();
+    ctx.fillStyle = '#fbe7a6'; ctx.fillRect(0, 92, 420, 10);
+    ctx.fillStyle = '#2b3a4a'; for (let k = 0; k < 5; k++) { rr(ctx, 28 + k * 76, 22, 60, 54, 10); ctx.fill(); if (k) { rr(ctx, 28 + k * 76, 114, 60, 46, 10); ctx.fill(); } }
+    rr(ctx, 28, 112, 54, 70, 8); ctx.fill();
+    ctx.fillStyle = '#2b1d16'; [96, 336].forEach((wx) => { ctx.beginPath(); ctx.arc(wx, 190, 32, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#9aa3ad'; [96, 336].forEach((wx) => { ctx.beginPath(); ctx.arc(wx, 190, 12, 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore();
+  }
+  // A light paper grain over everything, so flat colour doesn't look like a slide deck.
+  let grainPat = null;
+  function grain(ctx) {
+    if (!grainPat) {
+      const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'), d = g.createImageData(160, 160);
+      for (let i = 0; i < d.data.length; i += 4) { const v = hash(i) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 22; }
+      g.putImageData(d, 0, 0); grainPat = ctx.createPattern(c, 'repeat');
+    }
+    ctx.save(); ctx.fillStyle = grainPat; ctx.globalCompositeOperation = 'overlay'; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  function backdrop(ctx, t, { top, bottom, city = 'rgba(43,29,22,1)', cityAlpha = 0.13, cloud = 0.55, rain = 0 }) {
+    sky(ctx, top, bottom); clouds(ctx, t, cloud); if (rain) drizzle(ctx, t, rain); skyline(ctx, t, city, cityAlpha);
+  }
+  const DAWN = { top: '#fde3cf', bottom: C.paper }; // first and last frame share it, so the loop is seamless
+
   // ---------- scenes ----------
   function paper(ctx, color = C.paper) { ctx.fillStyle = color; ctx.fillRect(0, 0, W, H); }
   const LOGO_HOME = { x: W / 2, y: H / 2, r: 170 };   // first and last frame: the logo alone on paper
   function intro(ctx, a, t) {
-    paper(ctx);
+    backdrop(ctx, t, DAWN);
     const up = ease(t, BEAT * 1, BEAT * 2);           // logo moves up on beat 2
     const y = lerp(LOGO_HOME.y, 560, up), r = lerp(LOGO_HOME.r, 150, up);
     logoStamp(ctx, a, W / 2, y, r);
     riseText(ctx, 'Rasa rumah,', W / 2, 900, t, BEAT * 2, { size: 150, font: DISPLAY, color: C.ink, align: 'center' });
     riseText(ctx, 'di London.', W / 2, 1060, t, BEAT * 3, { size: 150, font: DISPLAY, color: C.sambal, align: 'center' });
-    riseText(ctx, 'Home-cooked Indonesian food', W / 2, 1180, t, BEAT * 4, { size: 50, weight: 800, color: C.soft, align: 'center' });
+    riseText(ctx, 'Home cooking, minus the 14-hour flight.', W / 2, 1180, t, BEAT * 4, { size: 48, weight: 800, color: C.soft, align: 'center', maxW: W - 120 });
     const k = ease(t, BEAT * 5, BEAT);
     chip(ctx, a.open ? 'Pre-order open' : 'Next batch soon', W / 2, 1250 + (1 - k) * 30, { alpha: k, align: 'center', size: 46 });
   }
@@ -195,7 +286,7 @@
       return;
     }
     // phone-sized photos sit on a round plate, so they stay sharp (and round, like the stamps)
-    paper(ctx, PLATE_BG[i % PLATE_BG.length]);
+    backdrop(ctx, t, { top: '#ffffff', bottom: PLATE_BG[i % PLATE_BG.length], cityAlpha: 0.1, cloud: 0.35 });
     const { x, y, r } = PLATE;
     ctx.save(); ctx.shadowColor = 'rgba(43,29,22,.22)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 24;
     ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(x, y, r + 24, 0, Math.PI * 2); ctx.fill(); ctx.restore();
@@ -219,11 +310,12 @@
   }
   function orderScene(ctx, a, t) {
     const l = t - CH[1].a;
-    paper(ctx, C.butter);
-    riseText(ctx, a.open ? 'Pre-order' : 'Next batch', 80, 520, l, BEAT * 1, { size: 170, font: DISPLAY, color: C.ink });
-    riseText(ctx, a.open ? 'now.' : 'soon.', 80, 690, l, BEAT * 2, { size: 170, font: DISPLAY, color: C.sambal });
+    backdrop(ctx, t, { top: '#fff8e6', bottom: C.butter });
+    riseText(ctx, a.open ? 'Pre-order.' : 'Next batch', 80, 520, l, BEAT * 1, { size: 170, font: DISPLAY, color: C.ink, maxW: W - 160 });
+    riseText(ctx, a.open ? 'No queueing.' : 'soon.', 80, 690, l, BEAT * 2, { size: 170, font: DISPLAY, color: C.sambal, maxW: W - 160 });
+    riseText(ctx, a.open ? 'Very un-British of us, we know.' : 'We’ll let you know. Politely.', 80, 770, l, BEAT * 2.6, { size: 44, weight: 800, color: C.soft });
     const lines = wrap(ctx, a.title, W - 160, 56, BODY, 800);
-    lines.slice(0, 2).forEach((ln, j) => riseText(ctx, ln, 80, 800 + j * 70, l, BEAT * 3, { size: 56, weight: 800, color: C.ink }));
+    lines.slice(0, 1).forEach((ln, j) => riseText(ctx, ln, 80, 880 + j * 70, l, BEAT * 3, { size: 56, weight: 800, color: C.ink, maxW: W - 160 }));
     if (a.closes && a.open) { riseText(ctx, 'Order before', 80, 1010, l, BEAT * 4, { size: 44, weight: 700, color: C.soft }); riseText(ctx, a.closes, 80, 1080, l, BEAT * 4.5, { size: 64, weight: 900, color: C.ink }); }
     const dk = ease(l, BEAT * 6, BEAT);
     if (a.deal) { ctx.save(); ctx.translate(80, 1160); ctx.rotate((-4 * Math.PI / 180) * dk); chip(ctx, a.deal, 0, 0, { alpha: dk, size: 52 }); ctx.restore(); }
@@ -237,26 +329,31 @@
   }
   function pickupScene(ctx, a, t) {
     const l = t - CH[2].a;
-    paper(ctx, C.mint);
-    riseText(ctx, 'Pick up', 80, 520, l, BEAT * 1, { size: 170, font: DISPLAY, color: C.ink });
-    riseText(ctx, 'in London.', 80, 690, l, BEAT * 2, { size: 170, font: DISPLAY, color: C.sambal });
+    backdrop(ctx, t, { top: '#c9d6e2', bottom: '#e6eef2', city: '#33475b', cityAlpha: 0.2, cloud: 0.7, rain: 0.35 });
+    riseText(ctx, 'Mind the', 80, 520, l, BEAT * 1, { size: 170, font: DISPLAY, color: C.ink });
+    riseText(ctx, 'pick-up.', 80, 690, l, BEAT * 2, { size: 170, font: DISPLAY, color: C.sambal });
+    // the bus drives through on the second half of the chapter
+    bus(ctx, lerp(W + 40, -460, inOutCubic(p(l, BEAT * 5, BEAT * 6.5))), H - 300);
     (a.pickups.length ? a.pickups : [{ label: 'Pick-up points in the app' }]).forEach((pk, j) => {
       const at = BEAT * (3.5 + j * 1.5), k = ease(l, at, BEAT * 1.2); if (k <= 0) return;
       const y = 830 + j * 250;
       ctx.save(); ctx.globalAlpha = k; ctx.translate((1 - k) * 60, 0);
-      ctx.fillStyle = C.white; rr(ctx, 80, y, W - 160, 210, 48); ctx.fill();
+      // a street-name plate: white, black inner rule, red route mark
+      ctx.fillStyle = C.white; rr(ctx, 80, y, W - 160, 210, 18); ctx.fill();
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 5; rr(ctx, 94, y + 14, W - 188, 182, 10); ctx.stroke();
       ctx.fillStyle = C.sambal; ctx.beginPath(); ctx.arc(185, y + 105, 58, 0, Math.PI * 2); ctx.fill();
       // map pin
       ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(185, y + 92, 24, Math.PI, 0); ctx.lineTo(185, y + 140); ctx.closePath(); ctx.fill();
       ctx.fillStyle = C.sambal; ctx.beginPath(); ctx.arc(185, y + 92, 9, 0, Math.PI * 2); ctx.fill();
-      text(ctx, pk.label, 280, y + 95, { size: 56, weight: 900, maxW: W - 400 });
+      text(ctx, pk.label.toUpperCase(), 280, y + 98, { size: 52, weight: 900, maxW: W - 400 });
       text(ctx, pk.when || '', 280, y + 160, { size: 42, weight: 700, color: C.soft, maxW: W - 400 });
       ctx.restore();
     });
+    chip(ctx, 'Rain or shine. Mostly rain.', 80, 1560, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 42, alpha: ease(l, BEAT * 8, BEAT) });
   }
   function joyScene(ctx, a, t) {
     const l = t - CH[3].a;
-    paper(ctx, C.blush);
+    backdrop(ctx, t, { top: '#fde0d4', bottom: C.blush });
     riseText(ctx, 'Collect', 80, 470, l, BEAT * 0.8, { size: 170, font: DISPLAY, color: C.ink });
     riseText(ctx, 'stamps.', 80, 640, l, BEAT * 1.6, { size: 170, font: DISPLAY, color: C.sambal });
     // the Joy Card
@@ -283,38 +380,42 @@
     const rk = ease(l, BEAT * 2.4 + n * BEAT * 0.5, BEAT);
     const lines = wrap(ctx, `${n} stamps = ${a.reward}`, W - 160, 52, BODY, 900);
     lines.slice(0, 2).forEach((ln, j) => text(ctx, ln, 80, 1500 + j * 66, { size: 52, weight: 900, alpha: rk }));
+    chip(ctx, 'Loyalty, rewarded in sambal.', 80, 1500 + Math.min(2, lines.length) * 66 - 20, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 40, alpha: ease(l, BEAT * 2.4 + n * BEAT * 0.5 + BEAT, BEAT) });
   }
   function endScene(ctx, a, t) {
     const l = t - CH[3].b; // 0..3
-    paper(ctx);
+    backdrop(ctx, t, DAWN);
     // the logo settles back to where the reel began, so the loop is seamless
     const back = ease(l, BEAT * 3.5, BEAT * 2);
     const y = lerp(600, LOGO_HOME.y, back), r = lerp(150, LOGO_HOME.r, back);
     logoStamp(ctx, a, W / 2, y, r);
     const out = 1 - ease(l, BEAT * 3, BEAT * 1.5);
-    riseText(ctx, 'Order on', W / 2, 960, l, BEAT * 0.5, { size: 64, weight: 800, color: C.soft, align: 'center', alpha: out });
+    riseText(ctx, 'Pre-order at', W / 2, 960, l, BEAT * 0.5, { size: 64, weight: 800, color: C.soft, align: 'center', alpha: out });
     riseText(ctx, a.url, W / 2, 1060, l, BEAT * 1, { size: 62, weight: 900, color: C.ink, align: 'center', alpha: out, maxW: W - 120 });
     const k = ease(l, BEAT * 1.5, BEAT) * out;
     chip(ctx, a.ig, W / 2, 1140, { alpha: k, align: 'center', size: 48, bg: C.ink });
   }
-  // The chapter bar: four segments that fill as the reel moves, so the viewer always knows where they are.
+  // The chapter bar is a route line: four stops that fill as the reel moves, so the viewer always knows where they are.
   function chapterBar(ctx, t) {
     const vis = ease(t, CH[0].a - BEAT, BEAT) * (1 - ease(t, CH[3].b - BEAT * 0.5, BEAT));
     if (vis <= 0) return;
-    const x0 = 60, gap = 14, w = (W - 120 - gap * 3) / 4, y = 96;
-    ctx.save(); ctx.globalAlpha = vis;
-    CH.forEach((c, j) => {
-      const x = x0 + j * (w + gap), fill = clamp((t - c.a) / (c.b - c.a)), cur = t >= c.a && t < c.b;
-      ctx.fillStyle = 'rgba(43,29,22,.22)'; rr(ctx, x, y, w, 12, 6); ctx.fill();
-      if (fill > 0) { ctx.fillStyle = cur ? C.sambal : C.ink; rr(ctx, x, y, Math.max(12, w * fill), 12, 6); ctx.fill(); }
-    });
+    const x0 = 90, x1 = W - 90, y = 102, seg = (x1 - x0) / CH.length;
+    const prog = CH.reduce((acc, c, j) => (t >= c.b ? j + 1 : t >= c.a ? j + (t - c.a) / (c.b - c.a) : acc), 0);
+    ctx.save(); ctx.globalAlpha = vis; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(43,29,22,.22)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.strokeStyle = C.sambal; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + seg * prog, y); ctx.stroke();
+    for (let j = 0; j <= CH.length; j++) {
+      const sx = x0 + seg * j, done = prog >= j;
+      ctx.fillStyle = C.white; ctx.strokeStyle = done ? C.sambal : 'rgba(43,29,22,.45)'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(sx, y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     const c = CH.find((x) => t >= x.a && t < x.b);
     if (c) {
       const i = CH.indexOf(c), k = ease(t, c.a, BEAT) * (1 - ease(t, c.b - BEAT * 0.6, BEAT * 0.5));
       ctx.save(); ctx.globalAlpha *= k; ctx.font = `900 40px ${BODY}`;
-      const label = `0${i + 1} · ${c.label}`, tw = ctx.measureText(label).width + 48;
-      ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(ctx, 60, 136, tw, 66, 33); ctx.fill();
-      ctx.fillStyle = C.ink; ctx.textBaseline = 'middle'; ctx.fillText(label, 84, 171);
+      const label = `Stop ${i + 1} · ${c.label}`, tw = ctx.measureText(label).width + 48;
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(ctx, 60, 140, tw, 66, 33); ctx.fill();
+      ctx.fillStyle = C.ink; ctx.textBaseline = 'middle'; ctx.fillText(label, 84, 175);
       ctx.restore();
     }
     ctx.restore();
@@ -343,6 +444,7 @@
     scene(ctx, a, t);
     if (cut) iris(ctx, (t - (cut.at - BEAT)) / BEAT, cut.cx(), cut.cy(), () => scene(ctx, a, cut.at + 1e-4));
     chapterBar(ctx, t);
+    grain(ctx);
     ctx.restore();
   }
 
@@ -405,12 +507,15 @@
       for (let i = 0; i < 8; i++) {
         const tt = t0 + i * BEAT / 2;
         if (ending && i > 0) break;
-        if (b === 0 && i < 2) continue; // let the logo breathe on the first beat
+        if (b === 0) continue; // the first bar belongs to the chimes
         const n = scale[(figure[i] + rot[b % 4]) % scale.length];
         bell(tt, n, i % 2 ? 0.12 : 0.2, ending ? 3 : 1.1);
         if (drums) { if (i % 2 === 0) kick(tt, i % 4 === 0 ? 0.9 : 0.55); shaker(tt + BEAT / 4, i % 2 ? 0.06 : 0.09); }
       }
     }
+    // The Westminster quarter chimes (1793, public domain): the first change opens the reel, another closes it.
+    [76, 74, 72, 67].forEach((m, k) => bell(0.25 + k * BEAT, m, 0.22, 1.6));
+    [72, 76, 74, 67].forEach((m, k) => bell(CH[3].b + BEAT * 1.5 + k * BEAT, m, 0.2, k === 3 ? 2.4 : 1.6));
     // An accent bell on every cut, and a stamp thud for each Joy Card stamp.
     CUTS.forEach((c) => bell(c.at, 96, 0.16, 0.9));
     for (let i = 1; i < Math.round((CH[0].b - CH[0].a) / shotLen); i++) bell(CH[0].a + i * shotLen, 91, 0.12, 0.7);
