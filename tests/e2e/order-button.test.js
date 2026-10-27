@@ -13,8 +13,11 @@ const fb = await p.locator('.tab-order .fab').boundingBox(); const x = fb.x + fb
 await p.touchscreen.tap(x, y); await p.waitForTimeout(600);
 console.log('tap -> tab:', await p.evaluate(() => document.querySelector('#tabs [aria-selected=true]').dataset.v), 'pad open:', await p.isVisible('.pin-card'));
 const cdp = await p.context().newCDPSession(p);
-await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(400);
-console.log('holding ring:', await p.evaluate(() => !!document.querySelector('.fab.holding')));
+const ringOpacity = () => p.evaluate(() => { const f = document.querySelector('.fab'); return f ? +getComputedStyle(f, '::after').opacity : -1; });
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(300);
+const early = await ringOpacity(); console.log('ring hidden at 0.3 s:', early < 0.05);
+if (early >= 0.05) errs.push('hold ring shows too early');
+await p.waitForTimeout(500); console.log('ring visible at 0.8 s:', (await ringOpacity()) > 0.5);
 await p.waitForTimeout(600); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
 console.log('hold -> pad open:', await p.isVisible('.pin-card'));
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);

@@ -1982,7 +1982,7 @@
     tabsEl.addEventListener('pointerdown', (e) => {
       const b = fabOf(e); if (!b || S.view !== 'customer') return;
       b.querySelector('.fab')?.classList.add('holding');
-      clearTimeout(fabT); fabT = setTimeout(() => { S.suppressClick = true; b.querySelector('.fab')?.classList.remove('holding'); openKitchenPad(); }, 800);
+      clearTimeout(fabT); fabT = setTimeout(() => { S.suppressClick = true; b.querySelector('.fab')?.classList.remove('holding'); openKitchenPad(); }, 1200);
     });
     const stopFab = () => { clearTimeout(fabT); tabsEl.querySelectorAll('.fab.holding').forEach((f) => f.classList.remove('holding')); };
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tabsEl.addEventListener(ev, stopFab));
