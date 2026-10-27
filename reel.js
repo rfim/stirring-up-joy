@@ -119,12 +119,24 @@
     const s = Math.max(w / img.width, h / img.height) * zoom, iw = img.width * s, ih = img.height * s;
     ctx.drawImage(img, x + (w - iw) * fx, y + (h - ih) * fy, iw, ih);
   }
+  // Self-review: while SUJReel.review() runs, every caption and pill records where it lands on screen,
+  // so frames can be checked against Instagram's safe area instead of by eye.
+  let REC = null;
+  function record(ctx, str, x0, y0, x1, y1) {
+    if (!REC || ctx.globalAlpha < 0.5) return;
+    const m = ctx.getTransform(), pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [(m.a * x + m.c * y + m.e) / REC.scale, (m.b * x + m.d * y + m.f) / REC.scale]);
+    REC.boxes.push({ str, x0: Math.min(...pts.map((q) => q[0])), x1: Math.max(...pts.map((q) => q[0])), y0: Math.min(...pts.map((q) => q[1])), y1: Math.max(...pts.map((q) => q[1])) });
+  }
   function text(ctx, str, x, y, { size = 48, font = BODY, weight = 800, color = C.ink, align = 'left', alpha = 1, base = 'alphabetic', maxW = 0 } = {}) {
     if (alpha <= 0 || !str) return;
     ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base;
     ctx.font = `${font === DISPLAY ? '' : weight + ' '}${size}px ${font}`;
-    if (maxW) { let s = size; while (s > 20 && ctx.measureText(str).width > maxW) { s -= 2; ctx.font = `${font === DISPLAY ? '' : weight + ' '}${s}px ${font}`; } }
-    ctx.fillText(str, x, y); ctx.restore();
+    let s = size;
+    if (maxW) { while (s > 20 && ctx.measureText(str).width > maxW) { s -= 2; ctx.font = `${font === DISPLAY ? '' : weight + ' '}${s}px ${font}`; } }
+    ctx.fillText(str, x, y);
+    const w = ctx.measureText(str).width, left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    record(ctx, str, left, base === 'middle' ? y - s * 0.5 : y - s * 0.78, left + w, base === 'middle' ? y + s * 0.5 : y + s * 0.24);
+    ctx.restore();
   }
   function wrap(ctx, str, maxW, size, font, weight) {
     ctx.font = `${font === DISPLAY ? '' : weight + ' '}${size}px ${font}`;
@@ -159,6 +171,7 @@
     const w = ctx.measureText(str).width + size * 1.1, h = size * 1.7, x0 = align === 'center' ? x - w / 2 : x;
     ctx.fillStyle = bg; rr(ctx, x0, y, w, h, h / 2); ctx.fill();
     ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(str, x0 + size * 0.55, y + h / 2 + 2);
+    record(ctx, str, x0, y, x0 + w, y + h);
     ctx.restore();
   }
 
@@ -263,11 +276,12 @@
     logoStamp(ctx, a, W / 2, y, r);
     riseText(ctx, 'Rasa rumah,', W / 2, 900, t, BEAT * 2, { size: 150, font: DISPLAY, color: C.ink, align: 'center' });
     riseText(ctx, 'di London.', W / 2, 1060, t, BEAT * 3, { size: 150, font: DISPLAY, color: C.sambal, align: 'center' });
-    riseText(ctx, 'Home cooking, minus the 14-hour flight.', W / 2, 1180, t, BEAT * 4, { size: 48, weight: 800, color: C.soft, align: 'center', maxW: W - 120 });
+    riseText(ctx, 'Home cooking,', W / 2, 1170, t, BEAT * 4, { size: 48, weight: 800, color: C.soft, align: 'center' });
+    riseText(ctx, 'minus the 14-hour flight.', W / 2, 1228, t, BEAT * 4.3, { size: 48, weight: 800, color: C.soft, align: 'center' });
     const k = ease(t, BEAT * 5, BEAT);
-    chip(ctx, a.open ? 'Pre-order open' : 'Next batch soon', W / 2, 1250 + (1 - k) * 30, { alpha: k, align: 'center', size: 46 });
+    chip(ctx, a.open ? 'Pre-order open' : 'Next batch soon', W / 2, 1280 + (1 - k) * 30, { alpha: k, align: 'center', size: 46 });
   }
-  const PLATE = { x: W / 2, y: 840, r: 430 };
+  const PLATE = { x: W / 2, y: 820, r: 400 };
   const PLATE_BG = [C.butter, C.mint, C.blush, C.sky];
   function menuShot(ctx, a, i, t, local) {
     const s = a.shots[i % a.shots.length], SHOT = a.shotLen;
@@ -279,10 +293,10 @@
       const g = ctx.createLinearGradient(0, H * 0.48, 0, H); g.addColorStop(0, 'rgba(43,29,22,0)'); g.addColorStop(1, 'rgba(43,29,22,.86)');
       ctx.fillStyle = g; ctx.fillRect(0, H * 0.48, W, H * 0.52);
       ctx.save(); ctx.translate(0, (1 - k) * 40);
-      const lines = wrap(ctx, s.name, W - 160, 112, DISPLAY), top = 1560 - (lines.length - 1) * 112;
+      const lines = wrap(ctx, s.name, W - 160, 112, DISPLAY), top = 1400 - (lines.length - 1) * 112;
       lines.forEach((l, j) => text(ctx, l, 80, top + j * 112, { size: 112, font: DISPLAY, color: C.white, alpha: k }));
       ctx.restore();
-      chip(ctx, s.line, 80, 1630, { alpha: ease(local, BEAT * 1, BEAT), size: 48 });
+      chip(ctx, s.line, 80, 1450, { alpha: ease(local, BEAT * 1, BEAT), size: 48 });
       return;
     }
     // phone-sized photos sit on a round plate, so they stay sharp (and round, like the stamps)
@@ -294,10 +308,10 @@
     ctx.translate(x, y); ctx.rotate((i % 2 ? -1 : 1) * 0.06 * clamp(local / (SHOT + BEAT * 2))); ctx.translate(-x, -y);
     cover(ctx, s.img, x - r, y - r, r * 2, r * 2, z, fx, 0.5); ctx.restore();
     ctx.save(); ctx.translate(0, (1 - k) * 40);
-    const lines = wrap(ctx, s.name, W - 160, 118, DISPLAY);
-    lines.slice(0, 2).forEach((l, j) => text(ctx, l, W / 2, 1460 + j * 118, { size: 118, font: DISPLAY, color: C.ink, alpha: k, align: 'center' }));
+    const lines = wrap(ctx, s.name, W - 160, 104, DISPLAY), n = Math.min(2, lines.length);
+    lines.slice(0, 2).forEach((l, j) => text(ctx, l, W / 2, 1360 + j * 104, { size: 104, font: DISPLAY, color: C.ink, alpha: k, align: 'center' }));
     ctx.restore();
-    chip(ctx, s.line, W / 2, 1480 + Math.min(2, lines.length) * 118 - 40, { alpha: ease(local, BEAT * 1, BEAT), size: 50, align: 'center' });
+    chip(ctx, s.line, W / 2, 1360 + (n - 1) * 104 + 44, { alpha: ease(local, BEAT * 1, BEAT), size: 48, align: 'center' });
   }
   function menuScene(ctx, a, t) {
     const SHOT = a.shotLen, local = t - CH[0].a, i = Math.floor(local / SHOT);
@@ -322,7 +336,7 @@
     // three round photo stamps land on beats 8, 9, 10
     a.shots.slice(0, 3).forEach((s, j) => {
       const k = ease(l, BEAT * (7.5 + j), BEAT * 0.9); if (k <= 0) return;
-      const cx = 250 + j * 290, cy = 1560, r = 125 * lerp(1.25, 1, k);
+      const cx = 250 + j * 290, cy = 1430, r = 125 * lerp(1.25, 1, k);
       ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(cx, cy, r + 10, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip(); cover(ctx, s.img, cx - r, cy - r, r * 2, r * 2); ctx.restore();
     });
@@ -336,12 +350,12 @@
     bus(ctx, lerp(W + 40, -460, inOutCubic(p(l, BEAT * 5, BEAT * 6.5))), H - 300);
     (a.pickups.length ? a.pickups : [{ label: 'Pick-up points in the app' }]).forEach((pk, j) => {
       const at = BEAT * (3.5 + j * 1.5), k = ease(l, at, BEAT * 1.2); if (k <= 0) return;
-      const y = 830 + j * 250;
+      const y = 800 + j * 235;
       ctx.save(); ctx.globalAlpha = k; ctx.translate((1 - k) * 60, 0);
       // a street-name plate: white, black inner rule, red route mark
-      ctx.fillStyle = C.white; rr(ctx, 80, y, W - 160, 210, 18); ctx.fill();
-      ctx.strokeStyle = C.ink; ctx.lineWidth = 5; rr(ctx, 94, y + 14, W - 188, 182, 10); ctx.stroke();
-      ctx.fillStyle = C.sambal; ctx.beginPath(); ctx.arc(185, y + 105, 58, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.white; rr(ctx, 80, y, W - 160, 205, 18); ctx.fill();
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 5; rr(ctx, 94, y + 14, W - 188, 177, 10); ctx.stroke();
+      ctx.fillStyle = C.sambal; ctx.beginPath(); ctx.arc(185, y + 102, 58, 0, Math.PI * 2); ctx.fill();
       // map pin
       ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(185, y + 92, 24, Math.PI, 0); ctx.lineTo(185, y + 140); ctx.closePath(); ctx.fill();
       ctx.fillStyle = C.sambal; ctx.beginPath(); ctx.arc(185, y + 92, 9, 0, Math.PI * 2); ctx.fill();
@@ -349,22 +363,22 @@
       text(ctx, pk.when || '', 280, y + 160, { size: 42, weight: 700, color: C.soft, maxW: W - 400 });
       ctx.restore();
     });
-    chip(ctx, 'Rain or shine. Mostly rain.', 80, 1560, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 42, alpha: ease(l, BEAT * 8, BEAT) });
+    chip(ctx, 'Rain or shine. Mostly rain.', 80, 1500, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 42, alpha: ease(l, BEAT * 8, BEAT) });
   }
   function joyScene(ctx, a, t) {
     const l = t - CH[3].a;
     backdrop(ctx, t, { top: '#fde0d4', bottom: C.blush });
-    riseText(ctx, 'Collect', 80, 470, l, BEAT * 0.8, { size: 170, font: DISPLAY, color: C.ink });
-    riseText(ctx, 'stamps.', 80, 640, l, BEAT * 1.6, { size: 170, font: DISPLAY, color: C.sambal });
+    riseText(ctx, 'Collect', 80, 530, l, BEAT * 0.8, { size: 170, font: DISPLAY, color: C.ink });
+    riseText(ctx, 'stamps.', 80, 700, l, BEAT * 1.6, { size: 170, font: DISPLAY, color: C.sambal });
     // the Joy Card
-    const ck = ease(l, BEAT * 1, BEAT * 1.4), cx = 80, cy = 760 + (1 - ck) * 80, cw = W - 160, chh = 620;
+    const ck = ease(l, BEAT * 1, BEAT * 1.4), cx = 80, cy = 790 + (1 - ck) * 80, cw = W - 160, chh = 560;
     ctx.save(); ctx.globalAlpha = ck;
     ctx.fillStyle = C.sambal; rr(ctx, cx, cy, cw, chh, 60); ctx.fill();
     text(ctx, 'Joy Card', cx + 60, cy + 120, { size: 84, font: DISPLAY, color: C.white });
     text(ctx, 'One stamp for every order', cx + 60, cy + 185, { size: 40, weight: 800, color: 'rgba(255,255,255,.85)' });
     const n = a.stamps, cols = n <= 6 ? 3 : 4, gap = (cw - 120) / cols, r = Math.min(70, gap / 2 - 14);
     for (let j = 0; j < n; j++) {
-      const sx = cx + 60 + gap * (j % cols) + gap / 2, sy = cy + 330 + Math.floor(j / cols) * 175;
+      const sx = cx + 60 + gap * (j % cols) + gap / 2, sy = cy + 300 + Math.floor(j / cols) * 155;
       ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 6; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       // one stamp per half beat; the last one is the reward and gets the only bounce in the reel
       const at = BEAT * 2.2 + j * BEAT * 0.5, last = j === n - 1;
@@ -378,9 +392,9 @@
     }
     ctx.restore();
     const rk = ease(l, BEAT * 2.4 + n * BEAT * 0.5, BEAT);
-    const lines = wrap(ctx, `${n} stamps = ${a.reward}`, W - 160, 52, BODY, 900);
-    lines.slice(0, 2).forEach((ln, j) => text(ctx, ln, 80, 1500 + j * 66, { size: 52, weight: 900, alpha: rk }));
-    chip(ctx, 'Loyalty, rewarded in sambal.', 80, 1500 + Math.min(2, lines.length) * 66 - 20, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 40, alpha: ease(l, BEAT * 2.4 + n * BEAT * 0.5 + BEAT, BEAT) });
+    const lines = wrap(ctx, `${n} stamps = ${a.reward}`, W - 160, 48, BODY, 900);
+    lines.slice(0, 2).forEach((ln, j) => text(ctx, ln, 80, 1425 + j * 60, { size: 48, weight: 900, alpha: rk }));
+    chip(ctx, 'Loyalty, rewarded in sambal.', 80, 1425 + Math.min(2, lines.length) * 60 - 16, { bg: 'rgba(255,255,255,.9)', color: C.ink, size: 38, alpha: ease(l, BEAT * 2.4 + n * BEAT * 0.5 + BEAT, BEAT) });
   }
   function endScene(ctx, a, t) {
     const l = t - CH[3].b; // 0..3
@@ -391,7 +405,7 @@
     logoStamp(ctx, a, W / 2, y, r);
     const out = 1 - ease(l, BEAT * 3, BEAT * 1.5);
     riseText(ctx, 'Pre-order at', W / 2, 960, l, BEAT * 0.5, { size: 64, weight: 800, color: C.soft, align: 'center', alpha: out });
-    riseText(ctx, a.url, W / 2, 1060, l, BEAT * 1, { size: 62, weight: 900, color: C.ink, align: 'center', alpha: out, maxW: W - 120 });
+    riseText(ctx, a.url, W / 2, 1060, l, BEAT * 1, { size: 62, weight: 900, color: C.ink, align: 'center', alpha: out, maxW: W - 300 });
     const k = ease(l, BEAT * 1.5, BEAT) * out;
     chip(ctx, a.ig, W / 2, 1140, { alpha: k, align: 'center', size: 48, bg: C.ink });
   }
@@ -399,7 +413,7 @@
   function chapterBar(ctx, t) {
     const vis = ease(t, CH[0].a - BEAT, BEAT) * (1 - ease(t, CH[3].b - BEAT * 0.5, BEAT));
     if (vis <= 0) return;
-    const x0 = 90, x1 = W - 90, y = 102, seg = (x1 - x0) / CH.length;
+    const x0 = 90, x1 = W - 90, y = 272, seg = (x1 - x0) / CH.length;
     const prog = CH.reduce((acc, c, j) => (t >= c.b ? j + 1 : t >= c.a ? j + (t - c.a) / (c.b - c.a) : acc), 0);
     ctx.save(); ctx.globalAlpha = vis; ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(43,29,22,.22)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
@@ -412,10 +426,11 @@
     const c = CH.find((x) => t >= x.a && t < x.b);
     if (c) {
       const i = CH.indexOf(c), k = ease(t, c.a, BEAT) * (1 - ease(t, c.b - BEAT * 0.6, BEAT * 0.5));
-      ctx.save(); ctx.globalAlpha *= k; ctx.font = `900 40px ${BODY}`;
-      const label = `Stop ${i + 1} · ${c.label}`, tw = ctx.measureText(label).width + 48;
-      ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(ctx, 60, 140, tw, 66, 33); ctx.fill();
-      ctx.fillStyle = C.ink; ctx.textBaseline = 'middle'; ctx.fillText(label, 84, 175);
+      ctx.save(); ctx.globalAlpha *= k; ctx.font = `900 36px ${BODY}`;
+      const label = `Stop ${i + 1} · ${c.label}`, tw = ctx.measureText(label).width + 44;
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(ctx, 60, 300, tw, 60, 30); ctx.fill();
+      ctx.fillStyle = C.ink; ctx.textBaseline = 'middle'; ctx.fillText(label, 82, 332);
+      record(ctx, label, 60, 300, 60 + tw, 360);
       ctx.restore();
     }
     ctx.restore();
@@ -433,7 +448,7 @@
   const CUTS = [
     { at: CH[0].a, cx: () => W / 2, cy: () => 560 },
     { at: CH[1].a, cx: () => PLATE.x, cy: () => PLATE.y },
-    { at: CH[2].a, cx: () => W / 2, cy: () => 1560 },
+    { at: CH[2].a, cx: () => W / 2, cy: () => 1430 },
     { at: CH[3].a, cx: () => W - 185, cy: () => 1080 },
     { at: CH[3].b, cx: () => W / 2, cy: () => 1100 },
   ];
@@ -445,6 +460,36 @@
     if (cut) iris(ctx, (t - (cut.at - BEAT)) / BEAT, cut.cx(), cut.cy(), () => scene(ctx, a, cut.at + 1e-4));
     chapterBar(ctx, t);
     grain(ctx);
+    ctx.restore();
+  }
+
+  // Instagram Reels draw their own bar at the top, the caption and buttons at the bottom and a column of
+  // buttons on the right, over the video. Words must stay clear of them (and of the frame's edges).
+  const SAFE = { top: 250, bottom: 1600, left: 48, right: W - 48, rightColumn: W - 130, columnFrom: 1000 };
+  function inTransition(t, a) {
+    if (CUTS.some((c) => t >= c.at - BEAT && t < c.at)) return true;
+    const local = t - CH[0].a;
+    return local >= 0 && t < CH[0].b && local % a.shotLen >= a.shotLen - BEAT;
+  }
+  // Draws each beat's middle frame (off screen) and returns every word that lands somewhere Instagram covers.
+  function review(ctx, a, step = BEAT / 2) {
+    const problems = [];
+    for (let t = step / 2; t < DURATION; t += step) {
+      if (inTransition(t, a)) continue;
+      REC = { scale: ctx.getTransform().a || 1, boxes: [] };
+      draw(ctx, t, a, REC.scale);
+      for (const b of REC.boxes) {
+        const why = b.y0 < SAFE.top ? 'under Instagram’s top bar' : b.y1 > SAFE.bottom ? 'under the caption and buttons' : b.x0 < SAFE.left || b.x1 > SAFE.right ? 'off the edge' : b.y1 > SAFE.columnFrom && b.x1 > SAFE.rightColumn ? 'under the like and comment buttons' : '';
+        if (why) problems.push({ t: +t.toFixed(2), text: b.str, why, box: [b.x0, b.y0, b.x1, b.y1].map(Math.round) });
+      }
+      REC = null;
+    }
+    return problems;
+  }
+  // Paints Instagram's covered areas on a frame, for contact sheets.
+  function guides(ctx, scale = 1) {
+    ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.fillStyle = 'rgba(255,0,80,.18)';
+    ctx.fillRect(0, 0, W, SAFE.top); ctx.fillRect(0, SAFE.bottom, W, H - SAFE.bottom); ctx.fillRect(SAFE.rightColumn, SAFE.columnFrom, W - SAFE.rightColumn, SAFE.bottom - SAFE.columnFrom);
     ctx.restore();
   }
 
@@ -520,7 +565,49 @@
     CUTS.forEach((c) => bell(c.at, 96, 0.16, 0.9));
     for (let i = 1; i < Math.round((CH[0].b - CH[0].a) / shotLen); i++) bell(CH[0].a + i * shotLen, 91, 0.12, 0.7);
     for (let j = 0; j < stamps; j++) kick(CH[3].a + BEAT * 2.2 + j * BEAT * 0.5 + 0.02, j === stamps - 1 ? 1 : 0.7);
-    return ac.startRendering();
+    // Sound effects, also written in code: a whoosh as each iris opens, drizzle under the pick-up chapter,
+    // and the bus rumbling through with a polite double toot.
+    function whoosh(time, len = BEAT, vel = 0.22) {
+      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
+      f.frequency.setValueAtTime(300, time); f.frequency.exponentialRampToValueAtTime(3200, time + len);
+      g.gain.setValueAtTime(0.0001, time); g.gain.exponentialRampToValueAtTime(vel, time + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, time + len);
+      s.connect(f); f.connect(g); g.connect(master); s.start(time); s.stop(time + len + 0.05);
+    }
+    CUTS.forEach((c) => whoosh(c.at - BEAT));
+    for (let i = 1; i < Math.round((CH[0].b - CH[0].a) / shotLen); i++) whoosh(CH[0].a + i * shotLen - BEAT, BEAT, 0.14);
+    { // rain
+      const s = ac.createBufferSource(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = noise; s.loop = true; hp.type = 'highpass'; hp.frequency.value = 1200; lp.type = 'lowpass'; lp.frequency.value = 7000;
+      const a0 = CH[2].a, b0 = CH[2].b;
+      g.gain.setValueAtTime(0.0001, a0 - BEAT); g.gain.exponentialRampToValueAtTime(0.06, a0 + BEAT); g.gain.setValueAtTime(0.06, b0 - BEAT); g.gain.exponentialRampToValueAtTime(0.0001, b0 + BEAT * 0.5);
+      s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master); s.start(a0 - BEAT); s.stop(b0 + BEAT);
+    }
+    { // the bus: a low engine that swells as it passes, then two toots
+      const t0 = CH[2].a + BEAT * 5, t1 = t0 + BEAT * 6.5, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(48, t0); o.frequency.linearRampToValueAtTime(62, (t0 + t1) / 2); o.frequency.linearRampToValueAtTime(44, t1);
+      f.type = 'lowpass'; f.frequency.value = 260;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.12, (t0 + t1) / 2); g.gain.exponentialRampToValueAtTime(0.0001, t1);
+      o.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t1 + 0.05);
+      [0, 0.22].forEach((d) => {
+        const h = t0 + BEAT * 3 + d;
+        [415, 523].forEach((hz) => {
+          const ho = ac.createOscillator(), hg = ac.createGain(), hf = ac.createBiquadFilter();
+          ho.type = 'square'; ho.frequency.value = hz; hf.type = 'lowpass'; hf.frequency.value = 1800;
+          hg.gain.setValueAtTime(0.0001, h); hg.gain.exponentialRampToValueAtTime(0.05, h + 0.02); hg.gain.setValueAtTime(0.05, h + 0.14); hg.gain.exponentialRampToValueAtTime(0.0001, h + 0.18);
+          ho.connect(hf); hf.connect(hg); hg.connect(master); ho.start(h); ho.stop(h + 0.2);
+        });
+      });
+    }
+    // Loudness for Instagram: bring the mix to about -14 LUFS (approximated by RMS) with peaks under -1 dBFS.
+    const out = await ac.startRendering();
+    let sq = 0, peak = 0, n = 0;
+    for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i]; sq += v * v; if (Math.abs(v) > peak) peak = Math.abs(v); n++; } }
+    const rms = Math.sqrt(sq / n) || 1e-6;
+    let gain = Math.pow(10, -15 / 20) / rms;
+    if (peak * gain > 0.89) gain = 0.89 / peak;
+    for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= gain; }
+    return out;
   }
   function wav(buffer) {
     const ch = buffer.numberOfChannels, n = buffer.length, sr = buffer.sampleRate, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
@@ -532,5 +619,5 @@
     return new Blob([out], { type: 'audio/wav' });
   }
 
-  window.SUJReel = { W, H, BPM, DURATION, prepare, draw, music, wav, pickShots };
+  window.SUJReel = { W, H, BPM, DURATION, SAFE, prepare, draw, music, wav, pickShots, review, guides };
 })();

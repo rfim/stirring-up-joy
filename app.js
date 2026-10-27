@@ -72,10 +72,38 @@
     const cv = R.el.querySelector('canvas'); SUJReel.draw(cv.getContext('2d'), 5, R.assets, cv.width / SUJReel.W); reelProgress(0);
     const soft = R.assets.softPhotos.length;
     reelUI(`<div class="reel-btns"><button class="btn ghost" data-r="play">▶ Play</button><button class="btn" data-r="save">Save video</button></div>
+      <div class="reel-btns"><button class="btn ghost" data-r="cover">Save cover</button><button class="btn ghost" data-r="caption">Copy caption</button></div>
       ${R.file ? `<div class="reel-btns">${navigator.canShare && navigator.canShare({ files: [R.file] }) ? '<button class="btn" data-r="share">Share to Instagram…</button>' : ''}<a class="btn ghost" href="${R.url}" download="${esc(R.file.name)}">Download ${R.file.name.endsWith('.mp4') ? 'MP4' : 'video'}</a></div>` : ''}
       ${R.file && !R.file.name.endsWith('.mp4') ? '<p class="reel-msg">This browser saves WebM. Instagram needs MP4: make the reel on an iPhone or in Chrome on a phone.</p>' : ''}
       ${R.file && R.file.name.endsWith('.mp4') && !/mp4a/.test(R.mime || '') ? '<p class="reel-msg">This browser saved the sound in a format Instagram may refuse. If it does, make the reel on an iPhone.</p>' : ''}
       ${soft ? `<p class="reel-msg">${soft} blurry photo${soft > 1 ? 's were' : ' was'} left out. Upload sharper photos (at least 1000 px wide) to show ${soft > 1 ? 'them' : 'it'}.</p>` : ''}`);
+  }
+  // The post around the reel: a caption in the house voice, and a cover frame for the grid.
+  function reelCaption() {
+    const c = cfg(), d = deal();
+    const by = c.closesAt ? `Order by ${fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' })}` : '';
+    const places = (c.pickups || []).map((p) => String(p.label || '').replace(/\s*\(.*\)/, '')).filter(Boolean);
+    const where = places.length ? `Pick up at ${places.length > 1 ? places.slice(0, -1).join(', ') + ' or ' + places.at(-1) : places[0]}.` : '';
+    const lines = [
+      `Pre-order’s open: ${c.title || 'this batch'}. 🍲`,
+      [by && by + '.', where].filter(Boolean).join(' '),
+      +d.off && +d.minItems ? `${money(d.off)} off when you order ${+d.minItems} or more. Very civilised.` : '',
+      'Rain or shine (mostly rain), it’s home cooking, minus the 14-hour flight.',
+      'Link in bio. Collect a Joy Card stamp with every order.',
+      '',
+      '#IndonesianFood #LondonFood #MakananIndonesia #IndonesiansInLondon #StirringUpJoy',
+    ];
+    return lines.filter((l, i) => l || i === lines.length - 2).join('\n');
+  }
+  function reelCover() {
+    const c = document.createElement('canvas'); c.width = SUJReel.W; c.height = SUJReel.H;
+    SUJReel.draw(c.getContext('2d'), 3.4, R.assets); // the intro: logo, "Rasa rumah, di London." and the open chip
+    c.toBlob(async (blob) => {
+      const file = new File([blob], `stirring-up-joy-cover-${(cfg().batchId || 'reel').replace(/[^\w-]/g, '')}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Reel cover' }); return; } catch {} }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Cover saved. Pick it as the reel’s cover in Instagram.');
+    }, 'image/png');
   }
   function reelMime() {
     // Instagram wants H.264 in MP4, so ask for it by name; a bare video/mp4 can come back as VP9.
@@ -115,7 +143,9 @@
       else if (r === 'play') { if (R.ac.state === 'suspended') await R.ac.resume(); R.mode = 'playing'; reelUI('<div class="reel-btns"><button class="btn ghost" data-r="stop">■ Stop</button></div>'); reelPlay(); }
       else if (r === 'stop') reelReady();
       else if (r === 'save') { if (R.ac.state === 'suspended') await R.ac.resume(); reelRecord(); }
-      else if (r === 'share') { try { await navigator.share({ files: [R.file], title: 'Stirring Up Joy' }); } catch {} }
+      else if (r === 'share') { try { await navigator.share({ files: [R.file], title: 'Stirring Up Joy', text: reelCaption() }); } catch {} }
+      else if (r === 'cover') reelCover();
+      else if (r === 'caption') { const t = reelCaption(); try { await navigator.clipboard.writeText(t); toast('Caption copied. Paste it under the reel.'); } catch { R.el.querySelector('.reel-ctl').insertAdjacentHTML('beforeend', `<textarea class="reel-cap" readonly rows="7">${esc(t)}</textarea>`); toast('Copy the caption from the box.'); } }
     });
     try {
       R.ac = R.ac || new (window.AudioContext || window.webkitAudioContext)();

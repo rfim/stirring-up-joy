@@ -2,6 +2,8 @@
 //   node scripts/render-reel.mjs [--config batch.json] [--out reel-out] [--sheet]
 // --config: a menu_config.data JSON (export it from Supabase). Without it, the test batch in
 //           tests/e2e/seed.js is used. --sheet: 72 frames, one per beat, for a contact sheet.
+// --review: only check the frames: lists any words Instagram's own bars and buttons would cover.
+// --guides: shade those covered areas on the frames (handy with --sheet).
 // Needs Playwright's Chromium; makes reel.mp4 and sheet.jpg too when ffmpeg is installed.
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -12,7 +14,7 @@ import { createRequire } from 'node:module';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const OUT = resolve(arg('--out', 'reel-out')), SHEET = process.argv.includes('--sheet'), FPS = 30, PORT = 8766;
+const OUT = resolve(arg('--out', 'reel-out')), SHEET = process.argv.includes('--sheet'), REVIEW = process.argv.includes('--review'), GUIDES = process.argv.includes('--guides'), FPS = 30, PORT = 8766;
 const config = arg('--config') ? await readFile(resolve(arg('--config')), 'utf8') : null;
 await mkdir(OUT, { recursive: true });
 
@@ -40,13 +42,17 @@ const info = await p.evaluate(async (cfg) => {
 }, config);
 console.log('shots:', info.shots.join(' | '));
 if (info.leftOut.length) console.log('blurry photos left out:', info.leftOut.join(', '));
+const problems = await p.evaluate(() => SUJReel.review(X, A));
+if (problems.length) { console.log(`${problems.length} word(s) where Instagram covers them:`); for (const q of problems) console.log(`  ${q.t}s  "${q.text}"  ${q.why}  [${q.box}]`); }
+else console.log('safe area: every word clear of Instagram’s bars and buttons');
+if (REVIEW) { await b.close(); server.close(); process.exit(problems.length ? 1 : 0); }
 if (!SHEET) {
   const wav = await p.evaluate(async () => { const blob = SUJReel.wav(await SUJReel.music(44100, A.stamps, A.shotLen)); const a = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); });
   await writeFile(join(OUT, 'music.wav'), Buffer.from(wav, 'base64'));
 }
 const times = SHEET ? Array.from({ length: 72 }, (_, i) => i * 0.5 + 0.25) : Array.from({ length: 36 * FPS }, (_, i) => i / FPS);
 for (let i = 0; i < times.length; i++) {
-  const data = await p.evaluate((t) => { SUJReel.draw(X, t, A); return document.getElementById('c').toDataURL('image/jpeg', 0.93); }, times[i]);
+  const data = await p.evaluate(([t, g]) => { SUJReel.draw(X, t, A); if (g) SUJReel.guides(X); return document.getElementById('c').toDataURL('image/jpeg', 0.93); }, [times[i], GUIDES]);
   await writeFile(join(OUT, `f${String(i).padStart(4, '0')}.jpg`), Buffer.from(data.split(',')[1], 'base64'));
 }
 await b.close(); server.close();
