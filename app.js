@@ -123,7 +123,7 @@
       R.assets = assets;
       R.music = await SUJReel.music(44100, assets.stamps, assets.shotLen);
       if (R.el === el) reelReady();
-    } catch (err) { console.error(err); reelUI('<p class="reel-msg">Couldn’t make the reel on this device. Try another browser.</p>'); }
+    } catch (err) { console.error(err); reelUI('<p class="reel-msg">This device won’t make the reel, sadly. Another browser might oblige.</p>'); }
   }
   function closeReel() {
     if (!R.el) return;
@@ -156,7 +156,7 @@
     S.admin = false; S.customers = []; S.custLoaded = false;
     S.sb.auth.signOut();
     render(); window.scrollTo({ top: 0 });
-    toast(idle ? 'Logged out after 30 minutes idle. Use the shortcut and PIN to come back.' : 'Logged out of the kitchen.');
+    toast(idle ? 'Logged out after 30 quiet minutes. The shortcut and PIN will let you back in.' : 'Logged out of the kitchen.');
   }
   const mmss = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   function tickKitchen() {
@@ -165,7 +165,7 @@
     if (left <= 0) { lockKitchen(true); return; }
     const t = $('#acct .kt-t'); if (t) t.textContent = mmss(left);
     const chip = $('#acct .ktimer'); if (chip) chip.classList.toggle('low', left < 2 * 60e3);
-    if (left < 60e3 && !S.kWarned) { S.kWarned = true; toast('You will be logged out in 1 minute. Tap anywhere to stay.'); }
+    if (left < 60e3 && !S.kWarned) { S.kWarned = true; toast('Logging you out in a minute. Tap anywhere if you’re still about.'); }
   }
   setInterval(tickKitchen, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tickKitchen(); });
@@ -375,7 +375,7 @@
       ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
-    const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
+    const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
     const qty = totals(cartLines()).qty, bump = qty > (S.lastQty || 0);
     S.lastQty = qty;
@@ -394,9 +394,9 @@
     const c = cfg(), d = deal(), n = need();
     const picks = (c.pickups || []).map((p) => esc(p.label.replace(/\s*\(.*\)/, ''))).join(', ').replace(/, ([^,]*)$/, ' or $1');
     const slides = [
-      ['happy', 'Halo! I’m Joy.', `Stirring Up Joy cooks Indonesian home food in London in small batches. Pre-order before the batch closes and we cook it fresh for you.`],
-      ['wow', 'Pick up near you', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` Order ${+d.minItems} or more dishes and get ${money(d.off)} off.` : ''}`],
-      ['cheer', 'Collect Joy Card stamps', `Every collected order earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
+      ['happy', 'Halo! I’m Joy.', `We cook Indonesian home food in London, in small batches. Pre-order before the batch closes and we’ll cook it fresh. No freezer, no fuss.`],
+      ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` Order ${+d.minItems} or more dishes and get ${money(d.off)} off.` : ''}`],
+      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
     ];
     const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
     el.innerHTML = `<div class="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
@@ -474,7 +474,7 @@
       return;
     }
     p.shake = true;
-    p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Wait a few minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
+    p.msg = error ? 'Couldn’t check the PIN. Try again.' : data === 'locked' ? 'Too many tries. Have a cuppa and try again in a few minutes.' : data === 'signin' ? 'Sign in first.' : 'Wrong PIN. Try again.';
     paintPin();
   }
   // ---------- motion ----------
@@ -581,9 +581,9 @@
         </table>
         <div class="inv-pay">
           <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
-          <div>${o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${esc(fmtDate(o.paidAt))}.` : paid ? 'Paid. Thank you!' : p.accountNumber ? `Please pay to <b>${esc(p.accountName || '')}</b> · sort code <b>${esc(p.sortCode || '')}</b> · account <b>${esc(p.accountNumber)}</b> · reference <b>${esc(o.code)}</b>.` : 'Payment details are sent on WhatsApp.'}</div>
+          <div>${o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${esc(fmtDate(o.paidAt))}.` : paid ? 'Paid. Cheers!' : p.accountNumber ? `Please pay to <b>${esc(p.accountName || '')}</b> · sort code <b>${esc(p.sortCode || '')}</b> · account <b>${esc(p.accountNumber)}</b> · reference <b>${esc(o.code)}</b>.` : 'Payment details are sent on WhatsApp.'}</div>
         </div>
-        <footer class="inv-f">Terima kasih! Follow @StirringUp_Joy for the next pre-order.</footer>
+        <footer class="inv-f">Terima kasih! Follow @StirringUp_Joy so you don’t miss the next batch.</footer>
       </article>
       <div class="inv-actions">
         <button class="btn" data-act="invoice-print">Print / Save PDF</button>
@@ -600,6 +600,7 @@
     const was = !bar.hidden;
     bar.hidden = !show;
     if (!show) return;
+    bar.classList.toggle('on-order', S.tab === 'order'); // wide screens show the order panel there instead
     if (!was && !REDUCED) { bar.classList.remove('slide-in'); void bar.offsetWidth; bar.classList.add('slide-in'); }
     const left = (+deal().minItems || 0) - t.qty;
     bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : +deal().off && left > 0 ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
@@ -634,13 +635,13 @@
   function joyTip(t) {
     const c = cfg(), d = deal(), first = (S.me?.name || '').trim().split(/\s+/)[0];
     const hi = first ? `Hi ${esc(first)}!` : 'Halo, I’m Joy!';
-    if (!isOpen()) return ['sleepy', `${hi} This batch is closed. Tell us <button class="linkish" data-act="tab" data-v="vote">what to cook next</button> and we’ll open a new pre-order soon.`];
+    if (!isOpen()) return ['sleepy', `${hi} This batch has closed, sadly. Tell us <button class="linkish" data-act="tab" data-v="vote">what to cook next</button> and we’ll open a new pre-order soon.`];
     const left = (+d.minItems || 0) - t.qty;
     const by = c.closesAt ? ` before <b>${esc(fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` : '';
-    if (!t.qty) return ['happy', `${hi} Pick your dishes${by}. New to Indonesian food? Every dish says what’s in it.`];
-    if (+d.off && left > 0) return ['wow', `Add <b>${left} more dish${left > 1 ? 'es' : ''}</b> and get ${money(d.off)} off!`];
-    if (t.discount) return ['cheer', `Yay, <b>${money(t.discount)} off</b> unlocked! Check out when you’re ready.`];
-    return ['happy', 'Looking good! Check out when you’re ready.'];
+    if (!t.qty) return ['happy', `${hi} Pick your dishes${by}. New to Indonesian food? Every dish says what’s in it, so no nasty surprises (only nice ones).`];
+    if (+d.off && left > 0) return ['wow', `Add <b>${left} more dish${left > 1 ? 'es' : ''}</b> and get ${money(d.off)} off. Just saying.`];
+    if (t.discount) return ['cheer', `<b>${money(t.discount)} off</b>, unlocked. Very civilised. Check out when you’re ready.`];
+    return ['happy', 'Looking good. Check out whenever you’re ready.'];
   }
   function dealMeter(t) {
     const d = deal(), min = +d.minItems || 0, off = +d.off || 0;
@@ -651,7 +652,7 @@
       <div class="dm-bar" aria-hidden="true">${Array.from({ length: min }, (_, i) => `<span class="${i < filled ? 'on' : ''}"></span>`).join('')}</div>
     </div>`;
   }
-  const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid and on the cooking list'], ['ready', 'Ready', 'Come and pick it up'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
+  const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid, and on the cooking list'], ['ready', 'Ready', 'Ready. Come and grab it'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
   function timeline(o) {
     if (o.status === 'cancelled') return `<p class="hint" style="margin:0">This order was cancelled.</p>`;
     const at = STEPS.findIndex((x) => x[0] === o.status);
@@ -662,14 +663,14 @@
   const pinToPassword = (pin) => 'suj-pin:' + pin;
   function pinProblem(pin) {
     if (!/^\d{6}$/.test(pin)) return 'Enter 6 digits.';
-    if (/^(\d)\1{5}$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin)) return 'That PIN is too easy to guess. Pick another one.';
+    if (/^(\d)\1{5}$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin)) return 'That PIN is a bit obvious. Try another.';
     return '';
   }
   const pinInput = (id, key, label, auto) => `<label class="f">${label}<input type="password" class="pin-input" id="${id}" data-f="${key}" value="${esc(S.form[key] || '')}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="${auto}" placeholder="••••••" required></label>`;
   function signIn(why) {
     if (S.linkSent) {
       const what = { login: 'a sign-in link', confirm: 'a link to confirm your account', reset: 'a link to choose a new PIN' }[S.linkKind] || 'a link';
-      return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent ${what} to <b>${esc(S.linkSent)}</b>. Open it on this device to continue. It can take a minute; check spam too.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
+      return `<div class="panel" style="display:grid;gap:8px"><b>Check your email</b><span>We sent ${what} to <b>${esc(S.linkSent)}</b>. Open it on this device to carry on. It can take a minute, and do check spam: it likes to hide there.</span><div><button class="btn small ghost" data-act="relink">Use a different email</button></div></div>`;
     }
     const signup = S.authMode === 'signup';
     const google = (window.SUJ_CONFIG || {}).googleSignIn ? `<button type="button" class="btn ghost gbtn" data-act="google" ${S.busy ? 'disabled' : ''}><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button><div class="or"><span>or</span></div>` : '';
@@ -680,13 +681,13 @@
     const hint = signup ? 'Pick your PIN now. We’ll email you a link to confirm your account, then you’re in.' : 'Sign in with your email and your 6-digit PIN.';
     const foot = signup
       ? `<span class="hint">Already have an account?</span><button type="button" class="linkish" data-act="authmode" data-v="signin">Sign in</button>`
-      : `<button type="button" class="linkish" data-act="authmode" data-v="signup">New here? Create an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot PIN?</button>`;
+      : `<button type="button" class="linkish" data-act="authmode" data-v="signup">New here? Make an account</button><button type="button" class="linkish" data-act="pw-reset">Forgot PIN?</button>`;
     return `<form class="panel signin" data-form="signin-pw">
       <b class="si-title">${esc(signup ? 'Create your account' : why)}</b>
       ${google}
       <p class="si-hint">${hint}</p>
       ${name}${email}${pin}${pin2}
-      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
+      <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Just a tick…' : signup ? 'Create account' : 'Sign in'}</button>
       <div class="si-foot">${foot}</div>
     </form>`;
   }
@@ -719,7 +720,7 @@
   function customer() {
     if (S.noConfig) return `<div class="empty"><b>This site isn't connected to its database yet</b>Add the Supabase URL and anon key to <code>config.js</code>. The README explains each step.</div>`;
     if (!S.configLoaded) return skeleton();
-    if (!S.config) return `<div class="empty"><b>No pre-order is set up yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
+    if (!S.config) return `<div class="empty"><b>No pre-order on just yet</b>${S.admin ? 'Switch to Admin → Menu & batch to add the menu and open a batch.' : 'Follow @StirringUp_Joy on Instagram for the next Open PO.'}</div>`;
     if (S.tab === 'card') return `<div class="joy-layout">${joyCard()}</div>`;
     if (S.tab === 'vote') return tasteOfHome();
     if (S.tab === 'home') return homeView();
@@ -744,18 +745,18 @@
       <span class="hb-c hb-c1"></span><span class="hb-c hb-c2"></span><span class="hb-c hb-c3"></span><span class="hb-c hb-c4"></span>
       <p class="hb-kick">${open ? 'Pre-order is open' : 'Pre-order closed'}</p>
       <h2>Halo${first ? `,<br><b>${esc(first)}!</b>` : '!'}</h2>
-      <p class="hb-sub">${open ? `Indonesian home cooking in London. Order before <b>${esc(when)}</b>.` : 'The next batch opens soon. Tell us what to cook!'}</p>
+      <p class="hb-sub">${open ? `Indonesian home cooking in London. Order before <b>${esc(when)}</b>.` : 'The next batch opens soon. Tell us what to cook in the meantime.'}</p>
     </section>
-    ${ready ? `<button class="ready-card" data-act="tab" data-v="mine">${mascot('cheer', 52)}<span><b>Your order is ready!</b><small>${esc(active.find((o) => o.status === 'ready').pickup)}</small></span><i>›</i></button>` : ''}
-    <h3 class="home-h">What would you like today?</h3>
+    ${ready ? `<button class="ready-card" data-act="tab" data-v="mine">${mascot('cheer', 52)}<span><b>Your order’s ready!</b><small>${esc(active.find((o) => o.status === 'ready').pickup)}</small></span><i>›</i></button>` : ''}
+    <h3 class="home-h">What are you after today?</h3>
     <div class="home-tiles">
       <button class="ht ht-pink ht-batch" data-act="tab" data-v="order"><span class="ht-pics">${batchPics.map((src) => `<img src="${esc(src)}" alt="" decoding="sync">`).join('')}</span><small>${open ? 'Open pre-order' : 'Closed'}</small><b>Order this batch</b><span>${esc(c.title || '')}</span>${+d.off && +d.minItems ? `<em>${money(d.off)} off ${+d.minItems}+ items</em>` : ''}</button>
       <button class="ht ht-white ht-joy" data-act="tab" data-v="card"><span class="ht-pics"><span class="mini-joy"><i>Joy Card</i>${mascot('cheer', 30)}</span></span><small>Joy Card</small><b>${S.authUser ? `${k.onCard} of ${n} stamps` : 'Collect stamps'}</b><span class="ht-dots">${dots}</span></button>
       <button class="ht ht-white ht-orders" data-act="tab" data-v="mine"><span class="ht-pics">${orderPics.length ? orderPics.map((src) => `<img src="${esc(src)}" alt="" decoding="sync">`).join('') : mascot(active.length ? 'cheer' : 'happy', 64)}</span><small>My orders</small><b>${active.length ? `${active.length} active` : 'Track orders'}</b><span>${ready ? `<i class="ht-flag">${ready} ready for pick-up</i>` : 'Received → Ready → Collected'}</span></button>
-      <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you miss</span></button>
+      <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you’re homesick for</span></button>
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
-    <div class="sec sec-h"><h3>Popular this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
+    <div class="sec sec-h"><h3>Going fast this batch</h3><button class="linkish" data-act="tab" data-v="order">See all</button></div>
     <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span><button class="pop-add ${q ? 'has' : ''}" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}"><span class="${S.bumpId === m.id ? 'bump' : ''}">${q || '+'}</span></button></div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
@@ -773,7 +774,7 @@
       <div class="halal" aria-label="Halal">HALAL<br>FOOD</div>
       <div class="kick">Stirring Up Joy</div>
       <h2>${open ? 'Open<br>Pre-Order' : 'Pre-Order<br>Closed'}</h2>
-      <div class="crave">Craving Indonesian food?</div>
+      <div class="crave">Fancy some Indonesian?</div>
       <div class="batch">${esc(c.title || '')}</div>
       <div class="meta">
         ${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}
@@ -803,7 +804,7 @@
               <div style="min-width:0">
                 <h4>${esc(m.name)} <span class="price">${money(m.price)}</span>${m.unit ? `<span class="unit">${esc(m.unit)}</span>` : ''}</h4>
                 <p>${esc(m.desc || '')}</p>
-                ${!m.available ? '<p><b>Sold out this batch</b></p>' : ''}
+                ${!m.available ? '<p><b>Sold out. It went quickly, sorry.</b></p>' : ''}
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
               </div>
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
@@ -818,7 +819,7 @@
     </div>
     <aside class="sec checkout-col" id="checkout">
       <div class="sec-h"><h3>Your order</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
-      ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your order yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
+      ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your bag yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
         ${dealMeter(t)}
         <div class="sum">
@@ -836,10 +837,10 @@
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
           </div>
         </fieldset>
-        <label class="f">Note for the kitchen <span class="h">Allergies, extra sambal, delivery request…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
+        <label class="f">Note for the kitchen <span class="h">Allergies, extra sambal, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
         ${cc.ready ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
         <div class="row" style="justify-content:space-between">
-          <span class="hint">You pay when we confirm on WhatsApp.</span>
+          <span class="hint">You pay once we confirm on WhatsApp. No rush.</span>
           <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Place pre-order · ' + money(t.total)}</button>
         </div>
       </div>`}
@@ -852,7 +853,7 @@
   function payPanel(o) {
     if (o.status !== 'new') return '';
     const p = cfg().payment || {};
-    if (o.paidClaimedAt) return `<div class="pay done"><b>Thanks! We’ll check your payment and confirm.</b><small>You told us you paid ${money(o.total)} · ${esc(fmtDate(o.paidClaimedAt))}</small></div>`;
+    if (o.paidClaimedAt) return `<div class="pay done"><b>Cheers! We’ll check it’s landed and confirm.</b><small>You told us you paid ${money(o.total)} · ${esc(fmtDate(o.paidClaimedAt))}</small></div>`;
     const row = (label, val) => `<div class="pay-row"><span>${label}</span><b>${esc(val)}</b><button type="button" class="copy-btn" data-act="copyval" data-v="${esc(val)}" aria-label="Copy ${label}">Copy</button></div>`;
     const bank = p.accountNumber ? `${p.accountName ? row('Name', p.accountName) : ''}${p.sortCode ? row('Sort code', p.sortCode) : ''}${row('Account', p.accountNumber)}${row('Reference', o.code)}` : '';
     const link = /^https:\/\//.test(p.link || '') ? `<a class="btn small ghost" href="${esc(p.link)}" target="_blank" rel="noopener">Pay with ${esc(p.linkLabel || 'payment link')}</a>` : '';
@@ -883,7 +884,7 @@
         <button class="btn small ghost" data-act="again">Back to menu</button>
         <button class="btn small ghost" data-act="tab" data-v="mine">See my orders</button>
       </div>
-      <p class="hint" style="margin:0">Every collected order earns one stamp on your Joy Card.</p>
+      <p class="hint" style="margin:0">Every order you collect earns a stamp. Loyalty, rewarded in sambal.</p>
     </section>`;
   }
 
@@ -921,9 +922,9 @@
     </section>
     <details class="sec panel how">
       <summary>How the Joy Card works</summary>
-      <div>1 collected pre-order = 1 stamp. Stamps appear once we mark your order collected at pick-up.</div>
+      <div>One collected pre-order, one stamp. It appears once we’ve handed your bag over.</div>
       <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
-      <div>Rate your food after pick-up. It tells us what to cook next.</div>
+      <div>Rate your food after pick-up. Be honest; we can take it (just about).</div>
     </details>
     ${accountPanel()}`;
   }
@@ -932,7 +933,7 @@
     if (!S.authUser) return signIn('Sign in to see your orders');
     if (!S.meLoaded) return skeleton();
     const orders = ordersOf(S.me);
-    if (!orders.length) return `<div class="empty"><b>No orders yet</b>Your pre-orders and their status show up here.<br><br><button class="btn small" data-act="tab" data-v="order">Order now</button></div>`;
+    if (!orders.length) return `<div class="empty"><b>No orders yet</b>Your pre-orders show up here. Bit quiet for now.<br><br><button class="btn small" data-act="tab" data-v="order">Order now</button></div>`;
     const ratings = S.me?.ratings || {};
     const active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
     const past = orders.filter((o) => !OPEN_STATUSES.includes(o.status));
@@ -964,10 +965,10 @@
   function rateForm(o, d) {
     d = d || { stars: 0, dishes: {}, comment: '' };
     return `<div class="panel" style="display:grid;gap:10px;background:var(--paper)">
-      <b>How was it?</b>
+      <b>Go on, then: how was it?</b>
       <div class="row" style="justify-content:space-between"><span>Overall</span>${stars('Overall', d.stars, { o: o.id, k: '_' })}</div>
       ${(o.lines || []).map((l) => `<div class="row" style="justify-content:space-between"><span>${esc(l.name)}</span>${stars(l.name, d.dishes[l.id] || 0, { o: o.id, k: l.id })}</div>`).join('')}
-      <label class="f">What should we cook next, or do better?<textarea id="rc-${esc(o.id)}" data-rc="${esc(o.id)}" maxlength="1000">${esc(d.comment)}</textarea></label>
+      <label class="f">Anything we should cook next, or do better?<textarea id="rc-${esc(o.id)}" data-rc="${esc(o.id)}" maxlength="1000">${esc(d.comment)}</textarea></label>
       <div><button class="btn small" data-act="rate" data-id="${esc(o.id)}" ${!d.stars || S.busy ? 'disabled' : ''}>Send rating</button></div>
     </div>`;
   }
@@ -977,7 +978,8 @@
     const hero = `<section class="poster" style="text-align:left">
       <div class="kick">Kangen masakan rumah? Or just curious?</div>
       <h2 style="font-size:clamp(34px,9vw,52px)">What should we cook next?</h2>
-      <p class="lede" style="margin-top:8px">Missing a taste of home, or want to try something you saw on holiday in Bali? Pick up to 5 dishes. The most-wanted ones go into the next pre-order.</p>
+      <p class="lede" style="margin-top:8px">Missing a taste of home, or still thinking about that thing you had in Bali? Pick up to 5 dishes. The most wanted go into the next pre-order.</p>
+      <p class="hint" style="margin:6px 0 0">It’s a democracy, but the ballots are edible.</p>
     </section>`;
     if (!S.authUser) return hero + `<section class="sec"><div class="wishes">${list.map((d) => `<span class="wish">${esc(d)}</span>`).join('')}</div></section><section class="sec">${signIn('Sign in to vote')}</section>`;
     if (!S.meLoaded) return hero + skeleton();
@@ -993,9 +995,9 @@
       <label class="f">Something else? <span class="h">e.g. Soto Banjar, Coto Makassar</span><input type="text" id="w-other" data-w="other" value="${esc(w.other)}" maxlength="200"></label>
       <div class="grid2">
         <label class="f">Your connection to Indonesian food<select id="w-home" data-w="hometown"><option value="">Choose…</option>${PROVINCES.map((p) => `<option ${w.hometown === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
-        <label class="f">Where do you live in London?<select id="w-area" data-w="area"><option value="">Choose…</option>${AREAS.map((p) => `<option ${w.area === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+        <label class="f">Which bit of London are you in?<select id="w-area" data-w="area"><option value="">Choose…</option>${AREAS.map((p) => `<option ${w.area === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
       </div>
-      <div class="row" style="justify-content:space-between"><span class="hint">Only the Stirring Up Joy kitchen sees your answers.</span><button class="btn" data-act="save-wish" ${S.busy ? 'disabled' : ''}>Save my picks</button></div>
+      <div class="row" style="justify-content:space-between"><span class="hint">Only our kitchen sees your answers. We’re discreet like that.</span><button class="btn" data-act="save-wish" ${S.busy ? 'disabled' : ''}>Save my picks</button></div>
     </section>`;
   }
 
@@ -1092,7 +1094,7 @@
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
     <div class="chips" role="group" aria-label="Filter by status">${[['', 'All'], ['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['collected', 'Collected'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-act="kfilter" data-v="${k}" aria-pressed="${S.kStatus === k}">${l}<small>${k ? all.filter((o) => o.status === k).length : all.length}</small></button>`).join('')}</div>
     <section class="sec"><div class="list">
-      ${!os.length ? S.kStatus ? `<div class="empty"><b>No ${STATUS[S.kStatus].toLowerCase()} orders</b>Pick another status above.</div>` : `<div class="empty"><b>No orders in this batch yet</b>Share the site link on Instagram and WhatsApp. New pre-orders appear here as they come in.</div>` : os.map((o) => {
+      ${!os.length ? S.kStatus ? `<div class="empty"><b>No ${STATUS[S.kStatus].toLowerCase()} orders</b>Pick another status above.</div>` : `<div class="empty"><b>No orders in this batch yet</b>Share the link on Instagram and WhatsApp, then put the kettle on. New pre-orders land here.</div>` : os.map((o) => {
         const cc = card(o.customer);
         const wa = (o.phone || '').replace(/[^\d]/g, '');
         return `<article class="order">
@@ -1126,7 +1128,7 @@
     }
     const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${os.length} orders, cancelled excluded</span></div>
-    ${!rows.length ? `<div class="empty"><b>Nothing to cook yet</b>Portions per dish and per pick-up point add up here as orders come in.</div>` : `
+    ${!rows.length ? `<div class="empty"><b>Nothing to cook yet</b>Portions per dish and pick-up point add up here as orders come in. Enjoy the calm while it lasts.</div>` : `
     <div class="panel tablewrap"><table>
       <thead><tr><th>Dish</th><th class="num">Total</th>${pickups.map((p) => `<th class="num">${esc(p.label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td class="num"><b>${r.total}</b></td>${pickups.map((p) => `<td class="num">${r.by[p.id] || '–'}</td>`).join('')}</tr>`).join('')}</tbody>
@@ -1278,7 +1280,7 @@
         <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}</dd></div></dl>
         ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : o.paidClaimedAt && o.status === 'new' ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))}</div>` : ''}
         <div class="row">${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}">Record payment</button>` : ''}<button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button></div>
-      </article>`).join('')}</div>` : '<div class="empty"><b>No orders yet</b>This member signed up but hasn’t ordered.</div>'}
+      </article>`).join('')}</div>` : '<div class="empty"><b>No orders yet</b>Signed up, hasn’t ordered yet. Window shopping, presumably.</div>'}
     </section>`;
   }
 
@@ -1307,7 +1309,7 @@
     S.draft = newDraft(); S.draftBase = snapDraft(S.draft);
     try {
       const saved = JSON.parse(store.get('suj.draft') || 'null');
-      if (saved && JSON.stringify(saved.base) === JSON.stringify(S.draftBase) && saved.draft) { S.draft = saved.draft; if (isDirty()) setTimeout(() => toast('Your unsaved menu changes are back.'), 300); }
+      if (saved && JSON.stringify(saved.base) === JSON.stringify(S.draftBase) && saved.draft) { S.draft = saved.draft; if (isDirty()) setTimeout(() => toast('Your unsaved menu changes are back, safe and sound.'), 300); }
     } catch {}
     return S.draft;
   }
@@ -1331,7 +1333,7 @@
       note: 'Not live yet', saveLabel: 'Save & publish', save: () => publishDraft(false), discard: () => { dropDraft(); toast('Changes discarded.'); },
       ask: (n) => `You changed ${n} thing${n > 1 ? 's' : ''} in the menu. Customers won’t see ${n > 1 ? 'them' : 'it'} until you save.` },
     { id: 'vote', tab: 'vote', here: () => S.view === 'customer' && S.tab === 'vote', count: wishDiff,
-      note: 'Not saved yet', saveLabel: 'Save my picks', save: () => saveWish(), discard: () => { S.wish = null; keepForms(); toast('Picks put back.'); },
+      note: 'Not saved yet', saveLabel: 'Save my picks', save: () => saveWish(), discard: () => { S.wish = null; keepForms(); toast('Picks put back as they were.'); },
       ask: () => 'You changed your picks for what we cook next. Save them so the kitchen sees them.' },
     { id: 'rate', tab: 'card', here: () => S.view === 'customer' && S.tab === 'card', count: () => rateDrafts().length,
       note: 'Not sent yet', saveLabel: 'Send rating', save: () => sendRatings(), discard: () => { S.rate = {}; keepForms(); toast('Rating cleared.'); },
@@ -1455,7 +1457,7 @@
     await run(async () => {
       for (const [id, d] of ready) { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: String(d.comment || '').trim() })); delete S.rate[id]; }
       await Promise.all([loadMe(), loadSummary()]); ok = true; keepForms();
-    }, ready.length > 1 ? 'Thanks for rating!' : 'Thanks for rating!');
+    }, ready.length > 1 ? 'Thanks for rating. Noted, and taken to heart.' : 'Thanks for rating. Noted, and taken to heart.');
     return ok;
   }
   async function publishDraft(nb) {
@@ -1556,13 +1558,13 @@
     const m = (e && e.message) || '';
     if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
-    if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+    if (/rate limit|too many/i.test(m)) return 'Too many tries. Give it a minute.';
     if (/invalid login credentials/i.test(m)) return 'Wrong email or PIN.';
     if (/email not confirmed/i.test(m)) return 'Confirm your email first. Check your inbox for the link.';
     if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
     if (/should be different/i.test(m)) return 'Choose a PIN you haven’t used here before.';
-    if (/password/i.test(m) && /(weak|short|at least|characters)/i.test(m)) return 'That PIN is too easy to guess. Pick another one.';
-    return 'Couldn’t save. Check your connection and try again.';
+    if (/password/i.test(m) && /(weak|short|at least|characters)/i.test(m)) return 'That PIN is a bit obvious. Try another.';
+    return 'Couldn’t save. The connection’s having a moment; try again.';
   }
   async function run(fn, okMsg) {
     if (S.busy) return;
@@ -1590,7 +1592,7 @@
       S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false;
       window.scrollTo({ top: 0 });
       await Promise.all([loadMe(), loadAdmin()]);
-    }, 'Pre-order sent');
+    }, 'Pre-order in. Lovely.');
   }
 
 
@@ -1684,7 +1686,7 @@
     }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
-    else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
+    else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or a long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
     else if (a === 'pin-key') { pinKey(b.dataset.v); }
     else if (a === 'pin-close') { S.pin = null; render(); }
     else if (a === 'welcome-next') { S.welcome++; render(); }
@@ -1712,17 +1714,17 @@
       must(await S.sb.from('orders').update({ paid_claimed_at: new Date().toISOString() }).eq('id', b.dataset.id).eq('status', 'new'));
       if (S.lastOrder && S.lastOrder.id === b.dataset.id) S.lastOrder.paidClaimedAt = new Date().toISOString();
       await loadMe();
-    }, 'Thanks! We’ll confirm once it arrives.');
+    }, 'Cheers! We’ll confirm once it lands.');
     else if (a === 'reorder') {
       const o = ordersOf(S.me).find((x) => x.id === b.dataset.id);
       if (!o) return;
-      if (!isOpen()) { toast('This batch is closed. Order again when the next one opens.'); return; }
+      if (!isOpen()) { toast('This batch has closed, sadly. Catch the next one.'); return; }
       const skipped = []; let added = 0; S.cart = {};
       for (const l of o.lines || []) { const m = menu().find((x) => x.id === l.id && x.available); if (m) { S.cart[m.id] = Math.min(20, l.qty); added++; } else skipped.push(l.name); }
       if (!added) { toast('None of these dishes are on this batch’s menu.'); return; }
       S.tab = 'order'; S.lastOrder = null; render();
       setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0);
-      toast(skipped.length ? `Added. Not on this batch: ${skipped.join(', ')}` : 'Added to your order. Check out when ready.');
+      toast(skipped.length ? `Added. Not on this batch: ${skipped.join(', ')}` : 'Added to your bag. Check out when you’re ready.');
     }
     else if (a === 'google') {
       store.set('suj.tab', S.tab);
@@ -1743,10 +1745,10 @@
     else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'copy') {
       const el = document.getElementById('watext'), txt = el?.textContent || '';
-      const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Selected. Copy it with your keyboard or long-press.'); };
+      const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Selected. Copy it with your keyboard or a long-press.'); };
       try { navigator.clipboard.writeText(txt).then(() => toast('Message copied'), sel); } catch { sel(); }
     }
-    else if (a === 'cancel') run(async () => { must(await S.sb.from('orders').update({ status: 'cancelled' }).eq('id', b.dataset.id)); await loadMe(); }, 'Order cancelled');
+    else if (a === 'cancel') run(async () => { must(await S.sb.from('orders').update({ status: 'cancelled' }).eq('id', b.dataset.id)); await loadMe(); }, 'Order cancelled. No hard feelings.');
     else if (a === 'star') {
       const o = b.dataset.o, k = b.dataset.k, n = +b.dataset.n;
       const d = S.rate[o] || (S.rate[o] = { stars: 0, dishes: {}, comment: '' });
@@ -1756,11 +1758,11 @@
     else if (a === 'rate') {
       const id = b.dataset.id, d = S.rate[id];
       if (!d?.stars) return;
-      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating!');
+      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, 'Thanks for rating. Noted, and taken to heart.');
     }
     else if (a === 'wish') {
       const w = S.wish, v = b.dataset.v;
-      if (!w.wishes[v] && Object.values(w.wishes).filter(Boolean).length >= 5) return toast('Pick up to 5. Untick one first.');
+      if (!w.wishes[v] && Object.values(w.wishes).filter(Boolean).length >= 5) return toast('Five’s the limit. Untick one first.');
       w.wishes[v] = !w.wishes[v]; keepForms(); render();
     }
     else if (a === 'save-wish') saveWish();
@@ -1904,11 +1906,11 @@
         const p = new URLSearchParams(u.hash.replace(/^#/, '') || u.search.replace(/^\?/, ''));
         if (p.get('access_token') && p.get('refresh_token')) {
           const { error } = await S.sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') });
-          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
+          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re in.');
           if (!error && p.get('type') === 'recovery') { S.setPw = true; S.forcePin = true; render(); }
         } else if (p.get('code')) {
           const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
-          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re signed in.');
+          toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re in.');
         } else if (p.get('error_description')) toast(p.get('error_description'));
       } catch (e) { console.error(e); }
     });
