@@ -7,6 +7,7 @@ It is for Indonesians living in London and for anyone in London who loves, or wa
 - **Joy Card:** a stamp card. Each collected order adds one stamp, and 6 stamps earn a free portion.
 - **Ratings:** customers rate each dish after pick-up. Average ratings show on the menu.
 - **What should we cook next?:** customers vote for up to 5 dishes and say where they're from (or that they're new fans), so the kitchen knows what to cook next.
+- **Allergies:** "Any allergies? Tell us once" on Home, the menu and checkout. Customers pick from the UK's 14 allergens; for now the kitchen's allergen list (Menu & batch → Allergens used in our kitchen) applies to every dish, so clashing dishes are flagged, checkout asks them to confirm, and the order note starts with `ALLERGIES:` for the kitchen. **Check the kitchen list is right before the next batch.**
 - **Sharing:** customers can share the batch, their Joy Card, their order ("Dinner's sorted") and their 4–5 star reviews as picture cards with a link that opens the menu. Pasted links show a proper preview.
 - **Admin:** orders (confirm, collected, cancel), cook list per dish and pick-up point, insights, Joy Card members, and the menu and batch editor with dish photos.
 

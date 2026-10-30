@@ -166,6 +166,87 @@
     if (e.key === 'Escape') { const d = document.getElementById('leavedlg'); if (d) d.remove(); }
   });
 
+  // ---------- allergies (like Bija: "tell us once", flag every dish, tell the kitchen) ----------
+  // The UK's 14 allergens. Until each dish has its own list, the kitchen's list applies to every dish:
+  // it is one home kitchen, so any dish may contain any of them.
+  const ALLERGENS = ['Celery', 'Gluten', 'Crustaceans', 'Eggs', 'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Tree nuts', 'Peanuts', 'Sesame', 'Soya', 'Sulphites'];
+  const KITCHEN_ALLERGENS = ['Peanuts', 'Fish', 'Crustaceans', 'Molluscs', 'Eggs', 'Gluten', 'Milk', 'Soya'];
+  const kitchenAllergens = () => (Array.isArray(cfg().allergens) && cfg().allergens.length ? cfg().allergens : KITCHEN_ALLERGENS);
+  S.diet = (() => { try { return JSON.parse(store.get('suj.diet') || 'null'); } catch { return null; } })();
+  const dietHits = () => (S.diet && !S.diet.none ? (S.diet.list || []).filter((a) => kitchenAllergens().includes(a)) : []);
+  const dietOther = () => (S.diet && !S.diet.none ? String(S.diet.other || '').trim() : '');
+  const dietWarn = () => dietHits().length > 0 || !!dietOther();
+  const listText = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : a[0] || '');
+  const ALG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 10v4M12 16.6v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  // The nudge (nothing told yet) or the summary (told), wherever people choose food.
+  function allergyNudge() {
+    if (!S.diet) return `<button class="alg-nudge" data-act="allergy-open"><span class="an-ic">${ALG_ICON}</span><span class="an-tx"><b>Any allergies?</b><small>Tell us once. We’ll flag every dish and tell the kitchen with your order.</small></span><span class="an-go">Tell us</span></button>`;
+    if (S.diet.none) return `<button class="alg-nudge told" data-act="allergy-open"><span class="an-ic">✓</span><span class="an-tx"><b>No allergies</b><small>Noted on this phone. Tap to change.</small></span><span class="an-go">Change</span></button>`;
+    const mine = [...(S.diet.list || []), ...(dietOther() ? [dietOther()] : [])];
+    return `<button class="alg-nudge ${dietWarn() ? 'warn' : 'told'}" data-act="allergy-open"><span class="an-ic">${ALG_ICON}</span><span class="an-tx"><b>Your allergies: ${esc(listText(mine))}</b><small>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen, so every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}.` : dietOther() ? 'We’ll check this with the kitchen before we confirm.' : 'None of these are used in our kitchen right now.'}</small></span><span class="an-go">Change</span></button>`;
+  }
+  // On every dish: either a quiet "Allergens" link, or a clear warning when it clashes with yours.
+  const dishAllergen = () => (dietHits().length
+    ? `<button class="alg hit" data-act="allergy-open">${ALG_ICON}May contain ${esc(listText(dietHits()))}</button>`
+    : `<button class="alg" data-act="allergy-open">${ALG_ICON}Allergens</button>`);
+  function openAllergies() {
+    if (document.getElementById('allergydlg')) return;
+    const pick = new Set(S.diet && !S.diet.none ? S.diet.list || [] : []);
+    const el = document.createElement('div'); el.id = 'allergydlg'; el.className = 'just-open';
+    const paint = () => el.querySelectorAll('[data-alg]').forEach((b) => b.setAttribute('aria-pressed', String(pick.has(b.dataset.alg))));
+    el.innerHTML = `<div class="share-dlg" role="dialog" aria-modal="true" aria-labelledby="al-t">
+      <div class="reel-head"><h2 id="al-t">Any allergies?</h2><button class="wl-skip" data-al="close">Close</button></div>
+      <p class="reel-msg" style="text-align:left">Tick anything you’re allergic to. We’ll flag every dish and tell the kitchen with your order. It’s saved on this phone.</p>
+      <div class="alg-chips" role="group" aria-label="Allergens">${ALLERGENS.map((a) => `<button type="button" data-alg="${esc(a)}" aria-pressed="false">${esc(a)}${kitchenAllergens().includes(a) ? '<i aria-label="used in our kitchen">●</i>' : ''}</button>`).join('')}</div>
+      <label class="f">Something else <span class="h">e.g. coriander, chilli</span><input type="text" id="al-other" maxlength="80" value="${esc(S.diet && !S.diet.none ? S.diet.other || '' : '')}"></label>
+      <div class="alg-kitchen"><b>Used in our kitchen</b> <span>● ${esc(listText(kitchenAllergens()))}</span><small>Everything is cooked in one home kitchen, so for now every dish may contain any of these. If you’re very allergic, message us before ordering.</small></div>
+      <div class="lv-btns"><button class="btn" data-al="save">Save</button><button class="btn ghost" data-al="none">I have no allergies</button></div></div>`;
+    document.body.appendChild(el); paint();
+    const done = (diet) => { S.diet = diet; store.set('suj.diet', JSON.stringify(diet)); S.form.algOk = false; el.remove(); render(); toast(diet.none ? 'Noted: no allergies.' : dietWarn() ? 'Saved. Dishes that may contain them are flagged.' : 'Saved. Nothing on the menu uses them right now.'); };
+    el.addEventListener('click', (e) => {
+      if (e.target === el) { el.remove(); return; }
+      const c = e.target.closest('[data-alg]'); if (c) { const a = c.dataset.alg; pick.has(a) ? pick.delete(a) : pick.add(a); paint(); return; }
+      const b = e.target.closest('[data-al]'); if (!b) return;
+      if (b.dataset.al === 'close') el.remove();
+      else if (b.dataset.al === 'none') done({ none: true, list: [], other: '' });
+      else {
+        const other = el.querySelector('#al-other').value.trim();
+        if (!pick.size && !other) { done({ none: true, list: [], other: '' }); return; }
+        done({ none: false, list: ALLERGENS.filter((a) => pick.has(a)), other });
+      }
+    });
+    el.querySelector('[data-alg]')?.focus();
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('allergydlg')?.remove(); });
+  // The quick ask: on the first dish added, if we don't know yet. Once per visit, never in the way.
+  function askAllergiesOnce() {
+    let asked = false; try { asked = sessionStorage.getItem('suj.algAsked') === '1'; } catch {}
+    if (S.diet || asked || document.getElementById('algask') || S.view !== 'customer') return;
+    try { sessionStorage.setItem('suj.algAsked', '1'); } catch {}
+    const el = document.createElement('div'); el.id = 'algask'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', 'aa-t');
+    el.innerHTML = `<span class="an-ic" aria-hidden="true">${ALG_ICON}</span><div class="aa-tx"><b id="aa-t">Quick one: any allergies?</b><small>We’ll flag dishes and tell the kitchen.</small></div>
+      <div class="aa-btns"><button class="btn small ghost" data-aa="none">No allergies</button><button class="btn small" data-aa="yes">Yes, pick them</button></div>
+      <button class="aa-x" data-aa="later" aria-label="Ask me later">Later</button>`;
+    document.body.appendChild(el);
+    const bar = $('#cartbar'); if (bar && !bar.hidden) el.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 10) + 'px';
+    const close = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), REDUCED ? 0 : 200); };
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-aa]'); if (!b) return;
+      if (b.dataset.aa === 'none') { S.diet = { none: true, list: [], other: '' }; store.set('suj.diet', JSON.stringify(S.diet)); close(); render(); toast('Noted: no allergies.'); }
+      else if (b.dataset.aa === 'yes') { close(); openAllergies(); }
+      else close();
+    });
+    setTimeout(() => el.querySelector('[data-aa="yes"]')?.focus({ preventScroll: true }), 50);
+  }
+
+  // What the kitchen reads first on the order.
+  function allergyLine() {
+    if (!S.diet) return '';
+    if (S.diet.none) return 'No allergies (customer said so).';
+    const all = [...(S.diet.list || []), ...(dietOther() ? [dietOther()] : [])];
+    return all.length ? `ALLERGIES: ${all.join(', ')}` : '';
+  }
+
   // ---------- sharing: a picture card + a message + a link that opens on the right page ----------
   const PUBLIC_URL = 'https://rfim.github.io/stirring-up-joy/';
   const shareLink = (go, via) => `${NATIVE ? PUBLIC_URL : location.origin + location.pathname}?go=${go}&via=${via}`;
@@ -869,6 +950,7 @@
       <button class="ht ht-yellow ht-vote" data-act="tab" data-v="vote"><span class="ht-pics">${mascot('wow', 56)}</span><b>What should we cook next?</b><span>Vote for the dishes you’re homesick for</span></button>
     </div>
     ${t.qty ? `<section class="sec">${dealMeter(t)}</section>` : ''}
+    <div class="sec">${allergyNudge()}</div>
     <div class="sec sec-h"><h3>Going fast this batch</h3><span class="row" style="gap:14px"><button class="linkish" data-act="share" data-k="menu">Share</button><button class="linkish" data-act="tab" data-v="order">See all</button></span></div>
     <div class="pop-row">${popular.map((m) => { const q = S.cart[m.id] || 0; return `<article class="pop">${thumb(m)}<b>${esc(m.name)}</b><div class="pop-f"><span class="price">${money(m.price)}</span>${q ? `<div class="pop-step" role="group" aria-label="${esc(m.name)}: ${q} in your bag"><button class="ps-minus" data-act="qty" data-id="${esc(m.id)}" data-d="-1" aria-label="Remove one ${esc(m.name)}">−</button><output class="${S.bumpId === m.id ? 'bump' : ''}" aria-live="polite">${q}</output><button class="pop-add has" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add one ${esc(m.name)}">+</button></div>` : `<button class="pop-add" data-act="qty" data-id="${esc(m.id)}" data-d="1" ${open ? '' : 'disabled'} aria-label="Add ${esc(m.name)}">+</button>`}</div></article>`; }).join('')}</div>
     <section class="sec">${buddy(...joyTip(t))}</section>`;
@@ -902,6 +984,7 @@
       <div class="meta">${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off ${+d.minItems}+ items</span>` : ''}</div>
     </section>
     ${buddy(...joyTip(t), 'sec')}
+    <div class="sec">${allergyNudge()}</div>
     <div class="order-layout">
     <nav class="catnav" aria-label="Menu sections">${cats.map((cat, i) => `<button class="c${i % 4}" data-act="jump" data-v="cat-${i}">${esc(cat)}<small>${menu().filter((m) => (m.category || 'Menu') === cat).length}</small></button>`).join('')}</nav>
     <div class="menu-col">
@@ -919,6 +1002,7 @@
                 <p>${esc(m.desc || '')}</p>
                 ${!m.available ? '<p><b>Sold out. It went quickly, sorry.</b></p>' : ''}
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
+                ${dishAllergen()}
               </div>
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
@@ -950,7 +1034,10 @@
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
           </div>
         </fieldset>
-        <label class="f">Note for the kitchen <span class="h">Allergies, extra sambal, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
+        ${allergyNudge()}
+        ${dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
+          <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''}><span>I understand. Please tell the kitchen.</span></label></div>` : ''}
+        <label class="f">Note for the kitchen <span class="h">Extra sambal, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
         ${cc.ready ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
         <div class="row" style="justify-content:space-between">
           <span class="hint">You pay once we confirm on WhatsApp. No rush.</span>
@@ -1216,7 +1303,7 @@
           <div class="h"><span><span class="code">${esc(o.code)}</span> · <b>${esc(o.name)}</b> ${wa ? `<a class="hint" href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(o.phone)}</a>` : ''}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
           <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
-          ${o.note ? `<div class="quote">${esc(o.note)}</div>` : ''}
+          ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
           ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
           ${o.status === 'ready' && wa ? `<a class="btn small ok wa-ready" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener">WhatsApp: your order is ready</a>` : ''}
@@ -1403,7 +1490,7 @@
   // The draft is compared with what is published, field by field, so the kitchen sees what changed,
   // gets a save bar that is always in reach, and is asked before leaving with unsaved changes.
   // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
-  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote'];
+  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote'];
   const norm = (k, v) => (k === 'open' ? !!v : ['minItems', 'off', 'stamps'].includes(k) ? +v || 0 : String(v ?? '').trim());
   const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '']);
   function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
@@ -1592,6 +1679,7 @@
       closesAt: c.closesAt ? toLocalInput(c.closesAt) : '', whatsapp: c.whatsapp || '',
       pickups: (c.pickups || []).map((p) => `${p.label}${p.when ? ' | ' + p.when : ''}`).join('\n'),
       minItems: c.deal?.minItems ?? 3, off: c.deal?.off ?? 1, stamps: c.reward?.stamps ?? 6, rewardLabel: c.reward?.label || '',
+      allergens: (Array.isArray(c.allergens) && c.allergens.length ? c.allergens : KITCHEN_ALLERGENS).join(', '),
       wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
       payName: c.payment?.accountName || '', paySort: c.payment?.sortCode || '', payAcc: c.payment?.accountNumber || '',
       payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '',
@@ -1617,6 +1705,7 @@
         <label class="f">Reward<input type="text" id="d-reward" data-d="rewardLabel" value="${esc(d.rewardLabel)}"></label>
       </div>
       <label class="f">Dishes customers can vote for <span class="h">Comma-separated</span><textarea id="d-wish" data-d="wishlist" rows="2">${esc(d.wishlist)}</textarea></label>
+      <label class="f">Allergens used in our kitchen <span class="h">Applies to every dish for now. Use the UK’s 14 names: ${ALLERGENS.join(', ')}</span><textarea id="d-alg" data-d="allergens" rows="2">${esc(d.allergens)}</textarea></label>
     </div>
     <section class="sec panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>Payment</h3><small>Shown on new orders</small></div>
@@ -1663,6 +1752,7 @@
       open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
       pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
+      allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
       payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
       menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, ...(m.photo ? { photo: m.photo } : {}) })),
     };
@@ -1699,12 +1789,13 @@
     if (!f.name.trim()) { toast('Add your name so we know whose bag it is.'); return document.getElementById('f-name')?.focus(); }
     if (f.phone.replace(/\D/g, '').length < 8) { toast('Add a WhatsApp number we can confirm on.'); return document.getElementById('f-phone')?.focus(); }
     if (!(cfg().pickups || []).some((x) => x.id === f.pickup)) return toast('Choose a pick-up point.');
+    if (dietWarn() && !f.algOk) { toast('Please read the allergy note and tick to confirm.'); return document.getElementById('f-algok')?.focus(); }
     await run(async () => {
       await saveProfile({ name: f.name.trim(), phone: f.phone.trim() });
       const row = must(await S.sb.from('orders').insert({
-        lines: lines.map((l) => ({ id: l.id, qty: l.qty })), pickup_id: f.pickup, name: f.name.trim(), note: f.note.trim(), use_reward: !!(f.useReward && card(S.me).ready),
+        lines: lines.map((l) => ({ id: l.id, qty: l.qty })), pickup_id: f.pickup, name: f.name.trim(), note: [allergyLine(), f.note.trim()].filter(Boolean).join('\n').slice(0, 600), use_reward: !!(f.useReward && card(S.me).ready),
       }).select().single());
-      S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false;
+      S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false; S.form.algOk = false;
       window.scrollTo({ top: 0 });
       await Promise.all([loadMe(), loadAdmin()]);
     }, 'Pre-order in. Lovely.');
@@ -1773,6 +1864,7 @@
     }
     if (a === 'pin-emergency') { emergencyPin(b.dataset.id); return; }
     if (a === 'share') { openShare(b.dataset.k, b.dataset.id); return; }
+    if (a === 'allergy-open') { openAllergies(); return; }
     if (a === 'form-save') { const f = activeForm(); if (f && !S.busy) f.save(); return; }
     if (a === 'form-discard') { const f = activeForm(); if (f) { f.discard(); render(); } return; }
     if (a === 'klock') { lockKitchen(false); return; }
@@ -1799,6 +1891,7 @@
       S.bumpId = id;
       if (d > 0) flyToCart(b, id);
       render();
+      if (d > 0) askAllergiesOnce();
     }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }

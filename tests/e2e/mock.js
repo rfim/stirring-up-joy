@@ -10,6 +10,7 @@
     const mk = (u, st, lines, pid) => ({ id: 'o' + Math.random().toString(36).slice(2), user_id: u, code: 'SUJ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), batch: 'b-2026-11-a', batch_title: 'Street food, sambal & martabak manis', lines, subtotal: 24, discount: 1, total: 23, pickup_id: pid, pickup: pid === 'ucl' ? 'UCL · Thu 5 Nov, 3–4 pm' : 'Imperial College · Thu 5 Nov, 12–1 pm', name: u === 'cust-1' ? 'Sari' : 'Tom', note: u === 'cust-2' ? 'Extra sambal please' : '', use_reward: false, status: st, created_at: new Date().toISOString() });
     db.orders.push(mk('cust-1', 'new', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 2 }, { id: 'pempek', name: 'Pempek', price: 10, qty: 1 }], 'ucl'));
     if (params.get('claimed')) db.orders[db.orders.length - 1].paid_claimed_at = new Date().toISOString();
+    if (params.get('alg')) db.orders[db.orders.length - 1].note = 'ALLERGIES: Peanuts\nExtra sambal';
     db.orders.push(mk('cust-2', 'confirmed', [{ id: 'batagor', name: 'Batagor', price: 8, qty: 3 }], 'imperial'));
     db.orders.push(mk('cust-2', 'collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }], 'imperial'));
     if (params.get('reward')) for (let i = 0; i < 6; i++) db.orders.push(mk('cust-2', 'collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }], 'imperial'));
@@ -21,6 +22,7 @@
     db.orders.push(mk2('ready', [{ id: 'batagor', name: 'Batagor', price: 8, qty: 2 }]));
     db.orders.push(mk2('new', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }, { id: 'cilok', name: 'Cilok', price: 7.5, qty: 2 }]));
     if (params.get('claimed')) db.orders[db.orders.length - 1].paid_claimed_at = new Date().toISOString();
+    if (params.get('alg')) db.orders[db.orders.length - 1].note = 'ALLERGIES: Peanuts\nExtra sambal';
     db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
     db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
   }

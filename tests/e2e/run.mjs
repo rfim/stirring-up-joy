@@ -19,7 +19,9 @@ const server = createServer(async (req, res) => {
   try { const body = await readFile(join(root, path)); res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 });
-await new Promise((ok) => server.listen(8765, ok));
+// If something already serves the site on 8765 (a local dev server), use it instead of failing.
+const own = await new Promise((ok) => { server.once('error', () => ok(false)); server.listen(8765, () => ok(true)); });
+if (!own) console.log('Port 8765 is busy: using the server already running there.');
 
 const only = process.argv[2] || '';
 const files = (await readdir(here)).filter((f) => f.endsWith('.test.js') && f.includes(only)).sort();
@@ -37,6 +39,6 @@ for (const f of files) {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${f}`);
   console.log(out.text.trim().split('\n').map((l) => '      ' + l).join('\n'));
 }
-server.close();
+if (own) server.close();
 console.log(`\n${files.length - failed}/${files.length} passed`);
 process.exit(failed ? 1 : 0);
