@@ -1,8 +1,8 @@
 name: Build Android app
 
+# The APK customers download is now built and published by pages.yml (on the website itself).
+# This workflow only runs by hand, e.g. to refresh the old GitHub Release while the repo is public.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

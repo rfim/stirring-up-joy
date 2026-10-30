@@ -1,5 +1,9 @@
 name: Deploy to GitHub Pages
 
+# Builds the website and the Android app together and publishes both on GitHub Pages, so the APK
+# download (https://rfim.github.io/stirring-up-joy/app/stirring-up-joy.apk) keeps working even if
+# the repository is private: release assets of a private repo are not downloadable by the public.
+
 on:
   push:
     branches: [main]
@@ -25,7 +29,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
       - run: node scripts/build-www.mjs
+      - run: npx cap sync android
+      - name: Build the Android app
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Put the APK on the website
+        run: |
+          mkdir -p www/app
+          cp android/app/build/outputs/apk/debug/app-debug.apk www/app/stirring-up-joy.apk
+          ls -la www/app
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
