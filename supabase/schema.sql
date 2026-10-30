@@ -413,7 +413,7 @@ grant execute on function public.admin_reset_member_pin(uuid) to authenticated;
 -- Maheera (Kenduri's shared back office) — live since 2026-10-30 as Supabase migrations kenduri_outbox,
 -- kenduri_stir_adapter and kenduri_config. Source of truth: rfim/maheera adapters/00_outbox.sql,
 -- adapters/stir.sql and adapters/01_config.sql. Triggers on orders, menu_config and ratings write
--- signed events to kenduri.outbox; pg_cron posts them to the kenduri-relay Edge Function every minute.
+-- signed events to kenduri.outbox; pg_cron posts them to the kenduri-relay Edge Function every 15 minutes.
 -- The triggers are fail-safe: if Maheera ever fails, the order still goes through and a warning is logged.
 -- Settings for the Edge Functions live in Vault (maheera_*), readable only by the service role through
 -- public.kenduri_config(). Vault values are set in the SQL editor, never here.
@@ -545,7 +545,7 @@ as $$
   delete from kenduri.outbox where delivered_at < now() - interval '30 days'
 $$;
 
-select cron.schedule('kenduri-deliver', '* * * * *', 'select kenduri.deliver()');
+select cron.schedule('kenduri-deliver', '*/15 * * * *', 'select kenduri.deliver()');
 select cron.schedule('kenduri-prune', '17 3 * * *', 'select kenduri.prune()');
 
 create table if not exists kenduri.stir_collections (
