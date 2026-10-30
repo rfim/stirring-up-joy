@@ -40,6 +40,8 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   await p.click('[data-act=qty][data-d="1"] >> nth=0'); await p.waitForTimeout(500);
   check(await p.isVisible('#algask'), 'first dish added: quick "any allergies?" pops up');
   await p.locator('#algask').screenshot({ path: OUT + '/allergy-quick-ask.png' });
+  const clear = async () => p.evaluate(() => { const a = document.querySelector('#algask').getBoundingClientRect(), c = document.querySelector('#cartbar [data-act=goto-checkout]')?.getBoundingClientRect(); return !c || a.bottom <= c.top || a.top >= c.bottom; });
+  check(await clear(), 'pop-up does not cover Checkout (phone)');
   await p.click('#algask [data-aa=later]'); await p.waitForTimeout(400);
   await p.click('[data-act=qty][data-d="1"] >> nth=1'); await p.waitForTimeout(400);
   check(!(await p.isVisible('#algask')), '"Later" means not again this visit');
@@ -51,6 +53,11 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   await p.click('#algask [data-aa=yes]'); await p.waitForTimeout(300);
   check(await p.isVisible('#allergydlg'), '"Yes, pick them" opens the picker');
   await p.click('#allergydlg [data-al=close]');
+  // desktop: the pop-up sits above the cart pill too
+  p = await open({ viewport: { width: 1552, height: 955 } }, 'as=cust&orders=1');
+  await p.click('.pop-add >> nth=0'); await p.waitForTimeout(600);
+  check(await p.evaluate(() => { const a = document.querySelector('#algask').getBoundingClientRect(), c = document.querySelector('#cartbar [data-act=goto-checkout]').getBoundingClientRect(); return a.bottom <= c.top; }), 'pop-up does not cover Checkout (desktop)');
+  await p.click('#cartbar [data-act=goto-checkout]'); await p.waitForTimeout(300);
   // "I have no allergies" path
   p = await open({ ...devices['iPhone 13'] }, 'as=cust&orders=1');
   await p.click('.alg-nudge'); await p.click('[data-al=none]'); await p.waitForTimeout(300);

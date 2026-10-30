@@ -228,7 +228,9 @@
       <div class="aa-btns"><button class="btn small ghost" data-aa="none">No allergies</button><button class="btn small" data-aa="yes">Yes, pick them</button></div>
       <button class="aa-x" data-aa="later" aria-label="Ask me later">Later</button>`;
     document.body.appendChild(el);
-    const bar = $('#cartbar'); if (bar && !bar.hidden) el.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 10) + 'px';
+    // Sit just above the cart pill (its resting place, not mid slide-in), so Checkout stays reachable.
+    const place = () => { const bar = $('#cartbar'); if (bar && !bar.hidden && bar.offsetHeight) el.style.bottom = (innerHeight - bar.offsetTop + 10) + 'px'; };
+    place(); requestAnimationFrame(place); addEventListener('resize', place);
     const close = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), REDUCED ? 0 : 200); };
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-aa]'); if (!b) return;
