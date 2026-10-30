@@ -69,6 +69,22 @@
       resetPasswordForEmail: async () => ({ data: {}, error: null }),
       updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
     },
+    // The maheera Edge Function. window.__mh: unset = sample data, 'empty' = no Stir data yet, or an HTTP status (502, 503, 403) to fail with.
+    functions: { invoke: async (name, opts) => {
+      window.__mhCalls = (window.__mhCalls || []).concat({ name, body: opts && opts.body });
+      await new Promise((r) => setTimeout(r, window.__mhDelay || 300));
+      const mode = window.__mh;
+      if (typeof mode === 'number') return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: mode } } };
+      if (mode === 'empty') return { data: { at: new Date().toISOString(), batch: null, shopping: [], stock: [], dishes: [], payments: [], brief: null }, error: null };
+      return { data: {
+        at: new Date().toISOString(), brief: { summary: 'Batch cooks Thursday. Buy peanuts and tapioca flour first.' },
+        batch: { id: 'mb-1', title: 'Street food, sambal & martabak manis', date: '2026-11-05', status: 'open' },
+        shopping: [{ ingredient: 'Tapioca flour', unit: 'kg', needed: 4, onHand: 1.5, toBuy: 2.5 }, { ingredient: 'Peanuts', unit: 'kg', needed: 2, onHand: 0.25, toBuy: 1.75 }, { ingredient: 'Mackerel', unit: 'kg', needed: 3, onHand: 3, toBuy: 0 }],
+        stock: [{ item: 'Peanuts', unit: 'kg', onHand: 0.25, reorderAt: 1, low: true }, { item: 'Kecap manis', unit: 'bottle', onHand: 1, reorderAt: 2, low: true }, { item: 'Rice', unit: 'kg', onHand: 12, reorderAt: 5, low: false }],
+        dishes: [{ dish: 'Pempek', cost: 5.6, price: 10, margin: 0.44 }, { dish: 'Siomay', cost: 2.9, price: 8, margin: 0.6375 }, { dish: 'Cilok', cost: 1.8, price: 7.5, margin: 0.76 }],
+        payments: [{ id: 'p1', amount: 23, at: new Date().toISOString(), method: 'bank transfer', reference: 'SARI SIOMAY', payer: 'S Wulandari' }],
+      }, error: null };
+    } },
     channel() { const c = { on() { return c; }, subscribe() { return c; } }; return c; },
     storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },
   }) };

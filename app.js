@@ -21,12 +21,13 @@
     insights: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 6"/>'),
     members: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
     menu: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+    maheera: svg('<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/><path d="M4 20h16"/>'),
   };
   const AREAS = ['Central London', 'North London', 'East London', 'South London', 'West London', 'Outside London'];
   const S = {
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
-    view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
+    view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null, mh: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
@@ -44,7 +45,7 @@
   const fmtDate = (iso, opts) => { try { return new Date(iso).toLocaleString('en-GB', Object.assign({ timeZone: 'Europe/London' }, opts || { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })); } catch { return ''; } };
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
-  let toastT;
+  let toastT, mhSeq = 0;
   // ---------- Instagram reel (reel.js draws it; this is the player and recorder) ----------
   // The overlay manages its own DOM so app redraws never touch the canvas while it plays or records.
   const R = { el: null, assets: null, music: null, ac: null, src: null, raf: 0, start: 0, mode: 'idle', rec: null, file: null, url: '' };
@@ -348,7 +349,7 @@
     clearKitchen(); closeReel(); document.getElementById('leavedlg')?.remove();
     S.draft = null; S.draftBase = null; // unsaved menu changes stay on this phone and come back next time
     S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
-    S.admin = false; S.customers = []; S.custLoaded = false;
+    S.admin = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++;
     S.sb.auth.signOut();
     render(); window.scrollTo({ top: 0 });
     toast(idle ? 'Logged out after 30 quiet minutes. The shortcut and PIN will let you back in.' : 'Logged out of the kitchen.');
@@ -568,10 +569,10 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
-    const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu' };
+    const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
     $('#tabs').className = 'tabs ' + (S.view === 'kitchen' ? 'admin' : 'cust');
     const qty = totals(cartLines()).qty, bump = qty > (S.lastQty || 0);
     S.lastQty = qty;
@@ -1213,6 +1214,7 @@
     if (S.ktab === 'members') return members();
     if (S.ktab === 'menu') return menuEditor();
     if (S.ktab === 'orders') return kOrders();
+    if (S.ktab === 'maheera') return maheera();
     return recap();
   }
   function allOrders() {
@@ -1392,6 +1394,63 @@
     </section>
     <section class="sec"><div class="sec-h"><h3>What customers said</h3></div>
       ${comments.length ? `<div class="list">${comments.map((r) => `<blockquote class="quote">${esc(r.comment)}<cite>${esc(r.name || 'Customer')} · ${'★'.repeat(r.stars || 0)}</cite></blockquote>`).join('')}</div>` : `<div class="empty"><b>No comments yet</b>Customers can rate each dish after you mark their order collected.</div>`}
+    </section>`;
+  }
+  // ---------- Maheera: Kenduri's shared back office, read through Stir's own `maheera` function ----------
+  // The app never holds a Maheera login; the function checks the kitchen admin and reads Stir's rows only.
+  async function loadMaheera() {
+    const seq = ++mhSeq;
+    S.mh = { ...(S.mh || {}), state: 'loading' }; render();
+    let next;
+    try {
+      const { data, error } = await S.sb.functions.invoke('maheera', { body: { action: 'overview' } });
+      if (error) { const st = error.context?.status || 0; next = { state: 'error', why: st === 401 || st === 403 ? 'access' : st === 503 ? 'setup' : 'down' }; }
+      else next = { state: 'ok', data: data || {}, at: Date.now() };
+    } catch (e) { console.error(e); next = { state: 'error', why: 'down' }; }
+    if (seq !== mhSeq || !kitchenOpen()) return; // locked or reloaded meanwhile: drop it
+    S.mh = { ...S.mh, ...next, at: next.at || S.mh.at || 0 }; render();
+  }
+  const mhQty = (n, unit) => `${Math.round((+n || 0) * 100) / 100}${unit ? ` ${esc(unit)}` : ''}`;
+  const mhPct = (m) => (m === null || m === undefined ? '–' : `${Math.round(m * 100)}%`);
+  function maheera() {
+    const m = S.mh || { state: 'loading' }, d = m.data, loading = m.state === 'loading';
+    const head = `<div class="row mh-head"><span class="hint">Read-only, from Maheera, Kenduri’s shared back office.${d && m.at ? ` Updated ${fmtDate(m.at, { hour: 'numeric', minute: '2-digit' })}.` : ''}</span><button class="btn small ghost" data-act="mh-refresh" ${loading ? 'disabled' : ''}>${loading ? 'Loading…' : 'Refresh'}</button></div>`;
+    if (m.state === 'error' && !d) {
+      const [t, why] = { access: ['Maheera wants the kitchen', 'Only an unlocked kitchen can read Maheera. Log out and back in with the PIN.'], setup: ['Maheera isn’t connected yet', 'The maheera function is missing its secrets. The README says which.'] }[m.why] || ['Maheera isn’t answering', 'Orders, menu and the rest of the kitchen are fine. Try again in a minute.'];
+      return head + `<div class="empty mh-err" role="alert">${mascot('sleepy', 64)}<b>${t}</b>${why}<div style="margin-top:12px"><button class="btn small" data-act="mh-refresh">Try again</button></div></div>`;
+    }
+    if (!d) return head + `<p class="hint" role="status">Asking Maheera…</p>` + skeleton();
+    const sh = d.shopping || [], st = d.stock || [], ds = d.dishes || [], pay = d.payments || [];
+    const low = st.filter((s) => s.low).length, toBuy = sh.filter((r) => r.toBuy > 0).length;
+    const owed = pay.reduce((a, p) => a + (+p.amount || 0), 0);
+    const brief = typeof d.brief === 'string' ? d.brief : d.brief?.summary || d.brief?.text || '';
+    return head + `${m.state === 'error' ? `<p class="hint warn" role="alert">Couldn’t refresh. Showing what Maheera said last time.</p>` : ''}
+    ${brief ? `<div class="quote mh-brief">${esc(brief)}</div>` : ''}
+    ${sh.length || st.length || pay.length ? `<div class="tiles mh-tiles">
+      <div class="tile"><small>To buy</small><b>${toBuy}</b><span>${sh.length} ingredient${sh.length === 1 ? '' : 's'} this batch</span></div>
+      <div class="tile"><small>Low stock</small><b>${low}</b><span>${st.length} item${st.length === 1 ? '' : 's'} tracked</span></div>
+      <div class="tile"><small>Payments to match</small><b>${pay.length}</b><span>${money(owed)}</span></div>
+    </div>` : ''}
+    <section class="sec panel mh-sec" id="mh-batch"><div class="sec-h"><h3>This batch</h3><small>${d.batch ? esc(d.batch.title) + (d.batch.date ? ` · ${esc(fmtDate(d.batch.date, { weekday: 'short', day: 'numeric', month: 'short' }))}` : '') : 'shopping list'}</small></div>
+      ${!d.batch ? `<div class="empty"><b>No open batch in Maheera</b>The shopping list lands here once Stir’s batches reach Maheera. Nothing to buy, which makes a change.</div>`
+        : !sh.length ? `<div class="empty"><b>Nothing to buy for this batch</b>Either the recipes aren’t in Maheera yet or the cupboard is impressively full.</div>`
+        : `<div class="tablewrap"><table class="mh-t"><thead><tr><th>Ingredient</th><th class="num">Needed</th><th class="num">On hand</th><th class="num">To buy</th></tr></thead>
+          <tbody>${sh.map((r) => `<tr class="${r.toBuy > 0 ? 'buy' : ''}"><td><b>${esc(r.ingredient)}</b></td><td class="num">${mhQty(r.needed, r.unit)}</td><td class="num">${mhQty(r.onHand, r.unit)}</td><td class="num">${r.toBuy > 0 ? `<b>${mhQty(r.toBuy, r.unit)}</b>` : '–'}</td></tr>`).join('')}</tbody></table></div>`}
+    </section>
+    <section class="sec cols">
+      <div class="panel mh-sec" id="mh-stock"><div class="sec-h"><h3>Stock</h3><small>low first</small></div>
+        ${!st.length ? `<div class="empty"><b>No stock in Maheera yet</b>Levels show up once Stir’s ingredients are in. Anything running low goes to the top.</div>`
+          : `<div class="list mh-list">${st.map((s) => `<div class="mh-row ${s.low ? 'low' : ''}"><span><b>${esc(s.item)}</b>${s.reorderAt !== null && s.reorderAt !== undefined ? `<small>reorder at ${mhQty(s.reorderAt, s.unit)}</small>` : ''}</span><span class="num">${mhQty(s.onHand, s.unit)}${s.low ? ' <span class="pill low">Low</span>' : ''}</span></div>`).join('')}</div>`}
+      </div>
+      <div class="panel mh-sec" id="mh-pay"><div class="sec-h"><h3>Payments to match</h3><small>${pay.length ? money(owed) : 'unmatched'}</small></div>
+        ${!pay.length ? `<div class="empty"><b>Nothing to match</b>Payments Maheera can’t pair with an order show up here. All square for now.</div>`
+          : `<div class="list mh-list">${pay.map((p) => `<div class="mh-row"><span><b>${esc(p.payer || 'Unknown payer')}</b><small>${[p.reference && `ref ${esc(p.reference)}`, p.method && esc(p.method), p.at && esc(fmtDate(p.at))].filter(Boolean).join(' · ')}</small></span><span class="num"><b>${money(p.amount)}</b></span></div>`).join('')}</div>`}
+      </div>
+    </section>
+    <section class="sec panel mh-sec" id="mh-dish"><div class="sec-h"><h3>Dish costs</h3><small>lowest margin first</small></div>
+      ${!ds.length ? `<div class="empty"><b>No dish costs yet</b>Cost to make and margin per dish appear once recipes and prices are in Maheera.</div>`
+        : `<div class="tablewrap"><table class="mh-t"><thead><tr><th>Dish</th><th class="num">Cost to make</th><th class="num">Price</th><th class="num">Margin</th></tr></thead>
+          <tbody>${ds.map((r) => `<tr><td><b>${esc(r.dish)}</b></td><td class="num">${r.cost === null || r.cost === undefined ? '–' : money(r.cost)}</td><td class="num">${r.price ? money(r.price) : '–'}</td><td class="num"><span class="mh-m ${r.margin !== null && r.margin !== undefined && r.margin < 0.5 ? 'thin' : ''}">${mhPct(r.margin)}</span></td></tr>`).join('')}</tbody></table></div>`}
     </section>`;
   }
   function memberStats(c) {
@@ -1878,7 +1937,7 @@
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
       // Orders live on the Joy Card page; "mine" opens it at the orders list.
       const toOrders = b.dataset.v === 'mine';
-      if (S.view === 'kitchen' && b.closest('#tabs')) { S.ktab = b.dataset.v; S.member = null; } else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
+      if (S.view === 'kitchen' && b.closest('#tabs')) { S.ktab = b.dataset.v; S.member = null; if (S.ktab === 'maheera' && (!S.mh || S.mh.state === 'error' || Date.now() - S.mh.at > 5 * 60e3)) loadMaheera(); } else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
       S.enter = true;
       const go = () => {
         render();
@@ -1897,6 +1956,7 @@
     }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
+    else if (a === 'mh-refresh') loadMaheera();
     else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or a long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
     else if (a === 'pin-key') { pinKey(b.dataset.v); }
     else if (a === 'pin-close') { S.pin = null; render(); }
@@ -2016,7 +2076,7 @@
 
   // ---------- boot ----------
   async function onAuth(user) {
-    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
+    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
     restoreForms();
     if (user) {
       S.linkSent = '';
