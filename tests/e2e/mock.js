@@ -69,6 +69,22 @@
       resetPasswordForEmail: async () => ({ data: {}, error: null }),
       updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
     },
+    // The maheera Edge Function. window.__mh: unset = sample data, 'empty' = no Stir data yet, or an HTTP status (502, 503, 403) to fail with.
+    functions: { invoke: async (name, opts) => {
+      window.__mhCalls = (window.__mhCalls || []).concat({ name, body: opts && opts.body });
+      await new Promise((r) => setTimeout(r, window.__mhDelay || 300));
+      const mode = window.__mh;
+      if (typeof mode === 'number') return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: mode } } };
+      if (mode === 'empty') return { data: { at: new Date().toISOString(), batch: null, shopping: [], stock: [], dishes: [], payments: [], brief: null }, error: null };
+      return { data: {
+        at: new Date().toISOString(), brief: { summary: 'Batch closes Tuesday. Buy peanuts and tapioca flour first.' },
+        batch: { ref: 'b-2026-11-a', title: 'Street food, sambal & martabak manis', closesAt: '2026-11-03T21:00:00Z' },
+        shopping: [{ ingredient: 'Tapioca flour', unit: 'g', needed: 4000, onHand: 1500, toBuy: 2500 }, { ingredient: 'Peanuts', unit: 'g', needed: 2000, onHand: 250, toBuy: 1750 }, { ingredient: 'Eggs', unit: 'each', needed: 24, onHand: 30, toBuy: 0 }],
+        stock: [{ item: 'Kecap manis', unit: 'ml', category: 'Sauces', onHand: 600, par: 2000, reorderQty: 2000, low: true }, { item: 'Peanuts', unit: 'g', category: 'Dry goods', onHand: 250, par: 1000, reorderQty: 2000, low: true }, { item: 'Rice', unit: 'g', category: 'Dry goods', onHand: 12000, par: 5000, reorderQty: 10000, low: false }],
+        dishes: [{ dish: 'Martabak manis', price: 9, cost: null, marginPct: null, sold: 0 }, { dish: 'Pempek', price: 10, cost: 5.6, marginPct: 44, sold: 12 }, { dish: 'Siomay', price: 8, cost: 2.9, marginPct: 63.8, sold: 20 }],
+        payments: [{ ref: 'SUJ-7K2QF', method: 'bank_transfer', amount: 23, at: new Date().toISOString() }],
+      }, error: null };
+    } },
     channel() { const c = { on() { return c; }, subscribe() { return c; } }; return c; },
     storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },
   }) };

@@ -31,6 +31,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 | `vendor/supabase.js` | supabase-js 2.45.4, pinned |
 | `supabase/schema.sql` | The full database: tables, row level security, functions, triggers. Mirrors what is live |
 | `supabase/seed.sql` | First menu |
+| `supabase/functions/maheera/` | Edge Function for the kitchen's Maheera tab: checks `is_admin()`, signs in to Neon Auth as Stir, reads a fixed list from Maheera's Data API. The app never holds a Maheera credential |
 | `scripts/build-www.mjs` | Copies the site into `www/` with `?v=<hash>` cache-busting (Pages and Capacitor serve `www/`) |
 | `android/`, `ios/`, `capacitor.config.json` | Capacitor 7 shells, app id `com.stirringupjoy.app` |
 | `tests/e2e/` | Browser tests against a fake Supabase (`mock.js`, data in `seed.js`) |
@@ -38,7 +39,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 ## How the app works
 
 - State lives in one object `S`. `render()` rebuilds `#main` and repaints the overlays (PIN pad, drawer, pay sheet, invoice, save bar). Event handling is delegated: buttons carry `data-act` (clicks), inputs carry `data-d`, `data-m`, `data-w`, `data-f`... (typing).
-- Two views: `customer` (tabs Home, Order, Joy Card, Cook next?) and `kitchen` (Recap, Orders, Cook, Insights, Members, Menu). The kitchen opens only through the hidden shortcut and the kitchen PIN (see `suj-supabase`).
+- Two views: `customer` (tabs Home, Order, Joy Card, Cook next?) and `kitchen` (Recap, Orders, Cook, Insights, Members, Menu, Maheera). The kitchen opens only through the hidden shortcut and the kitchen PIN (see `suj-supabase`).
 - The database is the authority. The browser shows things; Supabase decides what is allowed.
 
 ## Rules that must hold

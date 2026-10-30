@@ -66,6 +66,31 @@ Every page you can edit keeps unsaved work and reminds you about it: **Menu & ba
 ### 6. Before the first batch
 In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick-up times and the **Payment** details (bank account and an optional Monzo/PayPal link), and add dish photos. New orders show the payment details with the order code as reference; customers tap **I've paid** and the kitchen sees "Customer says paid" before confirming.
 
+### Maheera
+**Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only:
+
+- **This batch**: the shopping list for the open batch (ingredient, needed, on hand, to buy).
+- **Stock**: levels, with anything below its par level at the top.
+- **Payments to match**: payments Maheera hasn't paired with an order yet.
+- **Dish costs**: cost to make one portion, price and margin per dish. Dishes not fully costed come first, then the thinnest margins.
+
+Until Stir's data reaches Maheera every section says so. If Maheera can't be reached the tab says that too, and the rest of the kitchen carries on as normal. Logging out (or the 30-minute lock) clears it.
+
+The app never holds a Maheera login. It calls Stir's own Edge Function `maheera` (`supabase/functions/maheera/index.ts`), which checks that the caller is a signed-in kitchen admin (`is_admin()`), signs in to Neon Auth as Stir's Maheera user (staff of Stir only, so Maheera's row level security returns Stir rows only), and reads a fixed list from the Neon Data API: the open batch from `batches`, its `batch_requirements`, `stock_on_hand`, `dish_performance`, unreconciled `payments` and `rpc/daily_brief`. The app can only ask for that bundle; it can't send a query. Neon Auth sign-in sets a session cookie, `get-session` returns the JWT in its `set-auth-jwt` header, and the function keeps it until just before it expires (about 15 minutes).
+
+Deploy it to Stir's Supabase project with the Supabase CLI:
+
+```bash
+supabase secrets set --project-ref mjxdymgsxeyrmgmkcwiu \
+  MAHEERA_AUTH_URL=https://<endpoint>.neonauth.<region>.aws.neon.tech/maheera/auth \
+  MAHEERA_DATA_API_URL=https://<endpoint>.apirest.<region>.aws.neon.tech/maheera/rest/v1 \
+  MAHEERA_STIR_EMAIL=<Stir's Maheera user> \
+  MAHEERA_STIR_PASSWORD=<its password>
+supabase functions deploy maheera --project-ref mjxdymgsxeyrmgmkcwiu
+```
+
+`MAHEERA_AUTH_ORIGIN` is optional: the `Origin` sent to Neon Auth, which must be one of its trusted domains (default `https://rfim.github.io`). Never put the Maheera password in the repo or the app.
+
 ## How the rules are enforced
 
 The browser cannot be trusted, so the database enforces the rules (see `supabase/schema.sql`):
@@ -89,6 +114,7 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
+| `supabase/functions/maheera/` | Edge Function behind the kitchen's Maheera tab (read-only, Stir's rows only) |
 | `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |
 | `scripts/render-reel.mjs` | Renders the Instagram reel offline, frame by frame |
 | `share.js`, `scripts/render-share.mjs`, `og.jpg` | Share cards for WhatsApp and Instagram, and the site's link preview |
