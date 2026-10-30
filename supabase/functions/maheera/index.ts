@@ -7,7 +7,9 @@
 //   3. It reads a fixed list of things from the Neon Data API and returns them in one tidy shape.
 // The client only says which allowed action it wants; it never sends a query, a path or a filter.
 //
-// Secrets (set in Stir's Supabase: Edge Functions -> Secrets):
+// Settings: Edge Function secrets below, or the same values in Stir's Vault (maheera_auth_url,
+// maheera_data_api_url, maheera_service_email, maheera_service_password; see rfim/maheera
+// adapters/01_config.sql). Secrets win when both are set.
 //   MAHEERA_AUTH_URL       Neon Auth base, e.g. https://<endpoint>.neonauth.<region>.aws.neon.tech/maheera/auth
 //   MAHEERA_DATA_API_URL   Neon Data API base, e.g. https://<endpoint>.apirest.<region>.aws.neon.tech/maheera/rest/v1
 //   MAHEERA_STIR_EMAIL     Stir's Maheera service user
@@ -18,8 +20,27 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
-const AUTH_URL = env('MAHEERA_AUTH_URL').replace(/\/+$/, '');
-const DATA_URL = env('MAHEERA_DATA_API_URL').replace(/\/+$/, '');
+
+// Each setting comes from its Edge Function secret if set, otherwise from Stir's Vault through
+// public.kenduri_config(), which only this function's built-in service role key can call.
+async function fromVault(name: string): Promise<string> {
+  const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return '';
+  const res = await fetch(`${url}/rest/v1/rpc/kenduri_config`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_name: name }),
+  }).catch(() => null);
+  if (!res?.ok) return '';
+  const value = await res.json().catch(() => '');
+  return typeof value === 'string' ? value : '';
+}
+const setting = async (secret: string, vault: string) => env(secret) || await fromVault(vault);
+
+const AUTH_URL = (await setting('MAHEERA_AUTH_URL', 'maheera_auth_url')).replace(/\/+$/, '');
+const DATA_URL = (await setting('MAHEERA_DATA_API_URL', 'maheera_data_api_url')).replace(/\/+$/, '');
+const STIR_EMAIL = await setting('MAHEERA_STIR_EMAIL', 'maheera_service_email');
+const STIR_PASSWORD = await setting('MAHEERA_STIR_PASSWORD', 'maheera_service_password');
 const ORIGIN = env('MAHEERA_AUTH_ORIGIN') || 'https://rfim.github.io';
 
 const CORS = {
@@ -56,7 +77,7 @@ async function signIn(): Promise<string> {
   const res = await fetch(`${AUTH_URL}/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-    body: JSON.stringify({ email: env('MAHEERA_STIR_EMAIL'), password: env('MAHEERA_STIR_PASSWORD') }),
+    body: JSON.stringify({ email: STIR_EMAIL, password: STIR_PASSWORD }),
   });
   if (!res.ok) throw new Upstream(`sign-in ${res.status}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
@@ -135,7 +156,7 @@ Deno.serve(async (req) => {
   const { action } = await req.json().catch(() => ({ action: '' }));
   const run = ACTIONS[String(action || 'overview')];
   if (!run) return reply(400, { error: 'action' });
-  if (!AUTH_URL || !DATA_URL || !env('MAHEERA_STIR_EMAIL') || !env('MAHEERA_STIR_PASSWORD')) return reply(503, { error: 'setup' });
+  if (!AUTH_URL || !DATA_URL || !STIR_EMAIL || !STIR_PASSWORD) return reply(503, { error: 'setup' });
 
   try {
     return reply(200, await run());
