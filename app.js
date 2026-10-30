@@ -1416,7 +1416,7 @@
     if ((u === 'g' || u === 'ml') && Math.abs(v) >= 1000) { v /= 1000; u = u === 'g' ? 'kg' : 'L'; }
     return `${Math.round(v * 100) / 100}${u && u !== 'each' ? ` ${esc(u)}` : ''}`;
   }
-  const mhPct = (m) => (m === null || m === undefined ? '–' : `${Math.round(m * 100)}%`);
+  const mhPct = (m) => `${(+m).toFixed(1)}%`; // Maheera sends margin_pct as 0–100 already
   function maheera() {
     const m = S.mh || { state: 'loading' }, d = m.data, loading = m.state === 'loading';
     const head = `<div class="row mh-head"><span class="hint">Read-only, from Maheera, Kenduri’s shared back office.${d && m.at ? ` Updated ${fmtDate(m.at, { hour: 'numeric', minute: '2-digit' })}.` : ''}</span><button class="btn small ghost" data-act="mh-refresh" ${loading ? 'disabled' : ''}>${loading ? 'Loading…' : 'Refresh'}</button></div>`;
@@ -1455,7 +1455,7 @@
     <section class="sec panel mh-sec" id="mh-dish"><div class="sec-h"><h3>Dish costs</h3><small>not costed, then lowest margin</small></div>
       ${!ds.length ? `<div class="empty"><b>No dish costs yet</b>Cost to make and margin per dish appear once recipes and prices are in Maheera.</div>`
         : `<div class="tablewrap"><table class="mh-t"><thead><tr><th>Dish</th><th class="num">Cost to make</th><th class="num">Price</th><th class="num">Margin</th></tr></thead>
-          <tbody>${ds.map((r) => `<tr><td><b>${esc(r.dish)}</b></td><td class="num">${r.cost === null || r.cost === undefined ? '–' : money(r.cost)}</td><td class="num">${r.price ? money(r.price) : '–'}</td><td class="num">${r.margin === null || r.margin === undefined ? '<small class="hint">not costed</small>' : `<span class="mh-m ${r.margin < 0.5 ? 'thin' : ''}">${mhPct(r.margin)}</span>`}</td></tr>`).join('')}</tbody></table></div>`}
+          <tbody>${ds.map((r) => `<tr><td><b>${esc(r.dish)}</b></td><td class="num">${r.cost === null || r.cost === undefined ? '–' : money(r.cost)}</td><td class="num">${r.price ? money(r.price) : '–'}</td><td class="num">${r.marginPct === null || r.marginPct === undefined ? '<small class="hint">not costed</small>' : `<span class="mh-m ${r.marginPct < 50 ? 'thin' : ''}">${mhPct(r.marginPct)}</span>`}</td></tr>`).join('')}</tbody></table></div>`}
     </section>`;
   }
   function memberStats(c) {

@@ -81,7 +81,7 @@
         batch: { ref: 'b-2026-11-a', title: 'Street food, sambal & martabak manis', closesAt: '2026-11-03T21:00:00Z' },
         shopping: [{ ingredient: 'Tapioca flour', unit: 'g', needed: 4000, onHand: 1500, toBuy: 2500 }, { ingredient: 'Peanuts', unit: 'g', needed: 2000, onHand: 250, toBuy: 1750 }, { ingredient: 'Eggs', unit: 'each', needed: 24, onHand: 30, toBuy: 0 }],
         stock: [{ item: 'Kecap manis', unit: 'ml', category: 'Sauces', onHand: 600, par: 2000, reorderQty: 2000, low: true }, { item: 'Peanuts', unit: 'g', category: 'Dry goods', onHand: 250, par: 1000, reorderQty: 2000, low: true }, { item: 'Rice', unit: 'g', category: 'Dry goods', onHand: 12000, par: 5000, reorderQty: 10000, low: false }],
-        dishes: [{ dish: 'Martabak manis', price: 9, cost: null, margin: null, sold: 0 }, { dish: 'Pempek', price: 10, cost: 5.6, margin: 0.44, sold: 12 }, { dish: 'Siomay', price: 8, cost: 2.9, margin: 0.6375, sold: 20 }],
+        dishes: [{ dish: 'Martabak manis', price: 9, cost: null, marginPct: null, sold: 0 }, { dish: 'Pempek', price: 10, cost: 5.6, marginPct: 44, sold: 12 }, { dish: 'Siomay', price: 8, cost: 2.9, marginPct: 63.8, sold: 20 }],
         payments: [{ ref: 'SUJ-7K2QF', method: 'bank_transfer', amount: 23, at: new Date().toISOString() }],
       }, error: null };
     } },

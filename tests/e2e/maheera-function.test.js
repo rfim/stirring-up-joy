@@ -16,7 +16,7 @@ const rows = {
   batches: [{ restaurant_id: R, batch_ref: 'b-2026-11-a', title: 'Street food, sambal & martabak manis', open: true, closes_at: '2026-11-03T21:00:00Z', updated_at: '2026-10-30T10:00:00Z' }],
   batch_requirements: [{ restaurant_id: R, batch_ref: 'b-2026-11-a', ingredient_id: 'i1', ingredient: 'Peanuts', base_unit: 'g', required: 2000, on_hand: 250, shortfall: 1750 }, { restaurant_id: R, batch_ref: 'b-2026-11-a', ingredient_id: 'i2', ingredient: 'Eggs', base_unit: 'each', required: 24, on_hand: 30, shortfall: 0 }],
   stock_on_hand: [{ restaurant_id: R, ingredient_id: 'i1', name: 'Peanuts', base_unit: 'g', category: 'Dry goods', avg_cost: 0.006, par_level: 1000, reorder_qty: 2000, on_hand: 250, value_gbp: 1.5, below_par: true }],
-  dish_performance: [{ restaurant_id: R, item_id: 'martabak', name: 'Martabak manis', category: 'Sweet', price: 9, qty: 0, gross: 0, net: 0, cogs: null, margin_pct: null, avg_stars: null, ratings: 0 }, { restaurant_id: R, item_id: 'pempek', name: 'Pempek', category: 'Street food', price: 10, qty: 12, gross: 120, net: 120, cogs: 67.2, margin_pct: 44, avg_stars: 4.8, ratings: 5 }],
+  dish_performance: [{ restaurant_id: R, item_id: 'martabak', name: 'Martabak manis', category: 'Sweet', price: 9, qty: 0, gross: 0, net: 0, cogs: null, margin_pct: null, avg_stars: null, ratings: 0 }, { restaurant_id: R, item_id: 'pempek', name: 'Pempek', category: 'Street food', price: 10, qty: 12, gross: 120, net: 120, cogs: 41.52, margin_pct: 65.4, avg_stars: 4.8, ratings: 5 }],
   payments: [{ restaurant_id: R, source_ref: 'SUJ-7K2QF', method: 'bank_transfer', amount: 23, paid_at: '2026-10-30T09:00:00Z', reconciled: false }],
 };
 const log = []; let down = false, signIns = 0;
@@ -41,7 +41,7 @@ const [st, d] = await call('Bearer admin');
 console.log('admin ->', st, '| batch', JSON.stringify(d.batch));
 console.log('shopping', JSON.stringify(d.shopping));
 console.log('stock', JSON.stringify(d.stock));
-console.log('dishes', JSON.stringify(d.dishes.map((x) => [x.dish, x.cost && +x.cost.toFixed(2), x.margin])));
+console.log('dishes', JSON.stringify(d.dishes.map((x) => [x.dish, x.cost && +x.cost.toFixed(2), x.marginPct])));
 console.log('payments', JSON.stringify(d.payments), '| brief', JSON.stringify(d.brief));
 console.log('Neon Auth sign-ins for 6 parallel reads:', signIns, '| requests', log.join(' | '));
 log.length = 0; await call('Bearer admin'); console.log('second call reuses the JWT (no new sign-in):', signIns === 1, '| requests', log.length);

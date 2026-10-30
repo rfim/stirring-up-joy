@@ -105,10 +105,10 @@ async function overview() {
     batch: batch ? { ref: str(batch.batch_ref), title: str(batch.title || batch.batch_ref), closesAt: str(batch.closes_at) } : null,
     shopping: needs.map((r) => ({ ingredient: str(r.ingredient), unit: str(r.base_unit), needed: num(r.required) ?? 0, onHand: num(r.on_hand) ?? 0, toBuy: Math.max(0, num(r.shortfall) ?? 0) })),
     stock: stock.map((r) => ({ item: str(r.name), unit: str(r.base_unit), category: str(r.category), onHand: num(r.on_hand) ?? 0, par: num(r.par_level), reorderQty: num(r.reorder_qty), low: r.below_par === true })),
-    // cost to make one portion = cost of goods sold / portions sold; margin_pct is percentage points, null until fully costed
+    // cost to make one portion = cost of goods sold / portions sold; margin_pct is already a percentage (0–100, one decimal), null until every sale is costed
     dishes: dishes.map((r) => {
-      const qty = num(r.qty) ?? 0, cogs = num(r.cogs), margin = num(r.margin_pct);
-      return { dish: str(r.name || r.item_id), price: num(r.price), cost: cogs !== null && qty > 0 ? cogs / qty : null, margin: margin === null ? null : margin / 100, sold: qty };
+      const qty = num(r.qty) ?? 0, cogs = num(r.cogs);
+      return { dish: str(r.name || r.item_id), price: num(r.price), cost: cogs !== null && qty > 0 ? cogs / qty : null, marginPct: num(r.margin_pct), sold: qty };
     }),
     payments: payments.map((r) => ({ ref: str(r.source_ref), method: str(r.method), amount: num(r.amount) ?? 0, at: str(r.paid_at) })),
     brief,
