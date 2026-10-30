@@ -1410,7 +1410,12 @@
     if (seq !== mhSeq || !kitchenOpen()) return; // locked or reloaded meanwhile: drop it
     S.mh = { ...S.mh, ...next, at: next.at || S.mh.at || 0 }; render();
   }
-  const mhQty = (n, unit) => `${Math.round((+n || 0) * 100) / 100}${unit ? ` ${esc(unit)}` : ''}`;
+  // Maheera keeps quantities in base units (g, ml, each); big ones read better as kg and litres.
+  function mhQty(n, unit) {
+    let v = +n || 0, u = unit || '';
+    if ((u === 'g' || u === 'ml') && Math.abs(v) >= 1000) { v /= 1000; u = u === 'g' ? 'kg' : 'L'; }
+    return `${Math.round(v * 100) / 100}${u && u !== 'each' ? ` ${esc(u)}` : ''}`;
+  }
   const mhPct = (m) => (m === null || m === undefined ? '–' : `${Math.round(m * 100)}%`);
   function maheera() {
     const m = S.mh || { state: 'loading' }, d = m.data, loading = m.state === 'loading';
@@ -1431,7 +1436,7 @@
       <div class="tile"><small>Low stock</small><b>${low}</b><span>${st.length} item${st.length === 1 ? '' : 's'} tracked</span></div>
       <div class="tile"><small>Payments to match</small><b>${pay.length}</b><span>${money(owed)}</span></div>
     </div>` : ''}
-    <section class="sec panel mh-sec" id="mh-batch"><div class="sec-h"><h3>This batch</h3><small>${d.batch ? esc(d.batch.title) + (d.batch.date ? ` · ${esc(fmtDate(d.batch.date, { weekday: 'short', day: 'numeric', month: 'short' }))}` : '') : 'shopping list'}</small></div>
+    <section class="sec panel mh-sec" id="mh-batch"><div class="sec-h"><h3>This batch</h3><small>${d.batch ? esc(d.batch.title) + (d.batch.closesAt ? ` · closes ${esc(fmtDate(d.batch.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }))}` : '') : 'shopping list'}</small></div>
       ${!d.batch ? `<div class="empty"><b>No open batch in Maheera</b>The shopping list lands here once Stir’s batches reach Maheera. Nothing to buy, which makes a change.</div>`
         : !sh.length ? `<div class="empty"><b>Nothing to buy for this batch</b>Either the recipes aren’t in Maheera yet or the cupboard is impressively full.</div>`
         : `<div class="tablewrap"><table class="mh-t"><thead><tr><th>Ingredient</th><th class="num">Needed</th><th class="num">On hand</th><th class="num">To buy</th></tr></thead>
@@ -1440,17 +1445,17 @@
     <section class="sec cols">
       <div class="panel mh-sec" id="mh-stock"><div class="sec-h"><h3>Stock</h3><small>low first</small></div>
         ${!st.length ? `<div class="empty"><b>No stock in Maheera yet</b>Levels show up once Stir’s ingredients are in. Anything running low goes to the top.</div>`
-          : `<div class="list mh-list">${st.map((s) => `<div class="mh-row ${s.low ? 'low' : ''}"><span><b>${esc(s.item)}</b>${s.reorderAt !== null && s.reorderAt !== undefined ? `<small>reorder at ${mhQty(s.reorderAt, s.unit)}</small>` : ''}</span><span class="num">${mhQty(s.onHand, s.unit)}${s.low ? ' <span class="pill low">Low</span>' : ''}</span></div>`).join('')}</div>`}
+          : `<div class="list mh-list">${st.map((s) => `<div class="mh-row ${s.low ? 'low' : ''}"><span><b>${esc(s.item)}</b>${s.category || (s.par !== null && s.par !== undefined) ? `<small>${[s.category && esc(s.category), s.par !== null && s.par !== undefined && `par ${mhQty(s.par, s.unit)}`].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="num">${mhQty(s.onHand, s.unit)}${s.low ? ' <span class="pill low">Low</span>' : ''}</span></div>`).join('')}</div>`}
       </div>
       <div class="panel mh-sec" id="mh-pay"><div class="sec-h"><h3>Payments to match</h3><small>${pay.length ? money(owed) : 'unmatched'}</small></div>
         ${!pay.length ? `<div class="empty"><b>Nothing to match</b>Payments Maheera can’t pair with an order show up here. All square for now.</div>`
-          : `<div class="list mh-list">${pay.map((p) => `<div class="mh-row"><span><b>${esc(p.payer || 'Unknown payer')}</b><small>${[p.reference && `ref ${esc(p.reference)}`, p.method && esc(p.method), p.at && esc(fmtDate(p.at))].filter(Boolean).join(' · ')}</small></span><span class="num"><b>${money(p.amount)}</b></span></div>`).join('')}</div>`}
+          : `<div class="list mh-list">${pay.map((p) => `<div class="mh-row"><span><b>${p.ref ? esc(p.ref) : 'No reference'}</b><small>${[p.method && esc(p.method.replace(/_/g, ' ')), p.at && esc(fmtDate(p.at))].filter(Boolean).join(' · ')}</small></span><span class="num"><b>${money(p.amount)}</b></span></div>`).join('')}</div>`}
       </div>
     </section>
-    <section class="sec panel mh-sec" id="mh-dish"><div class="sec-h"><h3>Dish costs</h3><small>lowest margin first</small></div>
+    <section class="sec panel mh-sec" id="mh-dish"><div class="sec-h"><h3>Dish costs</h3><small>not costed, then lowest margin</small></div>
       ${!ds.length ? `<div class="empty"><b>No dish costs yet</b>Cost to make and margin per dish appear once recipes and prices are in Maheera.</div>`
         : `<div class="tablewrap"><table class="mh-t"><thead><tr><th>Dish</th><th class="num">Cost to make</th><th class="num">Price</th><th class="num">Margin</th></tr></thead>
-          <tbody>${ds.map((r) => `<tr><td><b>${esc(r.dish)}</b></td><td class="num">${r.cost === null || r.cost === undefined ? '–' : money(r.cost)}</td><td class="num">${r.price ? money(r.price) : '–'}</td><td class="num"><span class="mh-m ${r.margin !== null && r.margin !== undefined && r.margin < 0.5 ? 'thin' : ''}">${mhPct(r.margin)}</span></td></tr>`).join('')}</tbody></table></div>`}
+          <tbody>${ds.map((r) => `<tr><td><b>${esc(r.dish)}</b></td><td class="num">${r.cost === null || r.cost === undefined ? '–' : money(r.cost)}</td><td class="num">${r.price ? money(r.price) : '–'}</td><td class="num">${r.margin === null || r.margin === undefined ? '<small class="hint">not costed</small>' : `<span class="mh-m ${r.margin < 0.5 ? 'thin' : ''}">${mhPct(r.margin)}</span>`}</td></tr>`).join('')}</tbody></table></div>`}
     </section>`;
   }
   function memberStats(c) {

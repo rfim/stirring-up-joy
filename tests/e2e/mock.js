@@ -77,12 +77,12 @@
       if (typeof mode === 'number') return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: mode } } };
       if (mode === 'empty') return { data: { at: new Date().toISOString(), batch: null, shopping: [], stock: [], dishes: [], payments: [], brief: null }, error: null };
       return { data: {
-        at: new Date().toISOString(), brief: { summary: 'Batch cooks Thursday. Buy peanuts and tapioca flour first.' },
-        batch: { id: 'mb-1', title: 'Street food, sambal & martabak manis', date: '2026-11-05', status: 'open' },
-        shopping: [{ ingredient: 'Tapioca flour', unit: 'kg', needed: 4, onHand: 1.5, toBuy: 2.5 }, { ingredient: 'Peanuts', unit: 'kg', needed: 2, onHand: 0.25, toBuy: 1.75 }, { ingredient: 'Mackerel', unit: 'kg', needed: 3, onHand: 3, toBuy: 0 }],
-        stock: [{ item: 'Peanuts', unit: 'kg', onHand: 0.25, reorderAt: 1, low: true }, { item: 'Kecap manis', unit: 'bottle', onHand: 1, reorderAt: 2, low: true }, { item: 'Rice', unit: 'kg', onHand: 12, reorderAt: 5, low: false }],
-        dishes: [{ dish: 'Pempek', cost: 5.6, price: 10, margin: 0.44 }, { dish: 'Siomay', cost: 2.9, price: 8, margin: 0.6375 }, { dish: 'Cilok', cost: 1.8, price: 7.5, margin: 0.76 }],
-        payments: [{ id: 'p1', amount: 23, at: new Date().toISOString(), method: 'bank transfer', reference: 'SARI SIOMAY', payer: 'S Wulandari' }],
+        at: new Date().toISOString(), brief: { summary: 'Batch closes Tuesday. Buy peanuts and tapioca flour first.' },
+        batch: { ref: 'b-2026-11-a', title: 'Street food, sambal & martabak manis', closesAt: '2026-11-03T21:00:00Z' },
+        shopping: [{ ingredient: 'Tapioca flour', unit: 'g', needed: 4000, onHand: 1500, toBuy: 2500 }, { ingredient: 'Peanuts', unit: 'g', needed: 2000, onHand: 250, toBuy: 1750 }, { ingredient: 'Eggs', unit: 'each', needed: 24, onHand: 30, toBuy: 0 }],
+        stock: [{ item: 'Kecap manis', unit: 'ml', category: 'Sauces', onHand: 600, par: 2000, reorderQty: 2000, low: true }, { item: 'Peanuts', unit: 'g', category: 'Dry goods', onHand: 250, par: 1000, reorderQty: 2000, low: true }, { item: 'Rice', unit: 'g', category: 'Dry goods', onHand: 12000, par: 5000, reorderQty: 10000, low: false }],
+        dishes: [{ dish: 'Martabak manis', price: 9, cost: null, margin: null, sold: 0 }, { dish: 'Pempek', price: 10, cost: 5.6, margin: 0.44, sold: 12 }, { dish: 'Siomay', price: 8, cost: 2.9, margin: 0.6375, sold: 20 }],
+        payments: [{ ref: 'SUJ-7K2QF', method: 'bank_transfer', amount: 23, at: new Date().toISOString() }],
       }, error: null };
     } },
     channel() { const c = { on() { return c; }, subscribe() { return c; } }; return c; },

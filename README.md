@@ -70,13 +70,13 @@ In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick
 **Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only:
 
 - **This batch**: the shopping list for the open batch (ingredient, needed, on hand, to buy).
-- **Stock**: levels, with anything at or under its reorder level at the top.
+- **Stock**: levels, with anything below its par level at the top.
 - **Payments to match**: payments Maheera hasn't paired with an order yet.
-- **Dish costs**: cost to make, price and margin per dish, thinnest margin first.
+- **Dish costs**: cost to make one portion, price and margin per dish. Dishes not fully costed come first, then the thinnest margins.
 
 Until Stir's data reaches Maheera every section says so. If Maheera can't be reached the tab says that too, and the rest of the kitchen carries on as normal. Logging out (or the 30-minute lock) clears it.
 
-The app never holds a Maheera login. It calls Stir's own Edge Function `maheera` (`supabase/functions/maheera/index.ts`), which checks that the caller is a signed-in kitchen admin (`is_admin()`), signs in to Neon Auth as Stir's Maheera user (staff of Stir only, so Maheera's row level security returns Stir rows only), and reads a fixed list from the Neon Data API: `batches`, `batch_requirements` (open batch), `stock_on_hand`, `dish_performance`, `payments` (not yet reconciled) and `rpc/daily_brief`. The app can only ask for that bundle; it can't send a query. Maheera's column names are mapped in one place (the "shaping" part of the function), so a renamed column is a one-line fix there.
+The app never holds a Maheera login. It calls Stir's own Edge Function `maheera` (`supabase/functions/maheera/index.ts`), which checks that the caller is a signed-in kitchen admin (`is_admin()`), signs in to Neon Auth as Stir's Maheera user (staff of Stir only, so Maheera's row level security returns Stir rows only), and reads a fixed list from the Neon Data API: the open batch from `batches`, its `batch_requirements`, `stock_on_hand`, `dish_performance`, unreconciled `payments` and `rpc/daily_brief`. The app can only ask for that bundle; it can't send a query. Neon Auth sign-in sets a session cookie, `get-session` returns the JWT in its `set-auth-jwt` header, and the function keeps it until just before it expires (about 15 minutes).
 
 Deploy it to Stir's Supabase project with the Supabase CLI:
 
@@ -89,7 +89,7 @@ supabase secrets set --project-ref mjxdymgsxeyrmgmkcwiu \
 supabase functions deploy maheera --project-ref mjxdymgsxeyrmgmkcwiu
 ```
 
-`MAHEERA_ORIGIN` is optional: an origin Neon Auth trusts, sent on sign-in (default `https://rfim.github.io`). Never put the Maheera password in the repo or the app.
+`MAHEERA_AUTH_ORIGIN` is optional: the `Origin` sent to Neon Auth, which must be one of its trusted domains (default `https://rfim.github.io`). Never put the Maheera password in the repo or the app.
 
 ## How the rules are enforced
 

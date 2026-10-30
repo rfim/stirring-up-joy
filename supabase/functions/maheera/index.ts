@@ -12,14 +12,15 @@
 //   MAHEERA_DATA_API_URL   Neon Data API base, e.g. https://<endpoint>.apirest.<region>.aws.neon.tech/maheera/rest/v1
 //   MAHEERA_STIR_EMAIL     Stir's Maheera service user
 //   MAHEERA_STIR_PASSWORD  its password
-//   MAHEERA_ORIGIN         optional: an origin Neon Auth trusts, sent on sign-in (default https://rfim.github.io)
+//   MAHEERA_AUTH_ORIGIN    optional: the Origin sent to Neon Auth, registered there as a trusted domain
+//                          (default https://rfim.github.io)
 // SUPABASE_URL and SUPABASE_ANON_KEY are provided by Supabase.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const AUTH_URL = env('MAHEERA_AUTH_URL').replace(/\/+$/, '');
 const DATA_URL = env('MAHEERA_DATA_API_URL').replace(/\/+$/, '');
-const ORIGIN = env('MAHEERA_ORIGIN') || 'https://rfim.github.io';
+const ORIGIN = env('MAHEERA_AUTH_ORIGIN') || 'https://rfim.github.io';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*', // safe: access needs the caller's bearer token, never a cookie
@@ -29,7 +30,11 @@ const CORS = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
-// ---------- Neon Auth: sign in as Stir, keep the JWT until a minute before it expires ----------
+class Upstream extends Error {}
+
+// ---------- Neon Auth (managed Better Auth): sign in as Stir, keep the JWT until just before it expires ----------
+// Sign-in returns a session cookie; /get-session with that cookie hands back the JWT in the set-auth-jwt header.
+// JWTs last about 15 minutes.
 let cached: { jwt: string; exp: number } | null = null;
 
 function jwtExp(jwt: string): number {
@@ -38,128 +43,77 @@ function jwtExp(jwt: string): number {
     return (JSON.parse(atob(p + '='.repeat((4 - (p.length % 4)) % 4))).exp || 0) * 1000;
   } catch { return 0; }
 }
-const cookiesOf = (res: Response) =>
-  (res.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).filter(Boolean).join('; ');
 
-async function maheeraJwt(): Promise<string> {
-  if (cached && Date.now() < cached.exp - 60_000) return cached.jwt;
+// Parallel reads share one sign-in instead of each starting their own.
+let signingIn: Promise<string> | null = null;
+function maheeraJwt(): Promise<string> {
+  if (cached && Date.now() < cached.exp - 60_000) return Promise.resolve(cached.jwt);
   cached = null;
-  // Neon Auth (Better Auth): email sign-in sets a session cookie; the JWT comes from /token
-  // (or the set-auth-jwt header). The JWT is what the Data API accepts.
-  const signIn = await fetch(`${AUTH_URL}/sign-in/email`, {
+  return (signingIn ??= signIn().finally(() => { signingIn = null; }));
+}
+
+async function signIn(): Promise<string> {
+  const res = await fetch(`${AUTH_URL}/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
     body: JSON.stringify({ email: env('MAHEERA_STIR_EMAIL'), password: env('MAHEERA_STIR_PASSWORD') }),
   });
-  if (!signIn.ok) throw new Upstream(`sign-in ${signIn.status}`);
-  const body = await signIn.json().catch(() => ({}));
-  const cookie = cookiesOf(signIn);
-  let jwt = signIn.headers.get('set-auth-jwt') || '';
-  if (!jwt) {
-    const headers: Record<string, string> = { Origin: ORIGIN };
-    if (cookie) headers.Cookie = cookie;
-    if (body?.token) headers.Authorization = `Bearer ${body.token}`;
-    const tok = await fetch(`${AUTH_URL}/token`, { headers });
-    if (!tok.ok) throw new Upstream(`token ${tok.status}`);
-    jwt = (await tok.json().catch(() => ({})))?.token || tok.headers.get('set-auth-jwt') || '';
-  }
-  if (!jwt) throw new Upstream('no jwt');
+  if (!res.ok) throw new Upstream(`sign-in ${res.status}`);
+  const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  if (!cookie) throw new Upstream('sign-in: no session cookie');
+  const session = await fetch(`${AUTH_URL}/get-session`, { headers: { Cookie: cookie, Origin: ORIGIN } });
+  const jwt = session.headers.get('set-auth-jwt') || '';
+  if (!session.ok || !jwt) throw new Upstream(`get-session ${session.status}`);
   cached = { jwt, exp: jwtExp(jwt) || Date.now() + 10 * 60_000 };
   return jwt;
 }
 
-class Upstream extends Error {}
-
 // ---------- Neon Data API: fixed reads only ----------
-// Paths are written here, never taken from the request. Where a filter names a column Maheera may
-// not have, the read falls back to the unfiltered path and the filter runs below in code.
-async function read(path: string, fallback?: string, retried = false): Promise<Record<string, unknown>[]> {
+// Every path is written here, never taken from the request. Maheera's row level security
+// already limits each row to Stir, so no restaurant filter is needed.
+type Row = Record<string, unknown>;
+async function call(path: string, init: RequestInit = {}, retried = false): Promise<unknown> {
   const jwt = await maheeraJwt();
-  const res = await fetch(`${DATA_URL}/${path}`, { headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/json' } });
-  if (res.status === 401 && !retried) { cached = null; return read(path, fallback, true); }
-  if (res.status === 400 && fallback) return read(fallback, undefined, retried);
-  if (res.status === 404) return []; // a view that isn't there yet reads as empty, not as an outage
+  const res = await fetch(`${DATA_URL}/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${jwt}`, Accept: 'application/json' } });
+  if (res.status === 401 && !retried) { cached = null; return call(path, init, true); }
   if (!res.ok) throw new Upstream(`${path.split('?')[0]} ${res.status}`);
-  const data = await res.json();
-  return Array.isArray(data) ? data : data ? [data] : [];
+  return res.json();
 }
-async function rpc(name: string): Promise<unknown> {
-  const jwt = await maheeraJwt();
-  const res = await fetch(`${DATA_URL}/rpc/${name}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{}',
-  });
-  if (!res.ok) return null; // the brief is a nice-to-have; the tab still works without it
-  return res.json().catch(() => null);
-}
+const read = async (path: string) => { const d = await call(path); return (Array.isArray(d) ? d : []) as Row[]; };
+const londonDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 
 // ---------- shaping: Maheera's rows -> what the tab shows ----------
-type Row = Record<string, unknown>;
-const pick = (r: Row, ...keys: string[]) => { for (const k of keys) if (r[k] !== undefined && r[k] !== null && r[k] !== '') return r[k]; return null; };
 const num = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(+v) ? null : +v);
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v)).slice(0, 200);
 
-const OPEN = ['open', 'planned', 'planning', 'active', 'cooking', 'in_progress', 'draft'];
-function openBatch(rows: Row[]): Row | null {
-  const open = rows.filter((b) => !b.closed_at && !b.completed_at && OPEN.includes(String(b.status ?? 'open').toLowerCase()));
-  const when = (b: Row) => String(pick(b, 'cook_date', 'cooks_on', 'date', 'starts_on', 'created_at') ?? '');
-  return open.sort((a, b) => when(a).localeCompare(when(b)))[0] ?? null;
-}
-
 async function overview() {
-  const batches = await read('batches?select=*');
-  const batch = openBatch(batches);
-  const bid = batch ? encodeURIComponent(String(batch.id)) : '';
-  const [needs, stock, dishes, payments, brief] = await Promise.all([
-    batch ? read(`batch_requirements?select=*&batch_id=eq.${bid}`, 'batch_requirements?select=*') : Promise.resolve([]),
-    read('stock_on_hand?select=*'),
-    read('dish_performance?select=*'),
-    read('payments?select=*&reconciled=is.false', 'payments?select=*'),
-    rpc('daily_brief'),
+  const [open, stock, dishes, payments] = await Promise.all([
+    read('batches?select=restaurant_id,batch_ref,title,closes_at&open=eq.true&order=updated_at.desc&limit=1'),
+    read('stock_on_hand?select=restaurant_id,name,base_unit,category,par_level,reorder_qty,on_hand,below_par&order=below_par.desc,name.asc'),
+    read('dish_performance?select=item_id,name,price,qty,cogs,margin_pct&order=margin_pct.asc.nullsfirst'),
+    read('payments?select=source_ref,method,amount,paid_at&reconciled=eq.false&order=paid_at.desc&limit=100'),
   ]);
+  const batch = open[0] ?? null;
+  const needs = batch ? await read(`batch_requirements?select=ingredient,base_unit,required,on_hand,shortfall&batch_ref=eq.${encodeURIComponent(String(batch.batch_ref))}&order=shortfall.desc,ingredient.asc`) : [];
+  // daily_brief wants the restaurant; any of Stir's rows carries it. The brief is a nice-to-have.
+  const restaurant = batch?.restaurant_id ?? stock[0]?.restaurant_id;
+  const brief = restaurant
+    ? await call('rpc/daily_brief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_restaurant: restaurant, p_day: londonDay() }) }).catch(() => null)
+    : null;
   return {
     at: new Date().toISOString(),
-    batch: batch ? { id: str(batch.id), title: str(pick(batch, 'title', 'name', 'label', 'code') ?? batch.id), date: str(pick(batch, 'cook_date', 'cooks_on', 'date', 'starts_on')), status: str(batch.status) } : null,
-    shopping: needs
-      .filter((r) => !batch || r.batch_id === undefined || String(r.batch_id) === String(batch.id))
-      .map((r) => {
-        const needed = num(pick(r, 'qty_needed', 'needed', 'required_qty', 'quantity_needed', 'required')) ?? 0;
-        const onHand = num(pick(r, 'qty_on_hand', 'on_hand', 'stock_on_hand', 'in_stock')) ?? 0;
-        const toBuy = num(pick(r, 'qty_to_buy', 'to_buy', 'shortfall', 'shortage')) ?? Math.max(0, needed - onHand);
-        return { ingredient: str(pick(r, 'ingredient_name', 'ingredient', 'item_name', 'name')), unit: str(pick(r, 'unit', 'uom')), needed, onHand, toBuy };
-      })
-      .sort((a, b) => b.toBuy - a.toBuy || a.ingredient.localeCompare(b.ingredient)),
-    stock: stock
-      .map((r) => {
-        const onHand = num(pick(r, 'qty_on_hand', 'on_hand', 'quantity', 'qty')) ?? 0;
-        const reorderAt = num(pick(r, 'reorder_level', 'reorder_point', 'par_level', 'min_qty'));
-        const low = r.is_low === true || r.low === true || (reorderAt !== null ? onHand <= reorderAt : onHand <= 0);
-        return { item: str(pick(r, 'item_name', 'ingredient_name', 'name', 'ingredient', 'item')), unit: str(pick(r, 'unit', 'uom')), onHand, reorderAt, low };
-      })
-      .sort((a, b) => Number(b.low) - Number(a.low) || a.item.localeCompare(b.item)),
-    dishes: dishes
-      .map((r) => {
-        const cost = num(pick(r, 'unit_cost', 'cost_to_make', 'cost_per_portion', 'cogs_per_unit', 'cost'));
-        const price = num(pick(r, 'price', 'unit_price', 'sell_price', 'avg_price'));
-        let margin = num(pick(r, 'margin_pct', 'gross_margin_pct', 'margin'));
-        if (margin !== null && Math.abs(margin) > 1.5) margin = margin / 100; // 62 -> 0.62
-        if (margin === null && cost !== null && price) margin = (price - cost) / price;
-        return { dish: str(pick(r, 'dish_name', 'product_name', 'name', 'dish')), cost, price, margin, sold: num(pick(r, 'units_sold', 'qty_sold', 'sold')) };
-      })
-      .sort((a, b) => (a.margin ?? 9) - (b.margin ?? 9)),
-    payments: payments
-      .filter((r) => r.reconciled !== true && !r.reconciled_at && !r.matched_at && !['reconciled', 'matched'].includes(String(r.status ?? '').toLowerCase()))
-      .map((r) => ({
-        id: str(r.id), amount: num(pick(r, 'amount', 'amount_gbp', 'total')) ?? 0,
-        at: str(pick(r, 'received_at', 'paid_at', 'booked_at', 'created_at')),
-        method: str(pick(r, 'method', 'channel', 'source')), reference: str(pick(r, 'reference', 'ref', 'description', 'memo')),
-        payer: str(pick(r, 'payer_name', 'payer', 'counterparty', 'from_name')),
-      }))
-      .sort((a, b) => b.at.localeCompare(a.at))
-      .slice(0, 100),
+    batch: batch ? { ref: str(batch.batch_ref), title: str(batch.title || batch.batch_ref), closesAt: str(batch.closes_at) } : null,
+    shopping: needs.map((r) => ({ ingredient: str(r.ingredient), unit: str(r.base_unit), needed: num(r.required) ?? 0, onHand: num(r.on_hand) ?? 0, toBuy: Math.max(0, num(r.shortfall) ?? 0) })),
+    stock: stock.map((r) => ({ item: str(r.name), unit: str(r.base_unit), category: str(r.category), onHand: num(r.on_hand) ?? 0, par: num(r.par_level), reorderQty: num(r.reorder_qty), low: r.below_par === true })),
+    // cost to make one portion = cost of goods sold / portions sold; margin_pct is percentage points, null until fully costed
+    dishes: dishes.map((r) => {
+      const qty = num(r.qty) ?? 0, cogs = num(r.cogs), margin = num(r.margin_pct);
+      return { dish: str(r.name || r.item_id), price: num(r.price), cost: cogs !== null && qty > 0 ? cogs / qty : null, margin: margin === null ? null : margin / 100, sold: qty };
+    }),
+    payments: payments.map((r) => ({ ref: str(r.source_ref), method: str(r.method), amount: num(r.amount) ?? 0, at: str(r.paid_at) })),
     brief,
   };
 }
-
 const ACTIONS: Record<string, () => Promise<unknown>> = { overview };
 
 Deno.serve(async (req) => {
