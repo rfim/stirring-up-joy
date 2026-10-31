@@ -537,6 +537,9 @@
   }
   function renderAccount() {
     const el = $('#acct');
+    // Maheera & insights: one glowing mark at the top left, kitchen only.
+    const mb = $('#mhbtn'), mOn = S.view === 'kitchen' && kitchenOpen() && !S.noConfig;
+    mb.hidden = !mOn; if (mOn) { mb.innerHTML = KICONS.maheera; mb.setAttribute('aria-pressed', String(S.ktab === 'maheera' || S.ktab === 'insights')); }
     if (S.noConfig) { el.innerHTML = ''; return; }
     const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Logs out after 30 minutes without a tap. Tap to log out now." aria-label="Log out of the kitchen"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span><span class="kt-out">Log out</span></button>` : '';
     el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
@@ -597,7 +600,7 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['maheera', 'Maheera & insights'], ['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['members', 'Customers'], ['menu', 'Menu & batch']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['members', 'Customers'], ['menu', 'Menu & batch']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
@@ -995,6 +998,8 @@
   function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" decoding="sync">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
   // ---------- the kitchen takes an order for a customer (phone, stall, WhatsApp) ----------
   // Their number finds their Joy Card, or the server starts one, so the stamp is theirs, not the kitchen's.
+  // UK mobiles read as +44 7700 900123; anything else is shown as typed.
+  const fmtPhone = (p) => { const k = phoneKey(p); return /^447\d{9}$/.test(k) ? `+44 ${k.slice(2, 6)} ${k.slice(6)}` : String(p || '').trim(); };
   const phoneKey = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
   const forCustomer = () => kitchenOpen() && (S.form.forWho !== 'me' || S.authUser?.email === KITCHEN_EMAIL);
   const socialKey = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
@@ -1902,20 +1907,20 @@
       <span class="dr-avatar big" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
       <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
         <span>${esc(c.email || '')}</span>
-        <span>${esc(c.phone || 'No WhatsApp number yet')}</span>
-        ${c.phone2 ? `<span>Other phone: ${esc(c.phone2)}</span>` : ''}
+        <span class="mem-ph">${c.phone ? esc(fmtPhone(c.phone)) : 'No WhatsApp number yet'}</span>
+        ${c.phone2 ? `<span class="mem-ph">Other phone: ${esc(fmtPhone(c.phone2))}</span>` : ''}
         ${c.social ? `<span>${esc(c.social)}</span>` : ''}
         ${addrText(c.address) ? `<span>${esc(addrText(c.address))}</span>` : ''}
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
         <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
       </div>
-      <div class="row"><button class="btn ok" data-act="msg-open" data-c="${esc(c.id)}">Message</button><button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
+      <div class="mem-acts"><button class="btn ok" data-act="msg-open" data-c="${esc(c.id)}">Message</button><button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
     </section>
     <div class="tiles sec">
       <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.length - live.length} cancelled</span></div>
       <div class="tile"><small>Spent</small><b>${money(spent)}</b><span>${money(paidSum)} paid</span></div>
       <div class="tile"><small>Avg order</small><b>${money(live.length ? spent / live.length : 0)}</b><span>after deals</span></div>
-      <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamps all time</span></div>
+      <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamp${k.stamps === 1 ? '' : 's'} all time</span></div>
     </div>
     <section class="sec dr-joy mem-joy">
       <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
