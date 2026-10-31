@@ -61,10 +61,10 @@
       for (let i = 0; i < n; i++) {
         const cx = x + 56 + gap * (i % cols) + gap / 2, cy = y + 340 + Math.floor(i / cols) * 130;
         if (i < d.stamps) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); if (a.logo) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r - 6, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(a.logo, cx - r + 6, cy - r + 6, (r - 6) * 2, (r - 6) * 2); ctx.restore(); } }
-        else { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.setLineDash([12, 9]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); if (i === n - 1) k.text(ctx, 'FREE', cx, cy + 2, { size: r * 0.55, font: k.DISPLAY, color: '#fff', align: 'center', base: 'middle' }); }
+        else { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.setLineDash([12, 9]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); if (i === n - 1) k.text(ctx, 'SURPRISE', cx, cy + 2, { size: r * 0.3, font: k.DISPLAY, color: '#fff', align: 'center', base: 'middle' }); }
       }
       k.text(ctx, `${d.stamps} of ${n} stamps.`, 64, 940, { size: 84, font: k.DISPLAY, color: k.C.ink });
-      k.text(ctx, d.left > 0 ? `${d.left} more to ${d.reward}.` : `${d.reward[0].toUpperCase() + d.reward.slice(1)}, earned.`, 64, 1010, { size: 38, weight: 800, maxW: W - 128 });
+      k.text(ctx, d.left > 0 ? `${d.left} more to ${d.reward}.` : 'A surprise, earned.', 64, 1010, { size: 38, weight: 800, maxW: W - 128 });
       k.chip(ctx, 'Loyalty, rewarded in sambal.', 64, 1060, { bg: 'rgba(255,255,255,.92)', color: k.C.ink, size: 34 });
     },
     // "Dinner's sorted": what someone just ordered, minus anything private (no code, price or phone).
