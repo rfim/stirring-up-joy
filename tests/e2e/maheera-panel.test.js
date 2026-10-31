@@ -16,6 +16,10 @@ async function open(init = '', opts = devices['iPhone 13']) {
   await p.click('[data-act=view][data-v=kitchen]'); await p.waitForTimeout(300);
   return p;
 }
+// The vendored file is the released one: its hash matches the SRI in the README (rfim/maheera docs/embed.md).
+{ const sri = 'sha384-' + require('crypto').createHash('sha384').update(fs.readFileSync(__dirname + '/../../vendor/maheera-panel.js')).digest('base64');
+  const readme = (fs.readFileSync(__dirname + '/../../README.md', 'utf8').match(/sha384-[A-Za-z0-9+/=]+/) || [])[0];
+  console.log('vendored panel SRI:', sri, '| matches README:', sri === readme); }
 const shadow = (p, sel) => p.evaluate((s) => [...(document.querySelector('maheera-panel')?.shadowRoot?.querySelectorAll(s) || [])].map((e) => e.textContent.trim()), sel);
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
@@ -40,6 +44,7 @@ console.log('called:', JSON.stringify(await p.evaluate(() => window.__mhpCalls))
 console.log('header name:', (await shadow(p, '.name, .title, h2')).slice(0, 1).join(''), '| tabs:', (await shadow(p, '[role=tab]')).join(' | '));
 console.log('accent (light):', await p.evaluate(() => document.querySelector('maheera-panel').theme?.light?.accent || JSON.stringify(document.querySelector('maheera-panel').theme).slice(0, 80)));
 console.log('phone scrolls sideways:', await wide(p));
+console.log('press and pill easing in the panel (no overshoot):', await p.evaluate(() => { const r = document.querySelector('maheera-panel').shadowRoot.querySelector('.mh'); return r ? getComputedStyle(r).getPropertyValue('--mh-ease-settle').trim() : 'no .mh'; }));
 console.log('panel version:', await p.evaluate(() => window.MaheeraPanel && window.MaheeraPanel.version), '| busy hours shown (heatmap is [] for Stir):', (await shadow(p, '.mh-terraces')).length);
 // The font kit is linked in the page (an @font-face inside the shadow root would not apply) and the panel's text uses it.
 console.log('font kit links after the Maheera tab opens:', await fontLinks(p), '| in <head>:', await p.evaluate(() => !!document.head.querySelector('link[href*="vendor/maheera-fonts/fonts.css"]')), '| Inter loaded:', await p.evaluate(async () => { await document.fonts.ready; await document.fonts.load('14px Inter'); return document.fonts.check('14px Inter') && [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Inter' && f.status === 'loaded'); }),
