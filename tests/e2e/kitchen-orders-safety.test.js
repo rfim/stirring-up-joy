@@ -7,10 +7,10 @@ const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1')}catch(e){}`;
 const URL = 'http://localhost:8765/?as=admin&orders=1&alg=1&claimed=1';
-async function open(b, opts, errs) {
+async function open(b, opts, errs, extra = '') {
   const ctx = await b.newContext(opts); await ctx.addInitScript(KIT);
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
-  await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock + extra }));
   await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await p.goto(URL); await p.waitForTimeout(1200);
   await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
@@ -98,10 +98,26 @@ async function open(b, opts, errs) {
   console.log('no reason:', await toastText(), '| focus on:', await p.evaluate(() => document.activeElement?.dataset?.ed), '| sent:', (await p.evaluate(() => (window.__edits || []).length)) - rpcs);
   await p.locator('#editdlg .pin-card').screenshot({ path: `${OUT}/kitchen-orders-edit-reason.png` });
   await p.fill('[data-ed=why]', 'Diskon'); await p.click('[data-ed-act=inc][data-i="0"]'); await p.click('[data-ed-act=save]'); await p.waitForTimeout(600);
-  console.log('saved:', await toastText(), '| db:', JSON.stringify(await p.evaluate((c) => { const o = window.__db.orders.find((x) => x.code === c); return [o.adjust, o.adjust_reason]; }, c6)));
+  console.log('saved:', await toastText(), '| db:', JSON.stringify(await p.evaluate((c) => { const o = window.__db.orders.find((x) => x.code === c); return [o.adjust, o.adjust_reason, o.total, o.lines.map((l) => l.qty + 'x' + l.id + '@' + l.price).join(' ')]; }, c6)));
   await p.waitForTimeout(7200);
   await p.screenshot({ path: `${OUT}/kitchen-orders-phone.png` });
   await ctx.close();
+
+  // Posted order with postage still to set: tag on the card, a bar that jumps to it, a warning in Record payment; setting the box clears them
+  { const POST = `;(() => { const o = window.__db.orders.find((x) => x.status === 'new'); Object.assign(o, { fulfilment: 'post', post_size: 'tbc', post_fee: 0, pickup_id: 'post', pickup: 'Post · E1 1AA', address: { line1: '1 Brick Lane', city: 'London', postcode: 'E1 1AA', note: 'Royal Mail Tracked please' } }); })();`;
+    const { ctx: c, p: q } = await open(b, { ...devices['iPhone 13'] }, errs, POST);
+    const tc = await q.locator('.order:has(.k-tag.tbc)').locator('.h .code').innerText();
+    console.log('postage bar:', (await q.locator('.k-tbc-bar b').innerText()), '| codes:', (await q.locator('.k-tbc-codes').innerText()), '| tag on', tc);
+    await q.fill('#k-q', 'tom'); await q.click('.k-tbc-codes [data-act=k-jump]'); await q.waitForTimeout(700);
+    const box = await q.locator(`.order:has-text("${tc}")`).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { shown: !!e.offsetParent, top: Math.round(r.top) }; });
+    console.log('jump clears search and shows card:', box.shown, '| card top in view:', box.top >= 0 && box.top < 400, '| search now:', JSON.stringify(await q.inputValue('#k-q')));
+    await q.locator(`.order:has-text("${tc}") [data-act=pay-open]`).click(); await q.waitForTimeout(200);
+    console.log('pay sheet warns:', await q.locator('#paysheet .post-warn').innerText());
+    await q.screenshot({ path: `${OUT}/kitchen-orders-postage-pay.png` });
+    await q.click('[data-act=pay-close]'); await q.waitForTimeout(150);
+    await q.selectOption(`.order:has-text("${tc}") select[data-act-change=postsize]`, 'medium'); await q.waitForTimeout(600);
+    console.log('after Medium box: tag', await q.locator('.k-tag.tbc').count(), '| bar', await q.locator('.k-tbc-bar').count(), '| db', JSON.stringify(await q.evaluate((cd) => { const o = window.__db.orders.find((x) => x.code === cd); return [o.post_size, o.post_fee]; }, tc)));
+    await c.close(); }
 
   for (const [name, opts] of [['desktop', { viewport: { width: 1440, height: 950 } }], ['desktop-dark', { viewport: { width: 1440, height: 950 }, colorScheme: 'dark' }], ['phone-dark', { ...devices['iPhone 13'], colorScheme: 'dark' }]]) {
     const { ctx: c, p: q } = await open(b, opts, errs);
