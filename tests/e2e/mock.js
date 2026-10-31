@@ -70,7 +70,18 @@
       updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
     },
     // The maheera Edge Function. window.__mh: unset = sample data, 'empty' = no Stir data yet, or an HTTP status (502, 503, 403) to fail with.
+    // The shared maheera-panel function. window.__mhp: unset = not deployed yet (404, the tab falls back to the
+    // older view), 'ok' = window.__mhBundle (a Bundle v1), or an HTTP status to fail with ({ error: code } body).
     functions: { invoke: async (name, opts) => {
+      if (name === 'maheera-panel') {
+        window.__mhpCalls = (window.__mhpCalls || []).concat({ name, method: opts && opts.method });
+        const m = window.__mhp;
+        if (m === undefined) return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: 404, json: async () => ({ code: 'NOT_FOUND' }) } } };
+        await new Promise((r) => setTimeout(r, window.__mhDelay || 300));
+        if (m === 'ok') return { data: JSON.parse(JSON.stringify(window.__mhBundle)), error: null };
+        const code = { 401: 'not_signed_in', 403: 'not_allowed', 503: 'maheera_unavailable' }[m] || 'maheera_read_failed';
+        return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { status: m, json: async () => ({ error: code }) } } };
+      }
       window.__mhCalls = (window.__mhCalls || []).concat({ name, body: opts && opts.body });
       await new Promise((r) => setTimeout(r, window.__mhDelay || 300));
       const mode = window.__mh;

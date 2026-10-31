@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 
 const files = ['index.html', 'app.js', 'reel.js', 'share.js', 'og.jpg', 'config.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', '.nojekyll'];
 const dirs = ['vendor', 'img'];
-const versioned = ['app.js', 'reel.js', 'share.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png'];
+const versioned = ['app.js', 'reel.js', 'share.js', 'config.js', 'vendor/supabase.js', 'vendor/maheera-panel.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png'];
 
 rmSync('www', { recursive: true, force: true });
 mkdirSync('www');

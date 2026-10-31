@@ -46,7 +46,7 @@
   const fmtDate = (iso, opts) => { try { return new Date(iso).toLocaleString('en-GB', Object.assign({ timeZone: 'Europe/London' }, opts || { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })); } catch { return ''; } };
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
-  let toastT, mhSeq = 0;
+  let toastT, mhSeq = 0, mhPanel = null;
   // ---------- Instagram reel (reel.js draws it; this is the player and recorder) ----------
   // The overlay manages its own DOM so app redraws never touch the canvas while it plays or records.
   const R = { el: null, assets: null, music: null, ac: null, src: null, raf: 0, start: 0, mode: 'idle', rec: null, file: null, url: '' };
@@ -350,7 +350,7 @@
     clearKitchen(); closeReel(); document.getElementById('leavedlg')?.remove();
     S.draft = null; S.draftBase = null; // unsaved menu changes stay on this phone and come back next time
     S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
-    S.admin = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++;
+    S.admin = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; dropMhPanel();
     S.sb.auth.signOut();
     render(); window.scrollTo({ top: 0 });
     toast(idle ? 'Logged out after 30 quiet minutes. The shortcut and PIN will let you back in.' : 'Logged out of the kitchen.');
@@ -684,6 +684,7 @@
   }
   function afterRender() {
     const main = $('#main');
+    mountMhPanel();
     if (S.enter && !REDUCED) {
       main.classList.remove('enter');
       main.dataset.anim = PAGE_ANIMS[Math.floor(Math.random() * PAGE_ANIMS.length)];
@@ -1397,8 +1398,32 @@
       ${comments.length ? `<div class="list">${comments.map((r) => `<blockquote class="quote">${esc(r.comment)}<cite>${esc(r.name || 'Customer')} · ${'★'.repeat(r.stars || 0)}</cite></blockquote>`).join('')}</div>` : `<div class="empty"><b>No comments yet</b>Customers can rate each dish after you mark their order collected.</div>`}
     </section>`;
   }
-  // ---------- Maheera: Kenduri's shared back office, read through Stir's own `maheera` function ----------
-  // The app never holds a Maheera login; the function checks the kitchen admin and reads Stir's rows only.
+  // ---------- Maheera: Kenduri's shared back office ----------
+  // The tab shows Kenduri's shared <maheera-panel> (vendor/maheera-panel.js), fed by the shared `maheera-panel`
+  // function in Stir's own Supabase: it checks is_admin() with the kitchen's own token and reads Stir's rows only.
+  // Its look and words ("Joy Kitchen", sambal) come from Stir's settings in Maheera, not from this code.
+  // Until that function is deployed (404), the tab falls back to the older view below, read through `maheera`.
+  // The app never holds a Maheera login either way.
+  function openMaheera() {
+    if (S.mhLegacy) { if (!S.mh || S.mh.state === 'error' || Date.now() - S.mh.at > 5 * 60e3) loadMaheera(); }
+    else if (mhPanel && Date.now() - (S.mhAt || 0) > 5 * 60e3) mhPanel.reload();
+  }
+  // render() rebuilds #main, so the one panel element is moved into each new slot instead of being rebuilt.
+  function mountMhPanel() {
+    const slot = document.getElementById('mh-slot');
+    if (!slot || !kitchenOpen()) return;
+    if (!mhPanel) { mhPanel = document.createElement('maheera-panel'); mhPanel.load = loadMhBundle; }
+    if (mhPanel.parentNode !== slot) slot.appendChild(mhPanel);
+  }
+  function dropMhPanel() { if (mhPanel) { mhPanel.destroy(); mhPanel = null; } S.mhAt = 0; }
+  async function loadMhBundle() {
+    const { data, error } = await S.sb.functions.invoke('maheera-panel', { method: 'GET' });
+    if (!error) { S.mhAt = Date.now(); return data; }
+    const status = error.context?.status || 0;
+    let code; try { code = (await error.context.json()).error; } catch {}
+    if (status === 404 && !code) { S.mhLegacy = true; dropMhPanel(); if (S.ktab === 'maheera' && S.view === 'kitchen') loadMaheera(); }
+    throw Object.assign(new Error('maheera'), { status, code });
+  }
   async function loadMaheera() {
     const seq = ++mhSeq;
     S.mh = { ...(S.mh || {}), state: 'loading' }; render();
@@ -1419,6 +1444,7 @@
   }
   const mhPct = (m) => `${(+m).toFixed(1)}%`; // Maheera sends margin_pct as 0–100 already
   function maheera() {
+    if (!S.mhLegacy && window.MaheeraPanel) return '<div id="mh-slot" class="mh-slot"></div>';
     const m = S.mh || { state: 'loading' }, d = m.data, loading = m.state === 'loading';
     const head = `<div class="row mh-head"><span class="hint">Read-only, from Maheera, Kenduri’s shared back office.${d && m.at ? ` Updated ${fmtDate(m.at, { hour: 'numeric', minute: '2-digit' })}.` : ''}</span><button class="btn small ghost" data-act="mh-refresh" ${loading ? 'disabled' : ''}>${loading ? 'Loading…' : 'Refresh'}</button></div>`;
     if (m.state === 'error' && !d) {
@@ -1943,7 +1969,7 @@
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
       // Orders live on the Joy Card page; "mine" opens it at the orders list.
       const toOrders = b.dataset.v === 'mine';
-      if (S.view === 'kitchen' && b.closest('#tabs')) { S.ktab = b.dataset.v; S.member = null; if (S.ktab === 'maheera' && (!S.mh || S.mh.state === 'error' || Date.now() - S.mh.at > 5 * 60e3)) loadMaheera(); } else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
+      if (S.view === 'kitchen' && b.closest('#tabs')) { S.ktab = b.dataset.v; S.member = null; if (S.ktab === 'maheera') openMaheera(); } else { S.view = 'customer'; S.tab = toOrders ? 'card' : b.dataset.v; S.lastOrder = null; }
       S.enter = true;
       const go = () => {
         render();
@@ -2082,7 +2108,7 @@
 
   // ---------- boot ----------
   async function onAuth(user) {
-    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
+    S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; dropMhPanel(); S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
     restoreForms();
     if (user) {
       S.linkSent = '';

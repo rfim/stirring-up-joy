@@ -1,0 +1,62 @@
+// The Maheera tab with Kenduri's shared <maheera-panel>: kitchen only, Stir's own look ("Joy Kitchen", sambal)
+// from the settings in the bundle, gone on log out, and the older view when the shared function isn't deployed yet.
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+const bundle = fs.readFileSync(__dirname + '/maheera-bundle.json', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = [];
+async function open(init = '', opts = devices['iPhone 13']) {
+  const ctx = await b.newContext(opts);
+  await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+9e5));localStorage.setItem('suj.kuid','admin-1')}catch(e){}window.__mhBundle=" + bundle + ";" + init);
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.goto('http://localhost:8765/?as=admin&orders=1'); await p.waitForTimeout(900);
+  await p.click('[data-act=view][data-v=kitchen]'); await p.waitForTimeout(300);
+  return p;
+}
+const shadow = (p, sel) => p.evaluate((s) => [...(document.querySelector('maheera-panel')?.shadowRoot?.querySelectorAll(s) || [])].map((e) => e.textContent.trim()), sel);
+const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+
+// 1. Phone: the panel, with Stir's own name and colour from its settings in Maheera.
+let p = await open("window.__mhp='ok'");
+await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(1200);
+console.log('panel shown:', await p.locator('#mh-slot maheera-panel').count(), '| state:', await p.evaluate(() => document.querySelector('maheera-panel').state));
+console.log('called:', JSON.stringify(await p.evaluate(() => window.__mhpCalls)), '| old function called:', await p.evaluate(() => (window.__mhCalls || []).length));
+console.log('header name:', (await shadow(p, '.name, .title, h2')).slice(0, 1).join(''), '| tabs:', (await shadow(p, '[role=tab]')).join(' | '));
+console.log('accent (light):', await p.evaluate(() => document.querySelector('maheera-panel').theme?.light?.accent || JSON.stringify(document.querySelector('maheera-panel').theme).slice(0, 80)));
+console.log('phone scrolls sideways:', await wide(p));
+await p.screenshot({ path: OUT + '/maheera-panel-390.png', fullPage: true });
+// A redraw of the kitchen keeps the same panel (no reload); leaving and coming back within 5 minutes doesn't ask again.
+await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(300); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(400);
+console.log('calls after coming back:', await p.evaluate(() => window.__mhpCalls.length), '| still ready:', await p.evaluate(() => document.querySelector('maheera-panel')?.state));
+// 2. Log out of the kitchen: the panel and its data go.
+await p.click('[data-act=klock]'); await p.waitForTimeout(500);
+console.log('after log out: view', await p.evaluate(() => document.body.dataset.view), '| panels left:', await p.locator('maheera-panel').count());
+
+// 3. The function says no (not an admin): the panel's own "no access" state.
+p = await open('window.__mhp=403');
+await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(900);
+console.log('403: state', await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| message:', (await shadow(p, '[role=alert], .error h3, .error b')).slice(0, 1).join(''));
+
+// 4. Shared function not deployed yet (404): the older Maheera view, read through `maheera`.
+p = await open('');
+await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(900);
+console.log('404 fallback: panels', await p.locator('maheera-panel').count(), '| old sections', await p.locator('.mh-sec').count(), '| old function called:', await p.evaluate(() => (window.__mhCalls || []).length));
+
+// 5. Locked while the panel is still loading: the late reply is dropped.
+p = await open("window.__mhp='ok';window.__mhDelay=2500");
+await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(200);
+await p.click('[data-act=klock]'); await p.waitForTimeout(2800);
+console.log('late reply after lock: view', await p.evaluate(() => document.body.dataset.view), '| panels:', await p.locator('maheera-panel').count());
+
+// 6. Desktop, light and dark.
+for (const scheme of ['light', 'dark']) {
+  p = await open("window.__mhp='ok'", { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+  await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(1200);
+  console.log(`desktop ${scheme}: state`, await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| sideways scroll', await wide(p));
+  await p.screenshot({ path: OUT + `/maheera-panel-1440-${scheme}.png`, fullPage: true });
+}
+p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], colorScheme: 'dark' }); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(1200);
+await p.screenshot({ path: OUT + '/maheera-panel-390-dark.png', fullPage: true });
+console.log('errors', errs); await b.close(); })();
