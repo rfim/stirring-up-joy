@@ -1577,22 +1577,23 @@
     <div class="cook-sum"><span><b>${os.length}</b> bag${os.length === 1 ? '' : 's'}</span><span><b>${portions}</b> portions</span>${noted.length ? `<a href="#cook-notes" class="cook-sum-n"><b>${noted.length}</b> with notes</a>` : '<span>No notes</span>'}</div>
     ${noted.length ? `<section class="sec cook-notes" id="cook-notes" aria-labelledby="cn-h">
       <div class="sec-h"><h3 id="cn-h">Read first</h3><small>${noted.length} order${noted.length === 1 ? '' : 's'} with notes</small></div>
-      <div class="list">${noted.map((o) => `<article class="cn-card ${orderNotes(o).alg ? 'has-alg' : ''}"><div class="cn-who"><span class="code">${esc(o.code)}</span><b>${esc(o.name)}</b><span class="pill ${isPost(o) ? 'post' : ''}">${esc(isPost(o) ? 'Post' : placeName(o.pickupId))}</span></div>${notesBlock(o)}</article>`).join('')}</div>
+      <div class="list">${noted.map((o) => `<article class="cn-card ${orderNotes(o).alg ? 'has-alg' : ''}"><div class="cn-who"><span class="code">${esc(o.code)}</span><b>${esc(o.name)}</b><span class="pill way-pill ${isPost(o) ? 'w-post' : 'w-pick'}">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))}</span></div>${notesBlock(o)}</article>`).join('')}</div>
     </section>` : ''}
     <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'}</small></div>
       <div class="cook-items">${rows.map((r) => `<div class="cook-item">
         <div class="ci-n"><b>${esc(r.name)}</b>${r.prep ? `<span class="frz">${r.frozen ? '❄ ' : ''}${esc(r.prep)}</span>` : ''}</div>
         <b class="ci-t">${r.total}</b>
-        ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span>${esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
+        ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span class="${p.id === 'post' ? 'w-post' : 'w-pick'}">${p.id === 'post' ? '📦 Post' : '📍 ' + esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
       </div>`).join('')}</div>
     </section>
-    <section class="sec"><div class="sec-h"><h3>Bags</h3><small>${way === 'post' ? 'to post' : way === 'pickup' ? 'to hand over' : 'by place'}</small></div>
-      ${places.map((p) => {
+    ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), nBags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk).length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags} bag${nBags === 1 ? '' : 's'} ${wh}</span></div>
+      ${group.map((p) => {
         const list = os.filter((o) => at(o) === p.id);
         if (!list.length) return '';
         const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
-        return `<div class="bag-group"><div class="bag-gh"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')}${p.when ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ${p.id === 'post' ? 'packed' : 'ready'}</button>` : ''}</div>
-          <div class="list">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''), a = o.address || {}; return `<article class="bag-card ${hasNotes(o) ? 'noted' : ''} ${orderNotes(o).alg ? 'has-alg' : ''}">
+        return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ${p.id === 'post' ? 'packed' : 'ready'}</button>` : ''}</div>
+          <div class="list">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''), a = o.address || {}; return `<article class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${orderNotes(o).alg ? 'has-alg' : ''}">
+            <div class="bag-way">${isPost(o) ? '📦 POST' : '📍 PICK UP · ' + esc(String(o.pickup || '').split(' · ')[0])}</div>
             <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
             <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
             ${notesBlock(o)}
@@ -1600,7 +1601,7 @@
             ${o.status === 'ready' ? `<button class="btn small ok" data-act="msg-open" data-o="${esc(o.id)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</button>` : ''}
           </article>`; }).join('')}</div></div>`;
       }).join('')}
-    </section>`}`;
+    </section>`; }).join('')}`}`;
   }
   function bars(entries, cls, fmt) {
     if (!entries.length) return `<p class="hint">No data yet.</p>`;
