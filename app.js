@@ -434,11 +434,11 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', adjust: +o.adjust || 0, adjustReason: o.adjust_reason || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
-      id: p.id, name: p.name, phone: p.phone, hometown: p.hometown, area: p.area, redeemed: p.redeemed, address: p.address || {}, social: p.social || '',
+      id: p.id, name: p.name, phone: p.phone, hometown: p.hometown, area: p.area, redeemed: p.redeemed, address: p.address || {}, social: p.social || '', phone2: p.phone2 || '',
       wishes: Object.fromEntries((p.wishes || []).map((w) => [w, true])), wishOther: p.wish_other,
       orders: Object.fromEntries(os.map((o) => [o.id, toOrder(o)])),
       ratings: Object.fromEntries(rs.map((r) => [r.order_id, { stars: r.stars, dishes: r.dishes || {}, comment: r.comment, at: r.created_at }])),
@@ -780,7 +780,7 @@
     const p = cfg().payment || {};
     return [`INVOICE ${o.code} · Stirring Up Joy`, `Date: ${fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`, `Bill to: ${o.name || ''}`, '',
       ...(o.lines || []).map((l) => `${l.qty} x ${l.name}  ${money(l.qty * l.price)}`),
-      ...(o.discount ? [`Pre-order deal  -${money(o.discount)}`] : []), ...(o.fulfilment === 'post' ? [`Postage  ${o.postFee ? money(o.postFee) : 'free'}`] : []), `TOTAL  ${money(o.total)}`, '',
+      ...(o.discount ? [`Pre-order deal  -${money(o.discount)}`] : []), ...(o.fulfilment === 'post' ? [`Postage  ${o.postFee ? money(o.postFee) : 'free'}`] : []), ...(o.adjust ? [`${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')}  ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}`] : []), `TOTAL  ${money(o.total)}`, '',
       o.paidAt ? `PAID ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}` : ['confirmed', 'ready', 'collected'].includes(o.status) ? 'PAID' : p.accountNumber ? `Please pay to ${p.accountName || ''} · ${p.sortCode || ''} · ${p.accountNumber} · reference ${o.code}` : 'Payment details on WhatsApp',
       o.fulfilment === 'post' ? `Post to: ${addrText(o.address)}` : `Pick-up: ${o.pickup}`].join('\n');
   }
@@ -807,7 +807,7 @@
         </div>
         <table class="inv-t"><thead><tr><th>Dish</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
           <tbody>${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.frozen ? ' (Frozen)' : ''}</td><td class="num">${l.qty}</td><td class="num">${money(l.price)}</td><td class="num">${money(l.qty * l.price)}</td></tr>`).join('')}</tbody>
-          <tfoot>${o.discount || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize} box)` : ''}</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
+          <tfoot>${o.discount || o.adjust || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize} box)` : ''}</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}${o.adjust ? `<tr><td colspan="3">${esc(o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'))}</td><td class="num">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
         </table>
         <div class="inv-pay">
           <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
@@ -1185,7 +1185,7 @@
   // number, or pick the chat yourself), Instagram or Threads (copied first: those apps can't take a message
   // from a link), or just copy it. Templates are editable in Menu & batch; empty means the default.
   const TPL = {
-    invoice: ['Payment details', 'Halo {name}! Thanks for your pre-order {code}.\n{items}\n{discount}{postage}Total {total}\n\n{pay}'],
+    invoice: ['Payment details', 'Halo {name}! Thanks for your pre-order {code}.\n{items}\n{discount}{postage}{adjust}Total {total}\n\n{pay}'],
     confirm: ['Confirmed', 'Halo {name}! Payment received, your order {code} is confirmed.\n{items}\n{where}\nTerima kasih!'],
     ready: ['Ready', 'Halo {name}! Your order {code} is ready for pick-up: {pickup}.\n{items}\nSee you soon!'],
     posted: ['Posted', 'Halo {name}! Your order {code} is on its way to {address}.\n{items}\nPop the frozen bits straight in the freezer. Selamat makan!'],
@@ -1200,7 +1200,7 @@
     const pay = p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o?.code || ''}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
     const post = o?.fulfilment === 'post';
     const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Pre-order deal -${money(o.discount)}\n` : '',
-      postage: post ? `Postage ${o.postFee ? money(o.postFee) : 'free'}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
+      postage: post ? `Postage ${o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
       address: addrText(o?.address) || addrText(c?.address), where: post ? `Posting to ${addrText(o.address)}` : o ? `Pick-up: ${o.pickup}` : '',
       pay, date: o?.createdAt ? fmtDate(o.createdAt, { day: 'numeric', month: 'short' }) : '', special_request: orderNotes(o || {}).req };
     return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
@@ -1488,7 +1488,7 @@
   function kOrders() {
     const all = batchOrders();
     const os = S.kStatus ? all.filter((o) => o.status === S.kStatus) : all;
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">${esc(closesText())}</span><button class="btn small ghost" data-act="orders-export" ${all.length ? '' : 'disabled'}>Export to Excel</button></span></div>
     <div class="chips" role="group" aria-label="Filter by status">${[['', 'All'], ['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['collected', 'Collected'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-act="kfilter" data-v="${k}" aria-pressed="${S.kStatus === k}">${l}<small>${k ? all.filter((o) => o.status === k).length : all.length}</small></button>`).join('')}</div>
     <section class="sec"><div class="list">
       ${!os.length ? S.kStatus ? `<div class="empty"><b>No ${STATUS[S.kStatus].toLowerCase()} orders</b>Pick another status above.</div>` : `<div class="empty"><b>No orders in this batch yet</b>Share the link on Instagram and WhatsApp, then put the kettle on. New pre-orders land here.</div>` : os.map((o) => {
@@ -1499,7 +1499,7 @@
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}`).join(' · ')}</div>
           ${o.fulfilment === 'post' ? postBlock(o) : ''}
           ${kitchenNote(o)}
-          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
+          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)</span>` : ''}${o.adjust ? `<span class="adj">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))} ${esc(o.adjustReason || (o.adjust < 0 ? 'discount' : 'adjustment'))}</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
           ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
@@ -1509,6 +1509,7 @@
             ${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Record payment</button>` : ''}
             <button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button>
             ${o.status !== 'ready' ? `<button class="btn small ghost" data-act="msg-open" data-o="${esc(o.id)}">Message</button>` : ''}
+            ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost" data-act="order-edit" data-o="${esc(o.id)}">Edit</button>` : ''}
             ${!o.kitchenNote && !(S.kn && S.kn.id === o.id) ? `<button class="btn small ghost" data-act="kn-open" data-o="${esc(o.id)}">Kitchen note</button>` : ''}
             ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Packed, ready to post' : 'Ready for pick-up'}</button>` : ''}
             ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Posted · give stamp' : 'Collected · give stamp'}</button>` : ''}
@@ -1752,10 +1753,10 @@
     return { os, live, spent, k: card(c), last: os[0]?.createdAt || null };
   }
   // Add or edit a customer by hand (the kitchen-order function saves it; it finds an existing one by email or number).
-  const CE_KEYS = ['name', 'phone', 'social', 'email', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe'];
+  const CE_KEYS = ['name', 'phone', 'phone2', 'social', 'email', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe'];
   function openCustEdit(id) {
     const c = id ? S.customers.find((x) => x.id === id) : null, a = c?.address || {};
-    const f = { name: c?.name || '', phone: c?.phone || '', social: c?.social || '', email: c?.email || '', a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '' };
+    const f = { name: c?.name || '', phone: c?.phone || '', phone2: c?.phone2 || '', social: c?.social || '', email: c?.email || '', a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '' };
     S.custEdit = { id: c?.id || '', base: { ...f }, f };
   }
   const custEditCount = () => (S.custEdit ? CE_KEYS.filter((k) => String(S.custEdit.f[k] || '').trim() !== String(S.custEdit.base[k] || '').trim()).length : 0);
@@ -1766,6 +1767,7 @@
     <section class="panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>${isNew ? 'Add a customer' : 'Edit customer'}</h3><small>${isNew ? 'Starts their Joy Card' : ''}</small></div>
       <div class="grid2">${inp('name', 'Name', 'maxlength="80"')}${inp('phone', 'WhatsApp number', 'type="tel" maxlength="30" placeholder="+44 7…"')}</div>
+      ${inp('phone2', 'Other phone', 'type="tel" maxlength="30"', 'Optional')}
       ${inp('social', 'Instagram or other social', 'maxlength="60" placeholder="@handle"', 'Optional if they gave a WhatsApp number')}
       ${isNew ? inp('email', 'Email', 'type="email" maxlength="120"', 'Optional. Lets them sign in later with “Forgot PIN”.') : ''}
       <div class="grid2">${inp('a1', 'Address', 'maxlength="120"', 'For posting. Optional')}${inp('a2', 'Flat or building', 'maxlength="120"', 'Optional')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12" style="text-transform:uppercase"')}${inp('aPhone', 'Phone for the courier', 'type="tel" maxlength="30"', 'Optional')}${inp('aSafe', 'Safe place', 'maxlength="120"', 'Optional')}</div>
@@ -1783,7 +1785,7 @@
     if (some && !(addr.line1 && addr.city && addr.postcode)) { toast('Finish the address (address, town, postcode) or leave it all empty.'); focus(!addr.line1 ? 'a1' : !addr.city ? 'aCity' : 'aPc'); return false; }
     let ok = false;
     await run(async () => {
-      const res = must(await S.sb.functions.invoke('kitchen-order', { body: { action: 'save-customer', member_id: e.id || undefined, name, phone, social: f.social.trim(), email: e.id ? '' : email, address: addr } }));
+      const res = must(await S.sb.functions.invoke('kitchen-order', { body: { action: 'save-customer', member_id: e.id || undefined, name, phone, phone2: (f.phone2 || '').trim(), social: f.social.trim(), email: e.id ? '' : email, address: addr } }));
       if (res?.result !== 'ok') throw new Error(res?.message || 'Couldn’t save');
       S.custEdit = null; await loadAdmin(); S.member = res.member.id; ok = true;
       toast(e.id ? 'Saved.' : res.member.created ? `${name} added. Joy Card started.` : `${name} was already a customer. Details updated.`);
@@ -1840,6 +1842,7 @@
       <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
         <span>${esc(c.email || '')}</span>
         <span>${esc(c.phone || 'No WhatsApp number yet')}</span>
+        ${c.phone2 ? `<span>Other phone: ${esc(c.phone2)}</span>` : ''}
         ${c.social ? `<span>${esc(c.social)}</span>` : ''}
         ${addrText(c.address) ? `<span>${esc(addrText(c.address))}</span>` : ''}
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
@@ -2134,7 +2137,7 @@
     </section>
     <section class="sec panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>Message templates</h3><small>Empty = our default</small></div>
-      <p class="hint" style="margin:0">Fill-ins: {name} {code} {items} {total} {discount} {postage} {pickup} {address} {where} {pay} {date} {special_request}. You can still edit each message before sending.</p>
+      <p class="hint" style="margin:0">Fill-ins: {name} {code} {items} {total} {discount} {postage} {adjust} {pickup} {address} {where} {pay} {date} {special_request}. You can still edit each message before sending.</p>
       ${[['tplInvoice', 'invoice'], ['tplConfirm', 'confirm'], ['tplReady', 'ready'], ['tplPosted', 'posted'], ['tplThanks', 'thanks']].map(([f, k]) => `<label class="f">${TPL[k][0]}<textarea id="d-${f}" data-d="${f}" rows="4" placeholder="${esc(TPL[k][1])}">${esc(d[f] || '')}</textarea></label>`).join('')}
     </section>
     <section class="sec panel">
@@ -2219,6 +2222,75 @@
     if (!confirm(msg)) return;
     d.menu = next; keepDraft(); render();
     toast(`Menu imported: ${next.length} dishes. Check it, then save to publish.`);
+  }
+  // The batch's orders as a CSV, in the same columns as the kitchen's old order app (plus code and money).
+  function exportOrders() {
+    const os = batchOrders(), yes = (v) => v || '';
+    const head = ['Date', 'Code', 'Customer', 'WhatsApp', 'Phone', 'Social', 'Order type', 'Pickup location', 'Address', 'Items', 'Subtotal', 'Discount', 'Postage', 'Adjustment', 'Total', 'Status', 'Paid', 'Special request', 'Note'];
+    const rows = os.map((o) => { const n = orderNotes(o), c = o.customer || {}; return [String(o.createdAt || '').slice(0, 10), o.code, o.name, yes(c.phone), yes(c.phone2), yes(c.social), o.fulfilment === 'post' ? 'postage' : 'pickup', o.fulfilment === 'post' ? '' : String(o.pickup || '').split(' · ')[0], addrText(o.address), (o.lines || []).map((l) => `${l.name} x${l.qty}${l.frozen ? ' (Frozen)' : ''}`).join('; '), money(o.subtotal), money(o.discount), money(o.postFee), o.adjust ? (o.adjust < 0 ? '-' : '') + money(Math.abs(o.adjust)) : '', money(o.total), STATUS[o.status] || o.status, o.paidAt ? money(o.paidAmount ?? o.total) : '', [n.alg && 'ALLERGIES: ' + n.alg, n.req].filter(Boolean).join(' | '), n.kn]; });
+    const csv = '\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `stirring-up-joy-orders-${(S.batchFilter === 'current' ? cfg().batchId : S.batchFilter) || 'all'}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`${os.length} order${os.length === 1 ? '' : 's'} exported.`);
+  }
+  // The kitchen edits a placed order: dishes and quantities, fresh/frozen, pick-up or post, the customer's
+  // special request and allergies, its own note, and a price adjustment. The database re-prices it.
+  function openOrderEdit(id) {
+    const o = findOrder(id); if (!o) return;
+    const n = orderNotes(o), a = o.address || {};
+    const st = { lines: (o.lines || []).map((l) => ({ id: l.id, name: l.name, qty: l.qty, frozen: !!l.frozen, price: +l.price })), way: o.fulfilment === 'post' ? 'post' : 'pickup', pickup: o.pickupId,
+      a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '', alg: n.alg, req: n.req, kn: n.kn, adj: o.adjust ? String(o.adjust) : '', why: o.adjustReason, busy: false };
+    const start = JSON.stringify(st);
+    const el = document.createElement('div'); el.id = 'editdlg'; el.className = 'just-open';
+    const priceOf = (l) => { const m = menu().find((x) => x.id === l.id); return m ? (l.frozen && m.freeze !== false ? frozenPrice(m) : +m.price) : l.price; };
+    const est = () => { const qty = st.lines.reduce((s2, l) => s2 + (+l.qty || 0), 0), sub = st.lines.reduce((s2, l) => s2 + (+l.qty || 0) * priceOf(l), 0), d = deal(), disc = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), sub) : 0;
+      const fee = st.way === 'post' ? (o.fulfilment === 'post' ? o.postFee : +postage().sizes.normal || 0) : 0; return { sub, disc, fee, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
+    const pickups = [...(cfg().pickups || []), ...(o.fulfilment === 'pickup' && !(cfg().pickups || []).some((p) => p.id === o.pickupId) ? [{ id: o.pickupId, label: String(o.pickup).split(' · ')[0], when: 'older batch' }] : [])];
+    const inp = (k, label, extra = '') => `<label class="f">${label}<input type="text" data-ed="${k}" value="${esc(st[k])}" ${extra}></label>`;
+    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div><span>Postage</span><span>${money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>New total</span><span>${money(t.total)}</span></div></div>`; };
+    const paint = () => {
+      el.innerHTML = `<div class="pin-card msg-card edit-card" role="dialog" aria-modal="true" aria-labelledby="ed-t">
+        <h2 id="ed-t">Edit ${esc(o.code)}</h2><p class="hint" style="margin:0">${esc(o.name)} · prices come from the current menu</p>
+        <div class="ed-lines">${st.lines.map((l, i) => { const m = menu().find((x) => x.id === l.id); return `<div class="ed-line"><span class="ed-n"><b>${esc(l.name)}</b>${m && m.freeze !== false ? `<button type="button" class="frz-t" data-ed-act="frz" data-i="${i}" aria-pressed="${l.frozen}">${l.frozen ? '❄ Frozen' : esc(m.prep || 'Fresh')}</button>` : l.frozen ? ' <span class="frz">❄ Frozen</span>' : ''}<small>${money(priceOf(l))} each</small></span>
+          <div class="step"><button type="button" data-ed-act="dec" data-i="${i}" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-ed-act="inc" data-i="${i}" aria-label="One more">+</button></div></div>`; }).join('')}</div>
+        <label class="f">Add a dish<select data-ed-act="add"><option value="">Choose…</option>${menu().map((m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${money(m.price)}${m.available ? '' : ' (sold out)'}</option>`).join('')}</select></label>
+        <div class="seg mini" role="group" aria-label="Pick up or post"><button type="button" data-ed-act="way" data-v="pickup" aria-pressed="${st.way === 'pickup'}">Pick up</button><button type="button" data-ed-act="way" data-v="post" aria-pressed="${st.way === 'post'}">Post</button></div>
+        ${st.way === 'post' ? `<div class="grid2">${inp('a1', 'Address', 'maxlength="120"')}${inp('a2', 'Flat or building', 'maxlength="120"')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12"')}${inp('aPhone', 'Phone for the courier', 'maxlength="30"')}${inp('aSafe', 'Safe place', 'maxlength="120"')}</div>`
+          : `<label class="f">Pick-up point<select data-ed="pickup">${pickups.map((p) => `<option value="${esc(p.id)}" ${st.pickup === p.id ? 'selected' : ''}>${esc(p.label)}${p.when ? ' · ' + esc(p.when) : ''}</option>`).join('')}</select></label>`}
+        ${inp('alg', 'Allergies', 'maxlength="120" placeholder="Leave empty if none"')}
+        <label class="f">Special request <span class="h">From the customer</span><textarea data-ed="req" rows="2" maxlength="380">${esc(st.req)}</textarea></label>
+        ${inp('kn', 'Kitchen note <span class="h">Only the kitchen sees this</span>', 'maxlength="500"')}
+        <div class="grid2"><label class="f">Price adjustment (£) <span class="h">Negative = discount</span><input type="number" step="0.5" data-ed="adj" value="${esc(st.adj)}" placeholder="0"></label>${inp('why', 'Reason', 'maxlength="120" placeholder="e.g. Diskon, extra sambal"')}</div>
+        ${sumHtml()}
+        ${o.paidAt ? `<p class="hint" style="margin:0">Already paid ${money(o.paidAmount ?? o.total)}. Settle any difference with the customer.</p>` : ''}
+        <div class="msg-send"><button type="button" class="btn" data-ed-act="save" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Saving…' : 'Save changes'}</button><button type="button" class="btn ghost" data-ed-act="close">Cancel</button></div></div>`;
+    };
+    paint(); document.body.appendChild(el);
+    const close = () => { if (JSON.stringify({ ...st, busy: false }) !== start && !confirm('Discard your changes to this order?')) return; el.remove(); };
+    el.addEventListener('input', (e) => { const k = e.target.dataset.ed; if (!k) return; st[k] = e.target.value; if (k === 'adj' || k === 'why') { const box = el.querySelector('.ed-sum'); if (box) box.outerHTML = sumHtml(); } });
+    el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.edAct === 'add' && t.value) { const m = menu().find((x) => x.id === t.value), ex = st.lines.find((l) => l.id === t.value && !l.frozen); if (ex) ex.qty++; else st.lines.push({ id: m.id, name: m.name, qty: 1, frozen: false, price: +m.price }); paint(); } else if (t.dataset.ed === 'pickup') st.pickup = t.value; });
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ed-act]'); if (!b) { if (e.target === el) close(); return; }
+      const i = +b.dataset.i, act = b.dataset.edAct;
+      if (act === 'close') return close();
+      if (act === 'inc') { st.lines[i].qty++; paint(); }
+      else if (act === 'dec') { if (st.lines[i].qty > 1) st.lines[i].qty--; else if (st.lines.length > 1) st.lines.splice(i, 1); else return toast('An order needs at least one dish. Cancel the order instead.'); paint(); }
+      else if (act === 'frz') { st.lines[i].frozen = !st.lines[i].frozen; paint(); }
+      else if (act === 'way') { st.way = b.dataset.v; if (st.way === 'post' && !st.a1) { const ad = (o.customer || {}).address || {}; Object.assign(st, { a1: ad.line1 || '', a2: ad.line2 || '', aCity: ad.city || '', aPc: ad.postcode || '' }); } paint(); }
+      else if (act === 'save') {
+        if (st.way === 'post' && !(st.a1.trim() && st.aCity.trim() && st.aPc.trim())) return toast('Add the address, town and postcode.');
+        const adj = st.adj === '' ? 0 : Math.round(parseFloat(st.adj) * 100) / 100;
+        if (Number.isNaN(adj)) return toast('The adjustment should be an amount in pounds.');
+        st.busy = true; paint();
+        try {
+          must(await S.sb.rpc('admin_edit_order', { target: o.id, lines: st.lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })),
+            note: [st.alg.trim() ? 'ALLERGIES: ' + st.alg.trim() : '', st.req.trim()].filter(Boolean).join('\n'), kitchen_note: st.kn.trim(),
+            fulfilment: st.way, pickup_id: st.way === 'post' ? null : st.pickup, address: st.way === 'post' ? { line1: st.a1, line2: st.a2, city: st.aCity, postcode: st.aPc, phone: st.aPhone, safe: st.aSafe } : null,
+            adjust: adj, adjust_reason: st.why.trim() }));
+          el.remove(); await loadAdmin(); render(); toast('Order updated. Totals recalculated.');
+        } catch (err) { console.error(err); st.busy = false; paint(); toast(explain(err)); }
+      }
+    });
   }
   function draftToConfig(d, newBatch) {
     const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'p';
@@ -2418,6 +2490,8 @@
     else if (a === 'kn-save') { const kn = S.kn; if (kn) run(async () => { must(await S.sb.from('orders').update({ kitchen_note: kn.v.trim().slice(0, 500) }).eq('id', kn.id)); S.kn = null; await loadAdmin(); }, 'Note saved.'); }
     else if (a === 'msg-open') openMessage({ oid: b.dataset.o, cid: b.dataset.c, k: b.dataset.k });
     else if (a === 'menu-export') exportMenu();
+    else if (a === 'orders-export') exportOrders();
+    else if (a === 'order-edit') openOrderEdit(b.dataset.o);
     else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }

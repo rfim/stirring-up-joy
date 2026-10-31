@@ -1,6 +1,6 @@
 // Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp), or adds/edits a customer.
 //   { action: 'order', member_id?, name, phone, social?, email?, address?, fulfilment, pickup_id, lines, note, kitchen_note, use_reward }
-//   { action: 'save-customer', member_id?, name, phone, social?, email?, address? }
+//   { action: 'save-customer', member_id?, name, phone, phone2?, social?, email?, address? }
 // A customer is reached by WhatsApp or by a social handle (Instagram): one of the two is needed.
 // The member is the one picked (member_id), else found by email or WhatsApp number, else created,
 // so the Joy Card stamp is theirs. Prices, postage, the deal, open/closed and the reward are still
@@ -37,6 +37,7 @@ Deno.serve(async (req: Request) => {
   const phone = String(b.phone ?? '').trim().slice(0, 30);
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 120);
   const social = String(b.social ?? '').trim().slice(0, 60);
+  const phone2 = String(b.phone2 ?? '').trim().slice(0, 30);
   if (!name) return fail('Add their name');
   if (phoneKey(phone).length < 8 && !socialKey(social)) return fail('Add their WhatsApp number or Instagram');
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail('That email doesn’t look right');
@@ -93,7 +94,7 @@ Deno.serve(async (req: Request) => {
   // except the postage address, which is kept as the latest one they gave.
   const prof = ((profiles || []) as P[]).find((p) => p.id === memberId);
   const edit = action === 'save-customer'
-    ? { name, phone, social, ...(hasAddress || !Object.values(address).some(Boolean) ? { address: hasAddress ? address : {} } : {}) }
+    ? { name, phone, phone2, social, ...(hasAddress || !Object.values(address).some(Boolean) ? { address: hasAddress ? address : {} } : {}) }
     : { ...(prof?.name ? {} : { name }), ...(prof?.phone || !phone ? {} : { phone }), ...(prof?.social || !social ? {} : { social }), ...(hasAddress ? { address } : {}) };
   const pr = prof
     ? (Object.keys(edit).length ? await admin.from('profiles').update(edit).eq('id', memberId) : { error: null })

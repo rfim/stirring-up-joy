@@ -63,6 +63,12 @@
       if (name === 'admin_reset_member_pin') { if (window.__noResetFn) return { data: null, error: { message: 'Could not find the function public.admin_reset_member_pin(target) in the schema cache' } }; window.__resets = (window.__resets || []).concat(args.target); return { data: '048213', error: null }; }
       if (name === 'unlock_admin') return { data: args.pin === '135790' ? 'ok' : 'wrong', error: null };
       if (name === 'dish_rating_summary') return { data: [{ dish_id: 'cilok', avg_stars: 5, ratings: 1 }], error: null };
+      if (name === 'admin_edit_order') { const o = db.orders.find((x) => x.id === args.target), cfg = db.menu_config[0].data;
+        const lines = args.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id), fr = !!l.frozen && m.freeze !== false; return { id: m.id, name: m.name, price: fr && m.frozenPrice != null && m.frozenPrice !== '' ? +m.frozenPrice : m.price, qty: l.qty, frozen: fr, prep: fr ? 'Frozen' : m.prep || 'Fresh' }; });
+        const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), n = lines.reduce((a, l) => a + l.qty, 0), disc = Math.min(Math.floor(n / 3), sub), post = args.fulfilment === 'post', fee = post ? (o.fulfilment === 'post' ? o.post_fee : 3) : 0;
+        const p = post ? null : cfg.pickups.find((x) => x.id === args.pickup_id) || { label: String(o.pickup).split(' · ')[0], when: '' };
+        Object.assign(o, { lines, subtotal: sub, discount: disc, fulfilment: post ? 'post' : 'pickup', pickup_id: post ? 'post' : args.pickup_id, pickup: post ? 'Post · ' + args.address.postcode.toUpperCase() : p.label + (p.when ? ' · ' + p.when : ''), address: post ? args.address : null, post_fee: fee, note: args.note, kitchen_note: args.kitchen_note, adjust: args.adjust, adjust_reason: args.adjust_reason, total: Math.max(0, sub - disc + fee + args.adjust) });
+        window.__edits = (window.__edits || []).concat(args); return { data: o.total, error: null }; }
       if (name === 'set_postage') { const o = db.orders.find((x) => x.id === args.target); const fee = args.size === 'custom' ? args.custom : { normal: 3, medium: 5, large: 8 }[args.size]; Object.assign(o, { post_size: args.size, post_fee: fee, total: o.subtotal - o.discount + fee }); return { data: o.total, error: null }; }
       if (name === 'redeem_reward') { db.profiles.find((p) => p.id === args.target).redeemed++; return { data: 0, error: null }; }
     },
@@ -93,7 +99,7 @@
       const addr = body.address && body.address.line1 && body.address.city && body.address.postcode ? body.address : null;
       let m = (body.member_id && db.profiles.find((p) => p.id === body.member_id)) || db.profiles.find((p) => key(p.phone) === key(body.phone)), created = false;
       if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: addr || {} }; db.profiles.push(m); created = true; }
-      else if (body.action === 'save-customer') Object.assign(m, { name: body.name, phone: body.phone, social: body.social || '', address: addr || {} });
+      else if (body.action === 'save-customer') Object.assign(m, { name: body.name, phone: body.phone, phone2: body.phone2 || '', social: body.social || '', address: addr || {} });
       else if (addr) m.address = addr;
       if (body.action === 'save-customer') return { data: { result: 'ok', member: { id: m.id, created } }, error: null };
       const cfg = db.menu_config[0].data, lines = body.lines.map((l) => { const x = cfg.menu.find((y) => y.id === l.id); return { id: x.id, name: x.name, price: x.price, qty: l.qty }; });

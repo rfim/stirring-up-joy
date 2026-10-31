@@ -58,9 +58,13 @@ The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** b
 
 **Menu in Excel.** In Menu & batch, **Export to Excel** downloads the menu as a CSV (one dish per row: id, name, price, frozen_price, can_freeze, usual_prep, unit, category, description, special_note, on_sale, photo). Edit it in Excel or Google Sheets, save as CSV, and **Import from Excel**: it says how many dishes are updated, new, removed or skipped before applying, and nothing goes live until you save. Keep the id column to update a dish; leave it empty for a new one. Prices like `£8,50` are fine.
 
+**Editing an order.** Every open order has **Edit**: change dishes and quantities, add a dish, switch Fresh/Frozen, Pick up or Post (address), allergies, the customer's special request, the kitchen note, and a **price adjustment** with a reason (negative = discount, e.g. "Diskon -10"). The database re-prices it from the current menu (a dish no longer on the menu keeps its old price), re-applies the deal and postage, and keeps a custom box fee. The adjustment shows on the order card and the invoice ({adjust} in templates).
+
+**Orders to Excel.** Orders → **Export to Excel** downloads the selected batch as a CSV in the old app's columns (Date, Customer, WhatsApp, Phone, Social, Order type, Pickup location, Address, Items, …, Special request, Note) plus code, money and paid.
+
 **Kitchen notes.** Every order can carry a kitchen-only note (courier, "atas nama …", when they'll collect).
 
-**Customers.** The kitchen tab *Customers* (was Joy Card members) lists everyone, searchable by name, number, email or postcode. **Add customer** and **Edit details** save name, number and address through the `kitchen-order` function.
+**Customers.** The kitchen tab *Customers* (was Joy Card members) lists everyone, searchable by name, number, email or postcode. **Add customer** and **Edit details** save name, WhatsApp, other phone, Instagram and address through the `kitchen-order` function.
 
 **Ordering for a customer.** With the kitchen open, the order screen starts on **For a customer**: start typing a name, number or Instagram handle and existing customers show up to pick; a customer needs a WhatsApp number **or** an Instagram handle (their number and address fill in); someone new gets a Joy Card started after the order, so the stamp is theirs. The allergy question must be ticked, and their reward can be used. The `kitchen-order` Edge Function checks the caller is an admin and records who took the order (`placed_by`); prices and open/closed are still decided by the database. Customers added without an email can't sign in until the kitchen adds their real email.
 

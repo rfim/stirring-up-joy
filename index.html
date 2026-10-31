@@ -689,6 +689,16 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .msg-card h2, .msg-card > .hint { text-align: left; }
 .msg-card textarea { min-height: 150px; }
 .msg-addpic { justify-self: start; }
+#editdlg { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(43, 29, 22, .55); }
+#editdlg.just-open { animation: fade .2s ease-out; }
+.edit-card .grid2 { gap: 10px; }
+.edit-card textarea { min-height: 64px; }
+.ed-lines { display: grid; gap: 8px; }
+.ed-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--paper); }
+.ed-n { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ed-n small { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.adj { color: var(--sambal); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { #editdlg.just-open { animation: none; } }
 .menu-io { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .menu-io label { cursor: pointer; }
 .menu-io .hint { flex-basis: 100%; }

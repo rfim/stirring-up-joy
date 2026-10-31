@@ -1249,3 +1249,102 @@ begin
   new.created_at := now();
   return new;
 end $$;
+
+-- ---------- the kitchen edits an order, adjusts its price, and customers get a second phone ----------
+-- adjust: a kitchen-only amount added to the total (negative = a discount, e.g. "Diskon £10"), with a reason.
+-- admin_edit_order re-prices the lines from the menu (a dish no longer on the menu keeps the price it had),
+-- re-applies the deal and postage, and keeps the custom box fee if one was set.
+alter table public.orders add column if not exists adjust numeric(8, 2) not null default 0;
+alter table public.orders add column if not exists adjust_reason text not null default '';
+alter table public.orders drop constraint if exists orders_adjust_check;
+alter table public.orders add constraint orders_adjust_check check (adjust between -1000 and 1000 and char_length(adjust_reason) <= 120);
+alter table public.profiles add column if not exists phone2 text not null default '';
+alter table public.profiles drop constraint if exists profiles_phone2_len;
+alter table public.profiles add constraint profiles_phone2_len check (char_length(phone2) <= 30);
+
+create or replace function public.set_postage(target uuid, size text, custom numeric default null) returns numeric
+language plpgsql security definer set search_path = public as $$
+declare o public.orders; fee numeric;
+begin
+  if not public.is_admin() then raise exception 'Only the kitchen can do that' using errcode = '42501'; end if;
+  if size not in ('normal', 'medium', 'large', 'custom') then raise exception 'Unknown package size'; end if;
+  select * into o from public.orders where id = target for update;
+  if o.id is null then raise exception 'Order not found'; end if;
+  if o.fulfilment <> 'post' then raise exception 'That order isn''t posted'; end if;
+  fee := public.postage_fee(size, custom);
+  update public.orders set post_size = size, post_fee = fee, total = greatest(0, subtotal - discount + fee + adjust) where id = target;
+  return (select total from public.orders where id = target);
+end $$;
+
+create or replace function public.admin_edit_order(target uuid, lines jsonb, note text, kitchen_note text, fulfilment text,
+  pickup_id text, address jsonb, adjust numeric, adjust_reason text) returns numeric
+language plpgsql security definer set search_path = public as $$
+declare
+  o public.orders; cfg jsonb; ln jsonb; item jsonb; prev jsonb; pk jsonb;
+  q int; fr boolean; price numeric; priced jsonb := '[]'::jsonb; sub numeric := 0; n int := 0;
+  min_items int; disc numeric; fee numeric := 0; size text := 'normal'; addr jsonb; pid text; ptext text;
+begin
+  if not public.is_admin() then raise exception 'Only the kitchen can do that' using errcode = '42501'; end if;
+  select * into o from public.orders where id = target for update;
+  if o.id is null then raise exception 'Order not found'; end if;
+  if o.status in ('collected', 'cancelled') then raise exception 'Only open orders can be edited'; end if;
+  select data into cfg from public.menu_config where id = 1;
+  if jsonb_typeof(lines) is distinct from 'array' or jsonb_array_length(lines) = 0 or jsonb_array_length(lines) > 40 then
+    raise exception 'Order has no dishes';
+  end if;
+  for ln in select value from jsonb_array_elements(lines) loop
+    q := nullif(ln ->> 'qty', '')::int;
+    if q is null or q < 1 or q > 50 then raise exception 'Quantity must be between 1 and 50'; end if;
+    select m into item from jsonb_array_elements(cfg -> 'menu') m where m ->> 'id' = ln ->> 'id';
+    if item is null then
+      select l into prev from jsonb_array_elements(o.lines) l
+        where l ->> 'id' = ln ->> 'id' and coalesce((l ->> 'frozen')::boolean, false) = coalesce((ln ->> 'frozen')::boolean, false) limit 1;
+      if prev is null then raise exception 'Dish is not on the menu: %', ln ->> 'id'; end if;
+      price := (prev ->> 'price')::numeric;
+      priced := priced || jsonb_build_array(prev || jsonb_build_object('qty', q));
+    else
+      fr := coalesce((ln ->> 'frozen')::boolean, false) and coalesce((item ->> 'freeze')::boolean, true);
+      price := case when fr and coalesce(item ->> 'frozenPrice', '') ~ '^[0-9]+(\.[0-9]+)?$' then (item ->> 'frozenPrice')::numeric else (item ->> 'price')::numeric end;
+      priced := priced || jsonb_build_array(jsonb_build_object('id', item ->> 'id', 'name', item ->> 'name', 'price', price, 'qty', q, 'frozen', fr,
+        'prep', case when fr then 'Frozen' else coalesce(nullif(item ->> 'prep', ''), 'Fresh') end));
+    end if;
+    sub := sub + q * price; n := n + q;
+  end loop;
+  min_items := coalesce((cfg -> 'deal' ->> 'minItems')::int, 0);
+  disc := case when min_items > 0 then least(floor(n::numeric / min_items) * coalesce((cfg -> 'deal' ->> 'off')::numeric, 0), sub) else 0 end;
+
+  if fulfilment = 'post' then
+    if address is null or jsonb_typeof(address) <> 'object' or coalesce(btrim(address ->> 'line1'), '') = ''
+       or coalesce(btrim(address ->> 'city'), '') = '' or coalesce(btrim(address ->> 'postcode'), '') = '' then
+      raise exception 'Add the postage address';
+    end if;
+    addr := jsonb_build_object('line1', left(btrim(address ->> 'line1'), 120), 'line2', left(coalesce(btrim(address ->> 'line2'), ''), 120),
+      'city', left(btrim(address ->> 'city'), 60), 'postcode', upper(left(btrim(address ->> 'postcode'), 12)),
+      'phone', left(coalesce(btrim(address ->> 'phone'), ''), 30), 'safe', left(coalesce(btrim(address ->> 'safe'), ''), 120));
+    size := case when o.fulfilment = 'post' then o.post_size else 'normal' end;
+    fee := case when size = 'custom' then o.post_fee else public.postage_fee(size) end;
+    pid := 'post'; ptext := 'Post · ' || (addr ->> 'postcode');
+  else
+    select p into pk from jsonb_array_elements(cfg -> 'pickups') p where p ->> 'id' = admin_edit_order.pickup_id;
+    if pk is not null then
+      pid := pk ->> 'id'; ptext := (pk ->> 'label') || case when coalesce(pk ->> 'when', '') <> '' then ' · ' || (pk ->> 'when') else '' end;
+    elsif admin_edit_order.pickup_id = o.pickup_id and o.fulfilment = 'pickup' then
+      pid := o.pickup_id; ptext := o.pickup;   -- a pick-up point from an older batch stays as it was
+    else
+      raise exception 'Unknown pick-up point';
+    end if;
+  end if;
+  adjust := round(coalesce(adjust, 0), 2);
+  if adjust < -1000 or adjust > 1000 then raise exception 'Adjustment is too large'; end if;
+
+  update public.orders set lines = priced, subtotal = sub, discount = disc,
+    fulfilment = case when admin_edit_order.fulfilment = 'post' then 'post' else 'pickup' end,
+    pickup_id = pid, pickup = ptext, address = addr, post_size = size, post_fee = fee,
+    note = left(coalesce(admin_edit_order.note, ''), 500), kitchen_note = left(coalesce(admin_edit_order.kitchen_note, ''), 500),
+    adjust = admin_edit_order.adjust, adjust_reason = left(coalesce(admin_edit_order.adjust_reason, ''), 120),
+    total = greatest(0, sub - disc + fee + admin_edit_order.adjust)
+  where id = target;
+  return (select total from public.orders where id = target);
+end $$;
+revoke all on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) from public, anon;
+grant execute on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) to authenticated;
