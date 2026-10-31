@@ -48,7 +48,9 @@ The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** b
 
 **Pre-order deal.** £1 off for **every** 3 items (6 items £2, 9 items £3); both numbers are in Menu & batch.
 
-**Fresh or frozen, per dish in the bag.** Each dish has a usual preparation (Fresh, Fried, Ready to eat…) and a *Can be ordered ❄ frozen* tick, plus a special note. At checkout the customer taps a dish to switch it to ❄ Frozen. The Cook list counts each dish per preparation, and per pick-up point or Post.
+**Fresh or frozen, per dish in the bag.** Each dish has a usual preparation (Fresh, Fried, Ready to eat…), a *Can be ordered ❄ frozen* tick, an optional **frozen price** (empty = same price) and a special note. Once a dish is in the bag its card shows *Fresh | ❄ Frozen*; checkout has the same switch. The database charges the frozen price when one is set.
+
+**Cook list.** Filter *All / Pick up / Post*. *Read first* lists every order with allergies (red), a customer request or a kitchen note. *What to cook* has one card per dish and preparation with the total and where it goes. *Bags* are grouped by pick-up point or Post, each with its notes and, for Post, the address with Copy.
 
 **Order history (imported 31 Oct 2026).** The kitchen's earlier batches (8 Sep, 5 Oct and 18 Oct 2026, 126 orders, 108 customers) came from its old order app's CSV export. They sit in batches named `hist-YYYY-MM-DD` ("Batch · 8 Sep 2026") with the totals exactly as charged, so Insights and Joy Card stamps include them; they were not sent to Maheera. Imported customers have no email (they can't sign in until one is added). The one-off `import-history` Edge Function is switched off (it answers 410).
 

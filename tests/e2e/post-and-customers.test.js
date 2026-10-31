@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright'); const fs = require('fs');
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 // Siomay is frozen with a note; Tom has a saved address.
-const extra = `;(() => { const m = window.__db.menu_config[0].data.menu.find((x) => x.id === 'siomay'); m.prep = 'Steamed'; m.note = 'Keep frozen. Steam 10 min.'; window.__db.menu_config[0].data.menu.find((x) => x.id === 'martabak-manis' || /martabak/i.test(x.name)).freeze = false;
+const extra = `;(() => { const m = window.__db.menu_config[0].data.menu.find((x) => x.id === 'siomay'); m.prep = 'Steamed'; m.frozenPrice = 7; m.note = 'Keep frozen. Steam 10 min.'; window.__db.menu_config[0].data.menu.find((x) => x.id === 'martabak-manis' || /martabak/i.test(x.name)).freeze = false;
   const t = window.__db.profiles.find((p) => p.id === 'cust-2'); if (t) t.address = { line1: '12 Fournier St', line2: '', city: 'London', postcode: 'E1 6QE' };
   const o = /as=admin/.test(location.search) && window.__db.orders[0]; if (o) Object.assign(o, { fulfilment: 'post', post_size: 'normal', post_fee: 3, total: o.subtotal - o.discount + 3, address: { line1: '1 Brick Lane', line2: '', city: 'London', postcode: 'E1 6PU', phone: '07700 900999', safe: 'Porch' }, pickup: 'Post · E1 6PU' }); })();`;
 const mock = base + extra;
@@ -22,8 +22,10 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     console.log('dish shows its preparation:', (await p.locator('.dish .frz').first().innerText()).trim(), '| a no-freeze dish:', await p.evaluate(() => [...document.querySelectorAll('.dish')].filter((d) => /martabak/i.test(d.innerText)).map((d) => d.querySelector('.frz')?.innerText)[0]), '| note shown:', (await p.locator('.dish-note').first().innerText()).trim());
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=qty][data-id=pempek][data-d="1"]'); await p.waitForTimeout(300);
-    await p.click('[data-act=frz][data-id=siomay]'); await p.waitForTimeout(200);
-    console.log('siomay switched to:', (await p.locator('[data-act=frz][data-id=siomay]').innerText()).trim());
+    console.log('dish card offers Fresh/Frozen:', (await p.locator('.frz-pick').first().innerText()).replace(/\s+/g, ' '));
+    await p.click('[data-act=frzset][data-id=siomay][data-v="1"]'); await p.waitForTimeout(200);
+    await p.locator('.frz-pick').first().screenshot({ path: `${OUT}/frozen-pick.png` });
+    console.log('frozen siomay priced at £7 in the bag:', (await p.locator('#checkout .sum').innerText()).includes('£7'), '| siomay switched to:', (await p.locator('[data-act=frz][data-id=siomay]').innerText()).trim());
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);
     console.log('postage line:', (await p.locator('#checkout .sum').innerText()).replace(/\s+/g, ' '));
     await p.click('[data-act=place]'); await p.waitForTimeout(300);

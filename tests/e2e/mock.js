@@ -39,7 +39,7 @@
       let out;
       if (op === 'insert') {
         let row = { ...payload };
-        if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const post = row.fulfilment === 'post', pc = { enabled: true, ...(cfg.postage || {}), sizes: { normal: 3, medium: 5, large: 8, ...((cfg.postage || {}).sizes || {}) } }, disc = Math.min(Math.floor(n / 3) * 1, sub);
+        if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: l.frozen && m.freeze !== false && m.frozenPrice != null && m.frozenPrice !== '' ? +m.frozenPrice : m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const post = row.fulfilment === 'post', pc = { enabled: true, ...(cfg.postage || {}), sizes: { normal: 3, medium: 5, large: 8, ...((cfg.postage || {}).sizes || {}) } }, disc = Math.min(Math.floor(n / 3) * 1, sub);
           if (post && (!row.address || !row.address.line1 || !row.address.city || !row.address.postcode)) return { data: null, error: { message: 'Add the postage address' } };
           const fee = post ? +pc.sizes.normal : 0;
           const p = post ? null : cfg.pickups.find((x) => x.id === row.pickup_id);

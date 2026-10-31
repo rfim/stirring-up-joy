@@ -399,8 +399,11 @@
     if (c.closesAt && Date.now() > Date.parse(c.closesAt)) return false;
     return true;
   }
+  // A frozen portion costs the dish's frozen price when the kitchen set one (Menu & batch), else the usual price.
+  const hasFrozenPrice = (m) => m.frozenPrice !== undefined && m.frozenPrice !== null && String(m.frozenPrice).trim() !== '' && +m.frozenPrice >= 0;
+  const frozenPrice = (m) => (hasFrozenPrice(m) ? +m.frozenPrice : +m.price);
   function cartLines() {
-    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false }; });
+    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: frozen ? frozenPrice(m) : +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false }; });
   }
   // Postage: settings in Menu & batch (menu_config.data.postage); on at £6 until the kitchen changes it.
   // The server works out the same fee (price_order); this is only what the customer sees first.
@@ -1108,6 +1111,7 @@
                 ${!m.available ? '<p><b>Sold out. It went quickly, sorry.</b></p>' : ''}
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
                 ${dishAllergen()}
+                ${q && m.freeze !== false ? `<div class="frz-pick" role="group" aria-label="${esc(m.name)}: ${esc(m.prep || 'Fresh')} or frozen"><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="0" aria-pressed="${!S.frozen[m.id]}">${esc(m.prep || 'Fresh')}</button><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="1" aria-pressed="${!!S.frozen[m.id]}">❄ Frozen${frozenPrice(m) !== +m.price ? ` · ${money(frozenPrice(m))}` : ''}</button><small>${frozenPrice(m) !== +m.price ? '' : 'Same price'}</small></div>` : ''}
               </div>
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
@@ -1127,7 +1131,7 @@
         ${dealMeter(t)}
         <div class="sum">
           ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
-          ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap Fresh to switch a dish to ❄ Frozen.</span></div>' : ''}
+          ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap a dish’s Fresh/Frozen to switch.</span></div>' : ''}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
           ${shipping() === 'post' ? `<div><span>Postage (normal box)</span><span>${t.post ? money(t.post) : 'Free'}</span></div>` : ''}
           <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
@@ -1454,30 +1458,65 @@
     await run(async () => { must(await S.sb.rpc('set_postage', { target: id, size, custom })); await loadAdmin(); }, 'Postage updated. Total adjusted.');
   }
 
+  // Notes on an order, split so the cook can't miss them: allergies first (red), then the customer's
+  // special request, then the kitchen's own note.
+  function orderNotes(o) {
+    const lines = String(o.note || '').split('\n'), alg = /^ALLERGIES:/.test(lines[0] || '') ? lines.shift().replace(/^ALLERGIES:\s*/, '') : '';
+    return { alg, req: lines.join('\n').trim(), kn: (o.kitchenNote || '').trim() };
+  }
+  const hasNotes = (o) => { const n = orderNotes(o); return !!(n.alg || n.req || n.kn); };
+  function notesBlock(o) {
+    const n = orderNotes(o);
+    return `${n.alg ? `<div class="cn cn-alg">${ALG_ICON}<b>Allergies</b><span>${esc(n.alg)}</span></div>` : ''}${n.req ? `<div class="cn cn-req"><b>Request</b><span>${esc(n.req)}</span></div>` : ''}${n.kn ? `<div class="cn cn-kn"><b>Kitchen</b><span>${esc(n.kn)}</span></div>` : ''}`;
+  }
   function cookList() {
-    const os = batchOrders().filter((o) => o.status !== 'cancelled');
-    const pickups = [...(cfg().pickups || []), ...(os.some((o) => o.fulfilment === 'post') ? [{ id: 'post', label: 'Post', when: 'by courier' }] : [])];
+    const all = batchOrders().filter((o) => o.status !== 'cancelled');
+    const way = S.cookWay || 'all', isPost = (o) => o.fulfilment === 'post';
+    const os = way === 'post' ? all.filter(isPost) : way === 'pickup' ? all.filter((o) => !isPost(o)) : all;
+    const places = [...(way === 'post' ? [] : cfg().pickups || []), ...(way !== 'pickup' && all.some(isPost) ? [{ id: 'post', label: 'Post', when: 'by courier' }] : [])];
+    // Bags at a pick-up point that's no longer in the settings (an older batch) still get a group.
+    for (const o of os) if (!isPost(o) && !places.some((p) => p.id === o.pickupId)) places.push({ id: o.pickupId, label: String(o.pickup || o.pickupId).split(' · ')[0], when: '' });
+    const at = (o) => (isPost(o) ? 'post' : o.pickupId);
     const byItem = new Map();
-    // One row per dish and preparation, so the cook sees how many to freeze.
+    // One card per dish and preparation, so the cook sees how many to freeze.
     for (const o of os) for (const l of o.lines || []) {
-      const key = l.id + '|' + (l.prep || ''), row = byItem.get(key) || { name: l.name + (l.prep && l.prep !== 'Fresh' ? ` · ${l.frozen ? '❄ ' : ''}${l.prep}` : ''), total: 0, by: {} };
-      const at = o.fulfilment === 'post' ? 'post' : o.pickupId;
-      row.total += l.qty; row.by[at] = (row.by[at] || 0) + l.qty; byItem.set(key, row);
+      const key = l.id + '|' + (l.prep || ''), row = byItem.get(key) || { name: l.name, prep: l.prep && l.prep !== 'Fresh' ? l.prep : '', frozen: !!l.frozen, total: 0, by: {} };
+      row.total += l.qty; row.by[at(o)] = (row.by[at(o)] || 0) + l.qty; byItem.set(key, row);
     }
     const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${os.length} orders, cancelled excluded</span></div>
-    ${!rows.length ? `<div class="empty"><b>Nothing to cook yet</b>Portions per dish and pick-up point add up here as orders come in. Enjoy the calm while it lasts.</div>` : `
-    <div class="panel tablewrap"><table>
-      <thead><tr><th>Dish</th><th class="num">Total</th>${pickups.map((p) => `<th class="num">${esc(p.label)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td class="num"><b>${r.total}</b></td>${pickups.map((p) => `<td class="num">${r.by[p.id] || '–'}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div>
-    <section class="sec"><div class="sec-h"><h3>Bags per pick-up point</h3></div>
-      <div class="cols">${pickups.map((p) => {
-        const list = os.filter((o) => (o.fulfilment === 'post' ? 'post' : o.pickupId) === p.id);
+    const portions = rows.reduce((a, r) => a + r.total, 0);
+    const noted = os.filter(hasNotes).sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg);
+    const count = (w) => (w === 'post' ? all.filter(isPost) : w === 'pickup' ? all.filter((o) => !isPost(o)) : all).length;
+    const placeName = (id) => places.find((p) => p.id === id)?.label || id;
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">Cancelled orders left out</span></div>
+    <div class="seg cook-seg" role="group" aria-label="Show">${[['all', 'All'], ['pickup', 'Pick up'], ['post', 'Post']].map(([k, l]) => `<button data-act="cookway" data-v="${k}" aria-pressed="${way === k}">${l} <small>${count(k)}</small></button>`).join('')}</div>
+    ${!os.length ? `<div class="empty"><b>${way === 'all' ? 'Nothing to cook yet' : way === 'post' ? 'Nothing to post' : 'Nothing to hand over'}</b>${way === 'all' ? 'Portions per dish add up here as orders come in. Enjoy the calm while it lasts.' : 'Try another filter above.'}</div>` : `
+    <div class="cook-sum"><span><b>${os.length}</b> bag${os.length === 1 ? '' : 's'}</span><span><b>${portions}</b> portions</span>${noted.length ? `<a href="#cook-notes" class="cook-sum-n"><b>${noted.length}</b> with notes</a>` : '<span>No notes</span>'}</div>
+    ${noted.length ? `<section class="sec cook-notes" id="cook-notes" aria-labelledby="cn-h">
+      <div class="sec-h"><h3 id="cn-h">Read first</h3><small>${noted.length} order${noted.length === 1 ? '' : 's'} with notes</small></div>
+      <div class="list">${noted.map((o) => `<article class="cn-card ${orderNotes(o).alg ? 'has-alg' : ''}"><div class="cn-who"><span class="code">${esc(o.code)}</span><b>${esc(o.name)}</b><span class="pill ${isPost(o) ? 'post' : ''}">${esc(isPost(o) ? 'Post' : placeName(o.pickupId))}</span></div>${notesBlock(o)}</article>`).join('')}</div>
+    </section>` : ''}
+    <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'}</small></div>
+      <div class="cook-items">${rows.map((r) => `<div class="cook-item">
+        <div class="ci-n"><b>${esc(r.name)}</b>${r.prep ? `<span class="frz">${r.frozen ? '❄ ' : ''}${esc(r.prep)}</span>` : ''}</div>
+        <b class="ci-t">${r.total}</b>
+        ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span>${esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
+      </div>`).join('')}</div>
+    </section>
+    <section class="sec"><div class="sec-h"><h3>Bags</h3><small>${way === 'post' ? 'to post' : way === 'pickup' ? 'to hand over' : 'by place'}</small></div>
+      ${places.map((p) => {
+        const list = os.filter((o) => at(o) === p.id);
+        if (!list.length) return '';
         const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
-        return `<div class="panel"><div class="row" style="justify-content:space-between"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ready</button>` : ''}</div>
-          <div class="list" style="margin-top:8px">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''); return `<div class="lines bag"><span><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}${l.frozen ? ' ❄' : ''}`).join(', ')}${o.fulfilment === 'post' ? ` · ${esc(addrText(o.address))}` : ''}</span>${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')}</a>` : ''}</div>`; }).join('') || '<span class="hint">No orders</span>'}</div></div>`;
-      }).join('')}</div>
+        return `<div class="bag-group"><div class="bag-gh"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')}${p.when ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ${p.id === 'post' ? 'packed' : 'ready'}</button>` : ''}</div>
+          <div class="list">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''), a = o.address || {}; return `<article class="bag-card ${hasNotes(o) ? 'noted' : ''} ${orderNotes(o).alg ? 'has-alg' : ''}">
+            <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+            <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
+            ${notesBlock(o)}
+            ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
+            ${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</a>` : ''}
+          </article>`; }).join('')}</div></div>`;
+      }).join('')}
     </section>`}`;
   }
   function bars(entries, cls, fmt) {
@@ -1768,7 +1807,7 @@
   // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
   const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote'];
   const norm = (k, v) => (k === 'open' || k === 'postOn' ? !!v : ['minItems', 'off', 'stamps', 'postNormal', 'postMedium', 'postLarge'].includes(k) ? +v || 0 : String(v ?? '').trim());
-  const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', m.freeze !== false, String(m.prep || '').trim() || 'Fresh', String(m.note || '').trim()]);
+  const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', m.freeze !== false, hasFrozenPrice(m) ? +m.frozenPrice : '', String(m.prep || '').trim() || 'Fresh', String(m.note || '').trim()]);
   function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
   function draftDiff() {
     const d = S.draft, b = S.draftBase;
@@ -2025,6 +2064,7 @@
             <input type="text" id="m-cat-${i}" data-m="${i}" data-k="category" value="${esc(m.category || '')}" placeholder="Category" aria-label="Category">
           </div>
           <input type="text" id="m-note-${i}" data-m="${i}" data-k="note" value="${esc(m.note || '')}" placeholder="Special note, e.g. Keep frozen. Steam 10 min." aria-label="Special note" maxlength="140">
+          <input type="number" step="0.5" min="0" id="m-fprice-${i}" data-m="${i}" data-k="frozenPrice" value="${esc(m.frozenPrice ?? '')}" placeholder="Frozen price £ (empty = same price)" aria-label="Frozen price in pounds, empty for the same price">
           <input type="text" id="m-prep-${i}" data-m="${i}" data-k="prep" value="${esc(m.prep || '')}" placeholder="Usual preparation: Fresh, Fried, Ready to eat…" aria-label="Usual preparation" maxlength="40">
           <div class="row"><label class="check"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span>On sale this batch</span></label><label class="check"><input type="checkbox" id="m-fr-${i}" data-m="${i}" data-k="freeze" ${m.freeze !== false ? 'checked' : ''}><span>Can be ordered ❄ frozen</span></label><button class="btn small ghost" data-act="del-item" data-i="${i}">Remove</button></div>
         </div>
@@ -2047,7 +2087,7 @@
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
       postage: { enabled: !!d.postOn, sizes: { normal: Math.max(0, +d.postNormal || 0), medium: Math.max(0, +d.postMedium || 0), large: Math.max(0, +d.postLarge || 0) }, note: String(d.postNote || '').trim() },
       payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
-      menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, freeze: m.freeze !== false, prep: String(m.prep || '').trim().slice(0, 40) || 'Fresh', note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
+      menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, freeze: m.freeze !== false, ...(m.freeze !== false && hasFrozenPrice(m) ? { frozenPrice: Math.round(+m.frozenPrice * 100) / 100 } : {}), prep: String(m.prep || '').trim().slice(0, 40) || 'Fresh', note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
     };
   }
 
@@ -2231,6 +2271,8 @@
     else if (a === 'kn-open') { const o = findOrder(b.dataset.o); S.kn = { id: b.dataset.o, v: o?.kitchenNote || '' }; render(); setTimeout(() => document.getElementById('kn-' + b.dataset.o)?.focus(), 30); }
     else if (a === 'kn-cancel') { S.kn = null; render(); }
     else if (a === 'kn-save') { const kn = S.kn; if (kn) run(async () => { must(await S.sb.from('orders').update({ kitchen_note: kn.v.trim().slice(0, 500) }).eq('id', kn.id)); S.kn = null; await loadAdmin(); }, 'Note saved.'); }
+    else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
+    else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
     else if (a === 'cust-pick') { pickCustomer(b.dataset.id); render(); document.getElementById('f-calg')?.focus({ preventScroll: true }); }
