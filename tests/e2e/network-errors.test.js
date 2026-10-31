@@ -91,7 +91,7 @@ const RAW = /TypeError|Failed to fetch|JWT|PGRST|TimeoutError|upstream|non-2xx|u
   // 5. Kitchen: an expired session says what to do, a server error offers Retry. Desktop toast sits above the save bar.
   ({ p, ctx } = await open({ viewport: { width: 1440, height: 900 } }, 'as=admin&orders=1', "localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1');"));
   await p.evaluate(() => { window.__net = 'session'; window.__netWrites = 1; });
-  await p.click('[data-act=view][data-v=kitchen]'); await p.waitForTimeout(500);
+  await p.click('[data-act=view][data-v=kitchen]'); await p.waitForSelector('#vsplash', { state: 'hidden' }); await p.waitForTimeout(300);
   await p.click('#tabs [data-v=orders]'); await p.waitForTimeout(500);
   const st = p.locator('[data-act=status]').first();
   await st.click(); await p.waitForTimeout(500);
