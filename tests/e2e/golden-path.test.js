@@ -20,6 +20,7 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
   // ---------- 1. Sari pre-orders: first for pick-up ----------
   let codeA, codeB;
   { const { ctx, p } = await open(b, errs, { as: 'cust', db, opts: PHONE });
+    check('customer: no Maheera button', !(await p.locator('#mhbtn').isVisible().catch(() => false)));
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=qty][data-id=siomay][data-d="1"]');
     await p.click('[data-act=qty][data-id=pempek][data-d="1"]'); await p.waitForTimeout(300);
@@ -72,7 +73,24 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
   // ---------- 3. The kitchen: Orders, payment, edit, box size ----------
   { const { ctx, p } = await open(b, errs, { as: 'admin', db, kitchen: true, opts: PHONE });
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    // Maheera & insights: one icon-only button at the top left, kitchen only; the bottom bar keeps five tabs.
+    const tabsK = await p.locator('#tabs [data-act=tab]').evaluateAll((bs) => bs.map((x) => x.dataset.v));
+    check('kitchen bar: Recap, Orders, Cook, Customers, Menu (no Maheera tab)', tabsK.join(',') === 'recap,orders,cook,members,menu', tabsK.join(','));
+    const mb = p.locator('#mhbtn');
+    check('kitchen: Maheera button visible', await mb.isVisible());
+    const mbInfo = await mb.evaluate((e) => { const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), label: e.getAttribute('aria-label') || '', svg: !!e.querySelector('svg'), left: r.left, right: r.right, top: r.top, w: innerWidth }; });
+    check('Maheera button: icon only, no text', mbInfo.text === '' && mbInfo.svg, JSON.stringify(mbInfo));
+    check('Maheera button: has an accessible name', /maheera/i.test(mbInfo.label), mbInfo.label);
+    check('Maheera button: top left, inside the screen', mbInfo.left >= 0 && mbInfo.right <= mbInfo.w && mbInfo.left < mbInfo.w / 2 && mbInfo.top < 200, JSON.stringify(mbInfo));
+    await mb.click(); await p.waitForTimeout(600);
+    check('Maheera button opens Maheera', (await p.locator('[data-act=ktab-sub][data-v=maheera][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true');
+    await p.click('.mh-seg [data-act=ktab-sub][data-v=insights]'); await p.waitForTimeout(600);
+    const ins = (await p.locator('#main').innerText()).replace(/\s+/g, ' ');
+    check('Insights switch shows Insights, button still lit', (await p.locator('.mh-seg [data-v=insights][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true' && ins.length > 80, ins.slice(0, 120));
+    await p.click('.mh-seg [data-act=ktab-sub][data-v=maheera]'); await p.waitForTimeout(400);
+    check('switch back to Maheera', (await p.locator('.mh-seg [data-v=maheera][aria-selected=true]').count()) === 1);
     await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
+    check('leaving Maheera unlights the button', (await mb.getAttribute('aria-pressed')) === 'false');
     const chips = async () => Object.fromEntries((await p.locator('.chips [data-act=kfilter]').evaluateAll((bs) => bs.map((x) => [x.dataset.v || 'all', +x.querySelector('small').textContent]))));
     let c = await chips(); console.log('Orders chips:', JSON.stringify(c));
     check('Orders: this batch only (2), both new', c.all === 2 && c.new === 2 && c.collected === 0, JSON.stringify(c));
@@ -166,6 +184,7 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
 
     // ---------- 6. The kitchen orders for Tom (existing) and Ayu (new) ----------
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=customer]')?.click()); await p.waitForTimeout(400);
+    check('kitchen in customer view: no Maheera button', !(await p.locator('#mhbtn').isVisible()));
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
     const sumT = await text(p, '#checkout .sum');

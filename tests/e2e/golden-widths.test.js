@@ -48,6 +48,7 @@ function busyDb() {
       for (const t of ['home', 'order', 'card', 'vote']) {
         await go(p, `#tabs [data-v=${t}]`);
         if (t === 'order') { await p.click('[data-act=qty][data-id=mm-meses-keju-kacang][data-d="1"]'); await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=ship][data-v=post]').catch(() => {}); await p.waitForTimeout(300); }
+        if (t === 'home') check(`${label} customer: no Maheera button`, !(await p.locator('#mhbtn').isVisible()));
         const m = await measure(p);
         check(`${label} customer ${t}: no sideways scroll`, m.scroll <= 0 && !m.over.length, JSON.stringify(m));
         if (shot) await p.screenshot({ path: `${OUT}/golden-${label}-cust-${t}.png`, fullPage: true });
@@ -56,6 +57,8 @@ function busyDb() {
     // Kitchen pages.
     { const { ctx, p } = await open(b, errs, { as: 'admin', db, kitchen: true, opts });
       await go(p, '[data-act=view][data-v=kitchen]');
+      const mh = await p.evaluate(() => { const e = document.querySelector('#mhbtn'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: document.documentElement.clientWidth, h: Math.round(r.height) }; });
+      check(`${label} kitchen Maheera button inside the screen`, !!mh && mh.l >= 0 && mh.r <= mh.w && mh.h >= 24, JSON.stringify(mh));
       for (const t of ['maheera', 'recap', 'orders', 'cook', 'members', 'menu']) {
         await go(p, kpage(t));
         if (t === 'cook') { await p.locator('.cook-item [data-act=cookopen]').first().click().catch(() => {}); await p.waitForTimeout(300); }
