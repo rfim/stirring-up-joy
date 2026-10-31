@@ -1486,7 +1486,8 @@
   }
   // What the kitchen should do next for this batch, worked out from the orders: who to chase for payment, bags still
   // to pack, packed bags to mark ready, ready bags to hand over. Each one opens the page where it gets done.
-  function nextSteps(os) {
+  // On the Cook list (the kitchen's home page) the packing steps jump down to the bags instead of opening a page.
+  function nextSteps(os, onCook) {
     const live = os.filter((o) => o.status !== 'cancelled'), open = live.filter((o) => o.status === 'new' || o.status === 'confirmed');
     const unpaid = live.filter((o) => o.status === 'new'), claimed = unpaid.filter((o) => o.paidClaimedAt).length;
     const toPack = open.filter((o) => !isPacked(o)), algPack = toPack.filter((o) => orderNotes(o).alg).length;
@@ -1495,13 +1496,13 @@
     const steps = [
       claimed && ['pay', 'kstatus', 'new', claimed, s(claimed, 'says they’ve paid', 'say they’ve paid'), 'Check the bank, then record it'],
       unpaid.length - claimed && ['unpaid', 'kstatus', 'new', unpaid.length - claimed, 'not paid yet', 'A friendly WhatsApp nudge'],
-      toPack.length && ['pack', 'cook-go', '', toPack.length, s(toPack.length, 'bag to pack', 'bags to pack'), algPack ? `${algPack} with allergies` : 'Tick them on the Cook list'],
-      toReady && ['ready', 'cook-go', '', toReady, s(toReady, 'packed bag to mark ready', 'packed bags to mark ready'), 'On the Cook list'],
+      toPack.length && ['pack', onCook ? '#bag-' + [...toPack].sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg)[0].id : 'cook-go', '', toPack.length, s(toPack.length, 'bag to pack', 'bags to pack'), algPack ? `${algPack} with allergies` : onCook ? 'Tick each one below' : 'Tick them on the Cook list'],
+      toReady && ['ready', onCook ? '#cook-bags' : 'cook-go', '', toReady, s(toReady, 'packed bag to mark ready', 'packed bags to mark ready'), onCook ? 'Mark them ready below' : 'On the Cook list'],
       toHand && ['hand', 'kstatus', 'ready', toHand, 'ready to hand over', 'Message them, then mark collected'],
     ].filter(Boolean);
     if (!live.length) return '';
     return `<section class="sec rc-next" aria-labelledby="rc-next-h"><div class="sec-h"><h3 id="rc-next-h">Next up</h3><small>${S.batchFilter === 'all' ? 'all batches' : 'this batch'}</small></div>
-      ${steps.length ? `<div class="rc-steps">${steps.map(([k, act, v, n, label, hint]) => `<button class="rc-step rs-${k} ${k === 'pack' && algPack ? 'has-alg' : ''}" data-act="${act}" ${v ? `data-v="${v}"` : ''}><b data-count="${n}">${n}</b><span>${label}</span><small>${esc(hint)}</small></button>`).join('')}</div>`
+      ${steps.length ? `<div class="rc-steps">${steps.map(([k, act, v, n, label, hint]) => { const inner = `<b data-count="${n}">${n}</b><span>${label}</span><small>${esc(hint)}</small>`, cls = `rc-step rs-${k} ${k === 'pack' && algPack ? 'has-alg' : ''}`; return act[0] === '#' ? `<a class="${cls}" href="${esc(act)}">${inner}</a>` : `<button class="${cls}" data-act="${act}" ${v ? `data-v="${v}"` : ''}>${inner}</button>`; }).join('')}</div>`
         : `<div class="rc-clear">${mascot('happy', 44)}<span><b>All caught up.</b> Everything’s paid, packed and out of the door. Put the kettle on.</span></div>`}
     </section>`;
   }
@@ -1705,6 +1706,7 @@
     const bagOrder = (a, b) => (a.status === 'collected') - (b.status === 'collected') || String(a.name || '').localeCompare(String(b.name || ''), 'en-GB', { sensitivity: 'base' }) || String(a.code).localeCompare(String(b.code));
     const wayLabel = { all: 'Everything', pickup: 'Pick up only', post: 'Post only' }[way];
     return `<div class="row cook-top" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">Cancelled orders left out</span>${os.length ? '<button class="btn small ghost" data-act="cook-print">Print bag labels</button>' : ''}</span></div>
+    ${nextSteps(batchOrders(), true)}
     <div class="cook-print-h">Stirring Up Joy · Cook list · ${esc(S.batchFilter === 'all' ? 'All batches' : cfg().title || '')} · ${wayLabel} · printed ${esc(new Date().toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>
     <div class="seg cook-seg" role="group" aria-label="Show">${[['all', 'All'], ['pickup', 'Pick up'], ['post', 'Post']].map(([k, l]) => `<button data-act="cookway" data-v="${k}" aria-pressed="${way === k}">${l} <small>${count(k)}</small></button>`).join('')}</div>
     ${!os.length ? `<div class="empty"><b>${way === 'all' ? 'Nothing to cook yet' : way === 'post' ? 'Nothing to post' : 'Nothing to hand over'}</b>${way === 'all' ? 'Portions per dish add up here as orders come in. Enjoy the calm while it lasts.' : 'Try another filter above.'}</div>` : `
@@ -1744,7 +1746,7 @@
         const unpacked = list.filter((o) => (o.status === 'confirmed' || o.status === 'new') && !isPacked(o)).length;
         return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} packed bag${toReady.length === 1 ? '' : 's'} ${p.id === 'post' ? 'ready to post' : 'ready'}</button>` : ''}</div>
           <div class="bag-prog" role="progressbar" aria-label="${esc(p.id === 'post' ? 'By courier' : p.label)}: bags packed" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${packed}"><span class="bp-bar"><i style="transform:scaleX(${list.length ? packed / list.length : 0})"></i></span><small>${packed === list.length ? 'All packed' : `${packed} of ${list.length} packed${unpacked ? ' · tick each bag as it’s packed' : ''}`}</small></div>
-          <div class="list">${list.map((o) => { const a = o.address || {}, n = orderNotes(o), q = qty(o), fz = qty(o, (l) => l.frozen); return `<article class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${n.alg ? 'has-alg' : ''} ${isPacked(o) ? 'is-packed' : ''} ${o.status === 'collected' ? 'done' : ''}" data-bag="${esc(o.id)}">
+          <div class="list">${list.map((o) => { const a = o.address || {}, n = orderNotes(o), q = qty(o), fz = qty(o, (l) => l.frozen); return `<article id="bag-${esc(o.id)}" class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${n.alg ? 'has-alg' : ''} ${isPacked(o) ? 'is-packed' : ''} ${o.status === 'collected' ? 'done' : ''}" data-bag="${esc(o.id)}">
             <div class="bag-way">${isPost(o) ? '📦 POST' : '📍 PICK UP · ' + esc(String(o.pickup || '').split(' · ')[0])}</div>
             <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
             ${notesBlock(o)}

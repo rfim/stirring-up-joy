@@ -47,6 +47,11 @@ const errs = [];
   // ---------- database mode, phone ----------
   let { ctx, p, go, cook } = await open(b, { ...devices['iPhone 13'] });
   await cook();
+  // The Cook list is the kitchen's home page: what to do next comes first, and "bags to pack" jumps to a bag (allergy bags first).
+  console.log('cook list opens with next up:', await p.evaluate(() => { const n = document.querySelector('#main .rc-next'), t = document.querySelector('#main .cook-tiles'); return !!n && !!(n.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); }), '|', T(await p.locator('.rc-next .rc-steps').innerText()));
+  await p.click('.rc-next .rs-pack'); await p.waitForTimeout(400);
+  console.log('"bags to pack" lands on an allergy bag:', await p.evaluate(() => { const el = document.querySelector(location.hash); return !!el && el.classList.contains('has-alg') && Math.abs(el.getBoundingClientRect().top - 90) < 30; }));
+  await p.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.scrollTo(0, 0); });
   let c = await counts(p);
   console.log('counts | bags', c.bags, '=', c.orders, 'orders =', c.bagCards, 'cards | portions', c.portions, '=', c.wantPortions, '= fresh', c.fresh, '+ frozen', c.frozen, '| bag lines', c.bagQty, '| dish cards', c.dishQty, '| cancelled shown', c.cancelledShown);
   console.log('all add up:', c.bags === c.orders && c.bagCards === c.orders && c.portions === c.wantPortions && c.fresh + c.frozen === c.portions && c.frozen === c.wantFrozen && c.bagQty === c.portions && c.dishQty === c.portions && !c.cancelledShown);

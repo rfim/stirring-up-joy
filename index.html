@@ -1329,9 +1329,11 @@ input:disabled { opacity: .5; }
 .bp-bar { flex: 0 0 96px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bp-bar i { display: block; height: 100%; background: var(--pandan); border-radius: inherit; transform-origin: 0 50%; transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
 .cook-print-h { display: none; }
-.rc-next { margin-top: 0; }
+.rc-next { margin-top: 0; margin-bottom: 14px; }
 .rc-steps { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
 .rc-step { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: baseline; text-align: left; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: transform .12s cubic-bezier(.22, 1, .36, 1); }
+.rc-step { text-decoration: none; }
+.bag-card { scroll-margin-top: 90px; }
 .rc-step:active { transform: scale(.98); transition-duration: 0s; }
 .rc-step b { grid-row: 1 / span 2; font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; align-self: center; }
 .rc-step span { font-weight: 800; font-size: 14.5px; }
@@ -1347,7 +1349,7 @@ input:disabled { opacity: .5; }
 @media print {
   body.printing-cook { background: #fff !important; color: #000; }
   body.printing-cook::before, body.printing-cook > *:not(#wrap), body.printing-cook #wrap > *:not(#main) { display: none !important; }
-  body.printing-cook #main .cook-top, body.printing-cook #main .cook-seg, body.printing-cook #main .cook-focus, body.printing-cook #main .ci-tap, body.printing-cook #main .ci-more,
+  body.printing-cook #main .cook-top, body.printing-cook #main .rc-next, body.printing-cook #main .cook-seg, body.printing-cook #main .cook-focus, body.printing-cook #main .ci-tap, body.printing-cook #main .ci-more,
   body.printing-cook #main .bag-gh .btn, body.printing-cook #main .bag-card .btn, body.printing-cook #main .copy-btn, body.printing-cook #main .bp-bar { display: none !important; }
   body.printing-cook .cook-print-h { display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px; }
   body.printing-cook #main * { color: #000 !important; background: #fff !important; box-shadow: none !important; animation: none !important; }
