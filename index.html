@@ -1307,6 +1307,25 @@ input:disabled { opacity: .5; }
 .mh-seg .ti { width: 18px; height: 18px; }
 .mh-seg button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { .ti.mh-mark { animation: none; } }
+
+/* ===== Joy Card, rewards, votes and ratings (customer side) ===== */
+.stamp.gift, .ds.gift { display: grid; place-items: center; align-content: center; line-height: 1; text-align: center; overflow: hidden; }
+.stamp.gift span { font-size: clamp(18px, 6vw, 30px); }
+.stamp.gift small { font-family: inherit; font-size: clamp(9px, 2.6vw, 12px); font-weight: 900; letter-spacing: .02em; color: #f3c45a; margin-top: 3px; }
+.ds.gift span { font-size: 15px; }
+.ds.gift small { font-size: 7px; font-weight: 900; color: #f3c45a; margin-top: 1px; }
+.joy-cta { margin: 10px 0 0; padding-left: 58px; }
+.dr-next b { color: #f3c45a; }
+.dr-use { margin-top: 8px; justify-self: start; }
+.rated { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.rated-ok, .w-state { font-size: 13px; font-weight: 800; color: var(--pandan); }
+.w-state.dirty { color: var(--sambal); }
+.rate-form .row { gap: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The reward moment: once, after the last stamp lands (the class is only there on that first draw). */
+  .joy .ready.unlock { animation: joy-unlock .5s cubic-bezier(.22, 1, .36, 1) .9s both; }
+  @keyframes joy-unlock { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+}
 </style>
 </head>
 <body>

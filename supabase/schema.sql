@@ -1348,3 +1348,15 @@ begin
 end $$;
 revoke all on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) from public, anon;
 grant execute on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) to authenticated;
+
+-- ---------- customers can change their own rating (Joy Card page: "Change rating") ----------
+-- Only stars, dishes and comment; never whose rating or which order it is. Same checks as rating it first.
+grant update (stars, dishes, comment) on public.ratings to authenticated;
+drop policy if exists "change own rating" on public.ratings;
+create policy "change own rating" on public.ratings for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (
+    user_id = (select auth.uid())
+    and exists (select 1 from public.orders o
+                where o.id = order_id and o.user_id = (select auth.uid()) and o.status = 'collected')
+  );
