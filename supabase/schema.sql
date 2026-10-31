@@ -1348,3 +1348,38 @@ begin
 end $$;
 revoke all on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) from public, anon;
 grant execute on function public.admin_edit_order(uuid, jsonb, text, text, text, text, jsonb, numeric, text) to authenticated;
+
+-- ---------- packing: the kitchen ticks each bag as packed on the Cook list ----------
+-- packed_at: when the bag was packed (null = not yet). Shared by every kitchen phone through the realtime feed on
+-- orders. Only set_packed() changes it (admins only; customers have no column grant). A change to what is in the bag,
+-- where it goes or its note, or a cancel, clears it, so an edited bag has to be packed (and checked) again.
+-- Kenduri's triggers ignore it (no event is emitted for a packing tick).
+alter table public.orders add column if not exists packed_at timestamptz;
+
+create or replace function public.set_packed(target uuid, packed boolean) returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz;
+begin
+  if not public.is_admin() then raise exception 'Only the kitchen can do that' using errcode = '42501'; end if;
+  update public.orders set packed_at = case when packed then coalesce(packed_at, now()) else null end
+   where id = target and status <> 'cancelled'
+   returning packed_at into t;
+  if not found then raise exception 'Order not found or cancelled'; end if;
+  return t;
+end $$;
+revoke all on function public.set_packed(uuid, boolean) from public, anon;
+grant execute on function public.set_packed(uuid, boolean) to authenticated;
+
+create or replace function public.orders_unpack_on_change() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.lines is distinct from old.lines or new.pickup_id is distinct from old.pickup_id
+     or new.fulfilment is distinct from old.fulfilment or new.address is distinct from old.address
+     or new.note is distinct from old.note or new.status = 'cancelled' then
+    new.packed_at := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_unpack on public.orders;
+create trigger orders_unpack before update on public.orders
+  for each row execute function public.orders_unpack_on_change();

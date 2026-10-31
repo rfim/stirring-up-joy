@@ -435,7 +435,7 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', adjust: +o.adjust || 0, adjustReason: o.adjust_reason || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', packedAt: o.packed_at || null, adjust: +o.adjust || 0, adjustReason: o.adjust_reason || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
@@ -496,6 +496,7 @@
       S.sb.from('ratings').select('*'),
     ]);
     const os = o.data || [], rs = r.data || [];
+    S.packDb = os.some((x) => 'packed_at' in x); // packing ticks live in the database once its packed_at column exists
     S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
     // Emails and sign-up dates come from an admin-only function; people who signed up but never ordered get a stub.
     S.kitchenCust = null;
@@ -1474,6 +1475,27 @@
   function reelCard() {
     return `<button class="reel-card" data-act="reel-open"><span class="rcd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg></span><span><b>Make an Instagram reel</b><small>A 36 s London-flavoured video of this batch, with music. Ready to post.</small></span></button>`;
   }
+  // What the kitchen should do next for this batch, worked out from the orders: who to chase for payment, bags still
+  // to pack, packed bags to mark ready, ready bags to hand over. Each one opens the page where it gets done.
+  function nextSteps(os) {
+    const live = os.filter((o) => o.status !== 'cancelled'), open = live.filter((o) => o.status === 'new' || o.status === 'confirmed');
+    const unpaid = live.filter((o) => o.status === 'new'), claimed = unpaid.filter((o) => o.paidClaimedAt).length;
+    const toPack = open.filter((o) => !isPacked(o)), algPack = toPack.filter((o) => orderNotes(o).alg).length;
+    const toReady = live.filter((o) => o.status === 'confirmed' && isPacked(o)).length, toHand = live.filter((o) => o.status === 'ready').length;
+    const s = (n, one, many) => (n === 1 ? one : many);
+    const steps = [
+      claimed && ['pay', 'kstatus', 'new', claimed, s(claimed, 'says they’ve paid', 'say they’ve paid'), 'Check the bank, then record it'],
+      unpaid.length - claimed && ['unpaid', 'kstatus', 'new', unpaid.length - claimed, 'not paid yet', 'A friendly WhatsApp nudge'],
+      toPack.length && ['pack', 'cook-go', '', toPack.length, s(toPack.length, 'bag to pack', 'bags to pack'), algPack ? `${algPack} with allergies` : 'Tick them on the Cook list'],
+      toReady && ['ready', 'cook-go', '', toReady, s(toReady, 'packed bag to mark ready', 'packed bags to mark ready'), 'On the Cook list'],
+      toHand && ['hand', 'kstatus', 'ready', toHand, 'ready to hand over', 'Message them, then mark collected'],
+    ].filter(Boolean);
+    if (!live.length) return '';
+    return `<section class="sec rc-next" aria-labelledby="rc-next-h"><div class="sec-h"><h3 id="rc-next-h">Next up</h3><small>${S.batchFilter === 'all' ? 'all batches' : 'this batch'}</small></div>
+      ${steps.length ? `<div class="rc-steps">${steps.map(([k, act, v, n, label, hint]) => `<button class="rc-step rs-${k} ${k === 'pack' && algPack ? 'has-alg' : ''}" data-act="${act}" ${v ? `data-v="${v}"` : ''}><b data-count="${n}">${n}</b><span>${label}</span><small>${esc(hint)}</small></button>`).join('')}</div>`
+        : `<div class="rc-clear">${mascot('happy', 44)}<span><b>All caught up.</b> Everything’s paid, packed and out of the door. Put the kettle on.</span></div>`}
+    </section>`;
+  }
   function recap() {
     const os = batchOrders(), live = os.filter((o) => o.status !== 'cancelled');
     const sum = (a) => a.reduce((x, o) => x + (+o.total || 0), 0);
@@ -1493,7 +1515,7 @@
     const st = (k) => os.filter((o) => o.status === k).length;
     const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
     const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; const e = pick.get(k) || [0, 0]; e[0]++; e[1] += +o.total || 0; pick.set(k, e); }
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${reelCard()}<button class="btn small ghost" style="margin:-4px 0 14px" data-act="share" data-k="menu">Share this batch as a picture</button>
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${nextSteps(os)}${reelCard()}<button class="btn small ghost" style="margin:-4px 0 14px" data-act="share" data-k="menu">Share this batch as a picture</button>
     <section class="rc-hero">
       <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
       <b data-count="${sum(live)}" data-money="1">${money(sum(live))}</b>
@@ -1585,6 +1607,56 @@
     const n = orderNotes(o);
     return `${n.alg ? `<div class="cn cn-alg">${ALG_ICON}<b>Allergies</b><span>${esc(n.alg)}</span></div>` : ''}${n.req ? `<div class="cn cn-req"><b>Request</b><span>${esc(n.req)}</span></div>` : ''}${n.kn ? `<div class="cn cn-kn"><b>Kitchen</b><span>${esc(n.kn)}</span></div>` : ''}`;
   }
+  // ===== packing (Cook list) =====
+  // Bags are ticked as packed in the database (orders.packed_at through set_packed()), so every kitchen phone sees
+  // the same ticks live; the database clears the tick when what's in the bag, where it goes or its note changes, or
+  // the order is cancelled. Until that column exists (migration not applied yet), ticks are kept on this device,
+  // tied to the bag's contents so an edited order comes back unticked here too.
+  const bagSig = (o) => { const s = JSON.stringify([(o.lines || []).map((l) => [l.id, l.qty, !!l.frozen]), o.fulfilment, o.pickupId, (o.address || {}).postcode || '', o.note || '']); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); };
+  function devicePacks() { try { return JSON.parse(store.get('suj.packed') || '{}') || {}; } catch { return {}; } }
+  function isPacked(o) {
+    if (o.status === 'ready' || o.status === 'collected') return true;
+    if (S.packPending && o.id in S.packPending) return S.packPending[o.id];
+    return S.packDb ? !!o.packedAt : devicePacks()[o.id] === bagSig(o);
+  }
+  // Redraw without the page jumping: the control that was tapped stays where it was on screen.
+  function cookStay(sel, fn) {
+    const el = sel && document.querySelector(sel), y = el ? el.getBoundingClientRect().top : null;
+    fn();
+    const again = y !== null && document.querySelector(sel);
+    if (again) { const dy = again.getBoundingClientRect().top - y; if (Math.abs(dy) > 1) window.scrollBy(0, dy); }
+  }
+  async function togglePacked(id) {
+    const o = findOrder(id), sel = `[data-act="pack"][data-o="${id}"]`;
+    if (!o || (S.packPending && id in S.packPending) || o.status === 'cancelled' || o.status === 'ready' || o.status === 'collected') return;
+    const to = !isPacked(o);
+    // An allergy bag needs a second tap: the first asks whether the allergy label is on.
+    if (to && orderNotes(o).alg && S.packAsk !== id) {
+      S.packAsk = id; cookStay(sel, render);
+      clearTimeout(S.packAskT); S.packAskT = setTimeout(() => { if (S.packAsk === id) { S.packAsk = null; if (S.view === 'kitchen' && S.ktab === 'cook') cookStay(sel, render); } }, 6000);
+      return;
+    }
+    S.packAsk = null;
+    try { navigator.vibrate && !REDUCED && navigator.vibrate(8); } catch {}
+    if (!S.packDb) {
+      const m = devicePacks(), live = new Set(allOrders().map((x) => x.id));
+      if (to) m[id] = bagSig(o); else delete m[id];
+      for (const k of Object.keys(m)) if (!live.has(k)) delete m[k];
+      store.set('suj.packed', JSON.stringify(m)); cookStay(sel, render); return;
+    }
+    S.packPending = { ...(S.packPending || {}), [id]: to }; cookStay(sel, render);
+    try {
+      const at = must(await S.sb.rpc('set_packed', { target: id, packed: to }));
+      for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) if (c.orders?.[id]) c.orders[id].packedAt = to ? at || new Date().toISOString() : null;
+    } catch (e) { console.error(e); toast(/could not find the function|set_packed/i.test(e?.message || '') ? 'Couldn’t save that tick: the packing update isn’t on the database yet.' : explain(e)); }
+    finally { delete S.packPending[id]; if (S.view === 'kitchen' && S.ktab === 'cook') cookStay(sel, render); }
+  }
+  function packBtn(o) {
+    if (o.status === 'collected') return `<span class="bag-pack on fixed"><span class="bp-box" aria-hidden="true">✓</span>Collected</span>`;
+    if (o.status === 'ready') return `<span class="bag-pack on fixed"><span class="bp-box" aria-hidden="true">✓</span>Packed · ready</span>`;
+    const on = isPacked(o), ask = S.packAsk === o.id, wait = S.packPending && o.id in S.packPending;
+    return `<button type="button" class="bag-pack ${on ? 'on' : ''} ${ask ? 'ask' : ''}" data-act="pack" data-o="${esc(o.id)}" role="checkbox" aria-checked="${on}" ${wait || S.busy ? 'disabled' : ''}><span class="bp-box" aria-hidden="true">${on ? '✓' : ''}</span>${ask ? 'Allergy label on the bag? Tap again' : on ? 'Packed' : 'Tick when packed'}</button>`;
+  }
   function cookList() {
     const all = batchOrders().filter((o) => o.status !== 'cancelled');
     const way = S.cookWay || 'all', isPost = (o) => o.fulfilment === 'post';
@@ -1593,6 +1665,7 @@
     // Bags at a pick-up point that's no longer in the settings (an older batch) still get a group.
     for (const o of os) if (!isPost(o) && !places.some((p) => p.id === o.pickupId)) places.push({ id: o.pickupId, label: String(o.pickup || o.pickupId).split(' · ')[0], when: '' });
     const at = (o) => (isPost(o) ? 'post' : o.pickupId);
+    const qty = (o, f) => (o.lines || []).filter(f || (() => true)).reduce((a, l) => a + (+l.qty || 0), 0);
     // One card per dish (level 1), split into fresh / frozen (level 2), then where it goes (level 3), and the
     // portions that sit in orders with a special request kept apart with the requests themselves (level 4).
     // Drill-down: count only fresh, only frozen, only portions in orders with a special request, or with any note.
@@ -1610,18 +1683,24 @@
       byItem.set(l.id, row);
     }
     const focusCount = (f) => os.reduce((a, o) => a + (o.lines || []).filter((l) => { const n = orderNotes(o); return f === 'frozen' ? l.frozen : f === 'fresh' ? !l.frozen : f === 'req' ? !!n.req : f === 'notes' ? !!(n.req || n.kn || n.alg) : true; }).reduce((b2, l) => b2 + l.qty, 0), 0);
-    const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
-    const portions = rows.reduce((a, r) => a + r.total, 0);
-    const frozenN = os.reduce((a, o) => a + (o.lines || []).filter((l) => l.frozen).reduce((b2, l) => b2 + l.qty, 0), 0);
+    const rows = [...byItem.values()].sort((a, b) => b.total - a.total || String(a.name).localeCompare(String(b.name)));
+    // The tiles always count every bag shown (the chips below only narrow the dish cards), so they add up:
+    // portions = fresh + frozen = the sum of every bag's lines.
+    const portions = os.reduce((a, o) => a + qty(o), 0), frozenN = os.reduce((a, o) => a + qty(o, (l) => l.frozen), 0);
     const reqN = os.filter((o) => orderNotes(o).req).length, algN = os.filter((o) => orderNotes(o).alg).length;
+    const packedN = os.filter(isPacked).length;
     const noted = os.filter(hasNotes).sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg);
     const count = (w) => (w === 'post' ? all.filter(isPost) : w === 'pickup' ? all.filter((o) => !isPost(o)) : all).length;
     const placeName = (id) => places.find((p) => p.id === id)?.label || id;
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">Cancelled orders left out</span></div>
+    // Bags in a steady order (by name, then code) so ticking one never moves the others; collected ones go last.
+    const bagOrder = (a, b) => (a.status === 'collected') - (b.status === 'collected') || String(a.name || '').localeCompare(String(b.name || ''), 'en-GB', { sensitivity: 'base' }) || String(a.code).localeCompare(String(b.code));
+    const wayLabel = { all: 'Everything', pickup: 'Pick up only', post: 'Post only' }[way];
+    return `<div class="row cook-top" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">Cancelled orders left out</span>${os.length ? '<button class="btn small ghost" data-act="cook-print">Print bag labels</button>' : ''}</span></div>
+    <div class="cook-print-h">Stirring Up Joy · Cook list · ${esc(S.batchFilter === 'all' ? 'All batches' : cfg().title || '')} · ${wayLabel} · printed ${esc(new Date().toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>
     <div class="seg cook-seg" role="group" aria-label="Show">${[['all', 'All'], ['pickup', 'Pick up'], ['post', 'Post']].map(([k, l]) => `<button data-act="cookway" data-v="${k}" aria-pressed="${way === k}">${l} <small>${count(k)}</small></button>`).join('')}</div>
     ${!os.length ? `<div class="empty"><b>${way === 'all' ? 'Nothing to cook yet' : way === 'post' ? 'Nothing to post' : 'Nothing to hand over'}</b>${way === 'all' ? 'Portions per dish add up here as orders come in. Enjoy the calm while it lasts.' : 'Try another filter above.'}</div>` : `
     <div class="cook-tiles">
-      <div class="ct"><b data-count="${os.length}">${os.length}</b><span>bag${os.length === 1 ? '' : 's'}</span></div>
+      <a class="ct ct-bags" href="#cook-bags"><b data-count="${os.length}">${os.length}</b><span>bag${os.length === 1 ? '' : 's'} · <span class="ct-packed">${packedN} packed</span></span></a>
       <div class="ct"><b data-count="${portions}">${portions}</b><span>portions</span></div>
       <div class="ct ct-fresh"><b data-count="${portions - frozenN}">${portions - frozenN}</b><span>fresh</span></div>
       <div class="ct ct-frz"><b data-count="${frozenN}">${frozenN}</b><span>❄ frozen</span></div>
@@ -1635,7 +1714,7 @@
     <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'} · tap one for its orders</small></div>
       <div class="chips cook-focus" role="group" aria-label="Count only">${[['all', 'All'], ['fresh', 'Fresh'], ['frozen', '❄ Frozen'], ['req', '⚑ Special requests'], ['notes', 'Any note']].map(([k2, l2]) => `<button data-act="cookfocus" data-v="${k2}" aria-pressed="${focus === k2}">${l2}<small>${focusCount(k2)}</small></button>`).join('')}</div>
       ${!rows.length ? `<div class="empty"><b>Nothing ${focus === 'frozen' ? 'frozen' : focus === 'fresh' ? 'fresh' : focus === 'req' ? 'with a special request' : 'with a note'} here</b>Pick another filter above.</div>` : ''}
-      <div class="cook-items">${rows.map((r) => { const open = (S.cookOpen || []).includes(r.id); return `<div class="cook-item ${r.alg ? 'has-alg' : ''} ${open ? 'open' : ''}">
+      <div class="cook-items">${rows.map((r) => { const open = (S.cookOpen || []).includes(r.id); return `<div class="cook-item ${r.alg ? 'has-alg' : ''} ${open ? 'open' : ''}" data-dish="${esc(r.id)}">
         <button type="button" class="ci-tap" data-act="cookopen" data-v="${esc(r.id)}" aria-expanded="${open}" aria-label="${esc(r.name)}: ${open ? 'hide' : 'show'} its orders"></button>
         <div class="ci-n"><b>${esc(r.name)}</b>${r.alg ? '<span class="ci-alg">allergy order</span>' : ''}<span class="ci-more" aria-hidden="true">${open ? '▴' : '▾'}</span></div>
         <b class="ci-t" data-count="${r.total}">${r.total}</b>
@@ -1646,18 +1725,25 @@
           <div class="cio-m">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))} · ${esc(l.frozen ? 'Frozen' : l.prep || 'Fresh')} · ${STATUS[o.status] || esc(o.status)}</div>${notesBlock(o)}</li>`).join('')}</ul>` : ''}
       </div>`; }).join('')}</div>
     </section>
-    ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), nBags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk).length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags} bag${nBags === 1 ? '' : 's'} ${wh}</span></div>
+    <div id="cook-bags"></div>
+    ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), bags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk), nBags = bags.length, nDone = bags.filter((o) => o.status === 'collected').length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags - nDone} bag${nBags - nDone === 1 ? '' : 's'} ${wh}${nDone ? ` · ${nDone} ${wk === 'post' ? 'sent' : 'collected'}` : ''}</span></div>
       ${group.map((p) => {
-        const list = os.filter((o) => at(o) === p.id);
+        const list = os.filter((o) => at(o) === p.id).sort(bagOrder);
         if (!list.length) return '';
-        const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
-        return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ${p.id === 'post' ? 'packed' : 'ready'}</button>` : ''}</div>
-          <div class="list">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''), a = o.address || {}; return `<article class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${orderNotes(o).alg ? 'has-alg' : ''}">
+        const packed = list.filter(isPacked).length;
+        const toReady = list.filter((o) => o.status === 'confirmed' && isPacked(o)).map((o) => o.id);
+        const unpacked = list.filter((o) => (o.status === 'confirmed' || o.status === 'new') && !isPacked(o)).length;
+        return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} packed bag${toReady.length === 1 ? '' : 's'} ${p.id === 'post' ? 'ready to post' : 'ready'}</button>` : ''}</div>
+          <div class="bag-prog" role="progressbar" aria-label="${esc(p.id === 'post' ? 'By courier' : p.label)}: bags packed" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${packed}"><span class="bp-bar"><i style="transform:scaleX(${list.length ? packed / list.length : 0})"></i></span><small>${packed === list.length ? 'All packed' : `${packed} of ${list.length} packed${unpacked ? ' · tick each bag as it’s packed' : ''}`}</small></div>
+          <div class="list">${list.map((o) => { const a = o.address || {}, n = orderNotes(o), q = qty(o), fz = qty(o, (l) => l.frozen); return `<article class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${n.alg ? 'has-alg' : ''} ${isPacked(o) ? 'is-packed' : ''} ${o.status === 'collected' ? 'done' : ''}" data-bag="${esc(o.id)}">
             <div class="bag-way">${isPost(o) ? '📦 POST' : '📍 PICK UP · ' + esc(String(o.pickup || '').split(' · ')[0])}</div>
             <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
-            <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
             ${notesBlock(o)}
+            <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
+            <div class="bag-n">${q} portion${q === 1 ? '' : 's'} in this bag${fz ? ` · ${fz} frozen` : ''}</div>
+            ${o.status === 'new' ? `<div class="bag-unpaid">Not paid yet. Check before it leaves the kitchen.</div>` : ''}
             ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
+            ${packBtn(o)}
             ${o.status === 'ready' ? `<button class="btn small ok" data-act="msg-open" data-o="${esc(o.id)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</button>` : ''}
           </article>`; }).join('')}</div></div>`;
       }).join('')}
@@ -2628,9 +2714,12 @@
     else if (a === 'menu-export') exportMenu();
     else if (a === 'orders-export') exportOrders();
     else if (a === 'order-edit') openOrderEdit(b.dataset.o);
-    else if (a === 'cookfocus') { S.cookFocus = b.dataset.v; render(); }
-    else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }
-    else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
+    else if (a === 'cookfocus') { const v = b.dataset.v; cookStay(`[data-act="cookfocus"][data-v="${v}"]`, () => { S.cookFocus = v; render(); }); }
+    else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; cookStay(`[data-act="cookopen"][data-v="${CSS.escape(v)}"]`, () => { S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }); }
+    else if (a === 'cookway') { const v = b.dataset.v; cookStay(`[data-act="cookway"][data-v="${v}"]`, () => { S.cookWay = v; render(); }); }
+    else if (a === 'pack') togglePacked(b.dataset.o);
+    else if (a === 'cook-print') { document.body.classList.add('printing-cook'); const done = () => document.body.classList.remove('printing-cook'); window.addEventListener('afterprint', done, { once: true }); try { window.print(); } finally { setTimeout(done, 1500); } }
+    else if (a === 'cook-go') { S.ktab = 'cook'; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
