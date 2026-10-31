@@ -708,8 +708,9 @@
     }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'cook'; S.enter = true;
-      render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
+      S.pin = null; S.admin = true; touchKitchen(); S.ktab = 'cook';
+      viewSplash('kitchen', null, () => { S.view = 'kitchen'; S.enter = true; render(); window.scrollTo({ top: 0 }); });
+      await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
     p.shake = true;
@@ -722,6 +723,26 @@
   // Page changes animate through the #main entrance only; a second cross-fade on top made them feel slow.
   function withTransition(fn) {
     fn();
+  }
+  // Customer <-> Kitchen: a colour wash grows from the switch that was tapped, the kitchen's steaming bowl
+  // (or our logo, going back to the shop) rises in, the new view is drawn underneath, then it all fades away.
+  // Transform and opacity only; with reduced motion the view simply changes.
+  function viewSplash(to, from, swap) {
+    const el = $('#vsplash');
+    if (REDUCED || !el || S.splashing) { swap(); return; }
+    S.splashing = true;
+    const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
+    const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2;
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const blob = el.querySelector('.vs-blob');
+    Object.assign(blob.style, { width: `${R * 2}px`, height: `${R * 2}px`, left: `${x - R}px`, top: `${y - R}px` });
+    el.querySelector('.vs-mark').innerHTML = to === 'kitchen'
+      ? `<svg viewBox="0 0 48 48" class="vs-bowl" aria-hidden="true"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="#ef6a43"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg><b>Dapur</b><small>The kitchen</small>`
+      : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Back to the shop</small>`;
+    el.className = `to-${to}`; el.hidden = false;
+    void el.offsetWidth; el.classList.add('go');
+    setTimeout(() => { swap(); el.classList.add('out'); }, 520);
+    setTimeout(() => { el.hidden = true; el.className = ''; S.splashing = false; }, 860);
   }
   function afterRender() {
     const main = $('#main');
@@ -2599,7 +2620,7 @@
     if (a === 'klock') { lockKitchen(false); return; }
     if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
-    if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
+    if (a === 'view') { const to = b.dataset.v; viewSplash(to, b, () => { S.view = to; S.enter = true; render(); window.scrollTo({ top: 0 }); }); }
     else if (a === 'tab') {
       S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }

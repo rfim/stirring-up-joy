@@ -16,7 +16,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
     await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
     await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
     await p.evaluate(() => document.querySelector('#tabs [data-v=cook]')?.click()); await p.waitForTimeout(500);
     const seg = await p.locator('.cook-seg button').allInnerTexts();
     console.log(label, '| filter:', seg.map((t) => t.replace(/\s+/g, ' ')).join(' / '), '| read-first cards', await p.locator('.cn-card').count(), '| allergy first:', (await p.locator('.cn-card').first().getAttribute('class')).includes('has-alg'));
