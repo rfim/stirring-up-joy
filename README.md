@@ -50,6 +50,8 @@ The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** b
 
 **Fresh or frozen, per dish in the bag.** Each dish has a usual preparation (Fresh, Fried, Ready to eat…) and a *Can be ordered ❄ frozen* tick, plus a special note. At checkout the customer taps a dish to switch it to ❄ Frozen. The Cook list counts each dish per preparation, and per pick-up point or Post.
 
+**Order history (imported 31 Oct 2026).** The kitchen's earlier batches (8 Sep, 5 Oct and 18 Oct 2026, 126 orders, 108 customers) came from its old order app's CSV export. They sit in batches named `hist-YYYY-MM-DD` ("Batch · 8 Sep 2026") with the totals exactly as charged, so Insights and Joy Card stamps include them; they were not sent to Maheera. Imported customers have no email (they can't sign in until one is added). The one-off `import-history` Edge Function is switched off (it answers 410).
+
 **Kitchen notes.** Every order can carry a kitchen-only note (courier, "atas nama …", when they'll collect).
 
 **Customers.** The kitchen tab *Customers* (was Joy Card members) lists everyone, searchable by name, number, email or postcode. **Add customer** and **Edit details** save name, number and address through the `kitchen-order` function.
