@@ -67,7 +67,11 @@ Every page you can edit keeps unsaved work and reminds you about it: **Menu & ba
 In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick-up times and the **Payment** details (bank account and an optional Monzo/PayPal link), and add dish photos. New orders show the payment details with the order code as reference; customers tap **I've paid** and the kitchen sees "Customer says paid" before confirming.
 
 ### Maheera
-**Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only:
+**Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only.
+
+The tab shows Kenduri's shared panel, `<maheera-panel>` (`vendor/maheera-panel.js`, v1.0.0, copied unchanged from rfim/maheera `site/embed/v1/`; v1 is frozen, so update it only by copying a new release). It is headed **Joy Kitchen** in sambal red: that name, colour and wording are Stir's settings in Maheera (Panel settings in the Maheera app), not code here. Sections: This week (batch progress, insights, what needs attention), Batch & prep, Stock & reorder, Purchasing and Menu. The panel's data comes from the shared Edge Function `maheera-panel`, deployed unchanged into Stir's Supabase from rfim/maheera `relay/maheera-panel/` with `maheera_access_rpc` set to `is_admin` in Vault (rfim/maheera `docs/embed.md` has the steps). It checks `is_admin()` with the kitchen's own token, like the older function.
+
+Until `maheera-panel` is deployed (the call returns 404), the tab falls back to the older view below, read through `maheera`:
 
 - **This batch**: the shopping list for the open batch (ingredient, needed, on hand, to buy).
 - **Stock**: levels, with anything below its par level at the top.
@@ -113,6 +117,7 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `reel.js` | The Instagram reel: frame drawing and music, used by the kitchen's reel maker |
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
+| `vendor/maheera-panel.js` | Kenduri's shared Maheera panel v1.0.0, copied unchanged from rfim/maheera |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
 | `supabase/functions/maheera/` | Edge Function behind the kitchen's Maheera tab (read-only, Stir's rows only) |
 | `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |
