@@ -16,7 +16,8 @@
   };
   const KICONS = {
     recap: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
-    orders: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+    // A covered serving dish (cloche): orders are meals on their way.
+    orders: svg('<path d="M3 17a9 9 0 0 1 18 0"/><path d="M1.8 17h20.4"/><path d="M4.5 20.5h15"/><path d="M12 8V5.5"/><path d="M10.2 4.8h3.6"/><path d="M6.6 13.6a6 6 0 0 1 3-3.3"/>'),
     cook: svg('<path d="M3 11h18a9 6 0 0 1-18 0z"/><path d="M2 11h20M10 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/>'),
     insights: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 6"/>'),
     members: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
