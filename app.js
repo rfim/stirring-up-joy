@@ -16,11 +16,13 @@
   };
   const KICONS = {
     recap: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
-    orders: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+    // A covered serving dish (cloche): orders are meals on their way.
+    orders: svg('<path d="M3 17a9 9 0 0 1 18 0"/><path d="M1.8 17h20.4"/><path d="M4.5 20.5h15"/><path d="M12 8V5.5"/><path d="M10.2 4.8h3.6"/><path d="M6.6 13.6a6 6 0 0 1 3-3.3"/>'),
     cook: svg('<path d="M3 11h18a9 6 0 0 1-18 0z"/><path d="M2 11h20M10 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/>'),
     insights: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 6"/>'),
     members: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
-    menu: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+    // A spiral-bound menu card with a crossed fork and knife (our own drawing).
+    menu: svg('<rect x="6.5" y="3" width="13.5" height="18" rx="2"/><path d="M4 7h4.5M4 12h4.5M4 17h4.5"/><path d="M10.5 7.5 16.5 14M16.5 7.5 10.5 14"/><path d="M15 6.5l2.5 2.5"/><path d="M11 17.5h5"/>'),
     // Maheera's own mark (small size, from vendor/maheera-panel.js), filled, with a soft glow (.mh-glow in index.html).
     maheera: `<svg class="ti mh-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path class="mh-mark-shape" fill="currentColor" fill-rule="evenodd" d="M49.31 95.46C49.11 95.31 46.80 93.02 44.19 90.39C41.58 87.76 38.77 84.95 37.95 84.14C35.94 82.18 35.94 82.18 35.14 81.23C33.41 79.19 33.11 78.65 32.51 76.56C32.04 74.94 32.03 73.52 32.47 71.82C32.88 70.23 33.46 69.22 34.98 67.43C35.94 66.29 35.94 66.15 34.89 65.10C33.85 64.06 33.71 64.06 32.57 65.02C30.78 66.54 29.77 67.12 28.18 67.53C26.48 67.97 25.06 67.96 23.44 67.49C21.35 66.89 20.81 66.59 18.77 64.86C17.82 64.06 17.82 64.05 15.86 62.05C15.06 61.23 12.22 58.40 9.56 55.75C4.50 50.72 4.25 50.44 4.25 50.00C4.25 49.56 4.50 49.28 9.56 44.25C12.22 41.60 15.06 38.77 15.86 37.95C17.82 35.95 17.82 35.94 18.77 35.14C20.81 33.41 21.35 33.11 23.44 32.51C25.06 32.04 26.48 32.03 28.18 32.47C29.77 32.88 30.78 33.46 32.57 34.98C33.71 35.94 33.85 35.94 34.90 34.89C35.94 33.85 35.94 33.71 34.98 32.57C33.46 30.78 32.88 29.77 32.47 28.18C32.03 26.48 32.04 25.06 32.51 23.44C33.11 21.35 33.41 20.81 35.14 18.77C35.94 17.82 35.95 17.82 37.95 15.86C38.77 15.06 41.60 12.22 44.25 9.56C49.28 4.50 49.56 4.25 50.00 4.25C50.44 4.25 50.72 4.50 55.75 9.56C58.40 12.22 61.23 15.06 62.05 15.86C64.05 17.82 64.06 17.82 64.86 18.77C66.59 20.81 66.89 21.35 67.49 23.44C67.96 25.06 67.97 26.48 67.53 28.18C67.12 29.77 66.54 30.78 65.02 32.57C64.06 33.71 64.06 33.85 65.10 34.89C66.15 35.94 66.29 35.94 67.43 34.98C69.22 33.46 70.23 32.88 71.82 32.47C73.52 32.03 74.94 32.04 76.56 32.51C78.65 33.11 79.19 33.41 81.23 35.14C82.18 35.94 82.18 35.95 84.14 37.95C84.94 38.77 87.78 41.60 90.44 44.25C95.50 49.28 95.75 49.56 95.75 50.00C95.75 50.44 95.50 50.72 90.44 55.75C87.78 58.40 84.94 61.23 84.14 62.05C82.18 64.05 82.18 64.06 81.23 64.86C79.19 66.59 78.65 66.89 76.56 67.49C74.94 67.96 73.52 67.97 71.82 67.53C70.23 67.12 69.22 66.54 67.43 65.02C66.29 64.06 66.15 64.06 65.11 65.10C64.06 66.15 64.06 66.29 65.02 67.43C66.54 69.22 67.12 70.23 67.53 71.82C67.97 73.52 67.96 74.94 67.49 76.56C66.89 78.65 66.59 79.19 64.86 81.23C64.06 82.18 64.05 82.18 62.05 84.14C61.23 84.94 58.40 87.78 55.75 90.44C53.10 93.10 50.79 95.38 50.61 95.51C50.17 95.82 49.78 95.80 49.31 95.46ZM16.82 82.80C17.08 82.32 17.43 81.77 17.59 81.56C17.76 81.36 18.22 80.74 18.62 80.19C19.71 78.68 21.30 76.91 23.54 74.70C26.59 71.69 27.12 71.38 27.85 72.16C28.58 72.95 28.31 73.41 25.30 76.46C23.09 78.70 21.32 80.29 19.81 81.38C19.26 81.78 18.64 82.24 18.44 82.41C18.23 82.57 17.68 82.92 17.20 83.18L16.35 83.65L16.82 82.80ZM82.74 83.15C82.29 82.90 81.76 82.56 81.55 82.40C81.35 82.24 80.74 81.79 80.19 81.38C78.68 80.28 76.90 78.69 74.70 76.46C71.69 73.41 71.38 72.88 72.16 72.15C72.95 71.42 73.41 71.69 76.46 74.70C78.70 76.91 80.29 78.68 81.38 80.19C81.78 80.74 82.24 81.36 82.41 81.56C82.69 81.91 83.68 83.63 83.60 83.62C83.58 83.62 83.19 83.41 82.74 83.15ZM53.50 63.96C58.82 62.56 62.85 58.41 64.08 53.06C64.41 51.65 64.41 48.35 64.08 46.94C62.82 41.46 58.54 37.18 53.06 35.92C51.65 35.59 48.35 35.59 46.94 35.92C41.46 37.18 37.18 41.46 35.92 46.94C35.59 48.35 35.59 51.65 35.92 53.06C36.76 56.71 39.00 59.95 42.11 62.01C43.87 63.18 45.61 63.84 48.12 64.30C48.30 64.33 49.31 64.34 50.38 64.32C51.96 64.28 52.53 64.22 53.50 63.96ZM48.29 59.62C46.44 59.29 44.12 58.02 42.90 56.69C41.98 55.68 41.20 54.35 40.73 53.00C40.34 51.87 40.32 51.72 40.32 50.00C40.32 48.28 40.34 48.13 40.73 47.00C41.77 43.97 43.97 41.76 46.96 40.74C48.13 40.34 48.27 40.32 50.00 40.32C51.73 40.32 51.87 40.34 53.04 40.74C56.03 41.76 58.23 43.97 59.27 47.00C59.66 48.13 59.68 48.28 59.68 50.00C59.68 51.72 59.66 51.87 59.27 53.00C57.89 57.00 54.47 59.57 50.38 59.69C49.58 59.72 48.65 59.69 48.29 59.62ZM26.18 27.76C24.49 26.46 20.10 21.85 18.62 19.81C18.22 19.26 17.76 18.64 17.59 18.44C17.43 18.23 17.08 17.68 16.82 17.20L16.35 16.35L17.20 16.82C17.68 17.08 18.23 17.43 18.44 17.59C18.64 17.76 19.26 18.22 19.81 18.62C21.32 19.71 23.09 21.30 25.30 23.54C28.31 26.60 28.62 27.12 27.83 27.86C27.33 28.33 26.89 28.31 26.18 27.76ZM72.62 28.16C72.28 28.03 71.89 27.60 71.81 27.24C71.70 26.74 72.29 25.99 74.70 23.54C76.91 21.30 78.68 19.71 80.19 18.62C80.74 18.22 81.36 17.76 81.56 17.59C81.77 17.43 82.32 17.08 82.80 16.82L83.65 16.35L83.18 17.20C82.92 17.68 82.57 18.23 82.41 18.44C82.24 18.64 81.78 19.26 81.38 19.81C79.36 22.60 73.69 28.28 72.97 28.24C72.89 28.23 72.73 28.20 72.62 28.16Z"/></svg>`,
   };
@@ -29,7 +31,7 @@
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'cook', kStatus: '', batchFilter: 'current', pin: null, mh: null,
-    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
+    cart: {}, form: { aNote: '', name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', custEdit: null, kn: null, frozen: {}, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
@@ -487,14 +489,14 @@
   const postage = () => { const p = cfg().postage || {}; return { enabled: p.enabled !== false, sizes: { normal: 3, medium: 5, large: 8, ...(p.sizes || {}) }, note: p.note || '' }; };
   const postOn = () => postage().enabled !== false;
   const shipping = () => (S.form.ship === 'post' && postOn() ? 'post' : 'pickup');
-  const addrOf = (f) => ({ line1: (f.a1 || '').trim(), line2: (f.a2 || '').trim(), city: (f.aCity || '').trim(), postcode: (f.aPc || '').trim().toUpperCase(), phone: (f.aPhone || '').trim(), safe: (f.aSafe || '').trim() });
+  const addrOf = (f) => ({ line1: (f.a1 || '').trim(), line2: (f.a2 || '').trim(), city: (f.aCity || '').trim(), postcode: (f.aPc || '').trim().toUpperCase(), phone: (f.aPhone || '').trim(), safe: (f.aSafe || '').trim(), note: (f.aNote || '').trim() });
   const addrText = (a) => (a ? [a.line1, a.line2, a.city, a.postcode].filter(Boolean).join(', ') : '');
   function totals(lines) {
     const qty = lines.reduce((a, l) => a + l.qty, 0);
     const subtotal = lines.reduce((a, l) => a + l.qty * l.price, 0);
     const d = deal();
     const discount = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), subtotal) : 0;
-    const post = shipping() === 'post' && qty ? Math.max(0, +postage().sizes.normal || 0) : 0;
+    const post = 0;   // postage is added by the kitchen once they've picked the box and courier
     return { qty, subtotal, discount, post, total: subtotal - discount + post };
   }
   function closesText() {
@@ -786,8 +788,9 @@
     }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'cook'; S.enter = true;
-      render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
+      S.pin = null; S.admin = true; touchKitchen(); S.ktab = 'cook';
+      viewSplash('kitchen', null, () => { S.view = 'kitchen'; S.enter = true; render(); window.scrollTo({ top: 0 }); });
+      await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
     p.shake = true;
@@ -800,6 +803,26 @@
   // Page changes animate through the #main entrance only; a second cross-fade on top made them feel slow.
   function withTransition(fn) {
     fn();
+  }
+  // Customer <-> Kitchen: a colour wash grows from the switch that was tapped, the kitchen's steaming bowl
+  // (or our logo, going back to the shop) rises in, the new view is drawn underneath, then it all fades away.
+  // Transform and opacity only; with reduced motion the view simply changes.
+  function viewSplash(to, from, swap) {
+    const el = $('#vsplash');
+    if (REDUCED || !el || S.splashing) { swap(); return; }
+    S.splashing = true;
+    const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
+    const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2;
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const blob = el.querySelector('.vs-blob');
+    Object.assign(blob.style, { width: `${R * 2}px`, height: `${R * 2}px`, left: `${x - R}px`, top: `${y - R}px` });
+    el.querySelector('.vs-mark').innerHTML = to === 'kitchen'
+      ? `<svg viewBox="0 0 48 48" class="vs-bowl" aria-hidden="true"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="#ef6a43"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg><b>Dapur</b><small>The kitchen</small>`
+      : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Back to the shop</small>`;
+    el.className = `to-${to}`; el.hidden = false;
+    void el.offsetWidth; el.classList.add('go');
+    setTimeout(() => { swap(); el.classList.add('out'); }, 520);
+    setTimeout(() => { el.hidden = true; el.className = ''; S.splashing = false; }, 860);
   }
   function afterRender() {
     const main = $('#main');
@@ -1175,7 +1198,8 @@
         <label class="f">Phone for the courier <span class="h">Optional, if not your WhatsApp</span><input type="tel" id="f-aphone" data-f="aPhone" value="${esc(f.aPhone)}" autocomplete="${ac || 'tel'}" maxlength="30"></label>
         <label class="f">Safe place <span class="h">Optional</span><input type="text" id="f-asafe" data-f="aSafe" value="${esc(f.aSafe)}" placeholder="e.g. with the concierge" maxlength="120"></label>
       </div>
-      <p class="hint" style="margin:0">${esc(p.note || 'We post it in an insulated box.')} A bigger order may need a bigger box (${SIZES.slice(1).map(([k, l]) => `${l.toLowerCase()} ${money(p.sizes[k])}`).join(', ')}); we’ll confirm on WhatsApp before you pay.${fr ? ' Frozen dishes go in the freezer as soon as they land.' : ''}</p>`;
+      <label class="f">Postage notes <span class="h">Optional: courier, delivery day, anything we should know</span><textarea id="f-anote" data-f="aNote" rows="2" maxlength="200" placeholder="e.g. Royal Mail Tracked only, please. Not Evri.">${esc(f.aNote || '')}</textarea></label>
+      <div class="post-extra" role="note"><b>Postage is extra.</b> It depends on the box and the courier, so we’ll work it out and message you the total before you pay. ${esc(p.note || 'We post it in an insulated box.')}${fr ? ' Frozen dishes go in the freezer as soon as they land.' : ''}</div>`;
   }
 
   function orderPage() {
@@ -1248,8 +1272,8 @@
           ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap a dish’s Fresh/Frozen to switch.</span></div>' : ''}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
-          ${shipping() === 'post' ? `<div><span>Postage (normal box)</span><span>${t.post ? money(t.post) : 'Free'}</span></div>` : ''}
-          <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
+          ${shipping() === 'post' ? `<div class="post-tbc-line"><span>Postage</span><span>we’ll confirm</span></div>` : ''}
+          <div class="tot"><span>${shipping() === 'post' ? 'Total before postage' : 'Total'}</span><span>${money(t.total)}</span></div>
         </div>
         ${forCustomer() ? custFields() : `<div class="grid2">
           <label class="f">Your name<input type="text" id="f-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80"></label>
@@ -1257,7 +1281,7 @@
         </div>`}
         <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px">
           <legend style="font-size:13px;font-weight:600;margin-bottom:6px">${postOn() ? 'Pick up or post?' : 'Pick-up point'}</legend>
-          ${postOn() ? `<div class="seg mini" role="group" aria-label="Pick up or post"><button data-act="ship" data-v="pickup" aria-pressed="${shipping() === 'pickup'}">Pick up</button><button data-act="ship" data-v="post" aria-pressed="${shipping() === 'post'}">Post · from ${money(postage().sizes.normal)}</button></div>` : ''}
+          ${postOn() ? `<div class="seg mini" role="group" aria-label="Pick up or post"><button data-act="ship" data-v="pickup" aria-pressed="${shipping() === 'pickup'}">Pick up</button><button data-act="ship" data-v="post" aria-pressed="${shipping() === 'post'}">Post · postage extra</button></div>` : ''}
           ${shipping() === 'post' ? addrFields() : `<div class="pickups">
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
           </div>`}
@@ -1269,7 +1293,7 @@
         ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">A surprise from the kitchen. We sort it when you pick up.</small></span></label>` : ''}
         <div class="row" style="justify-content:space-between">
           <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
-          <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : (forCustomer() ? 'Place their order · ' : 'Place pre-order · ') + money(t.total)}</button>
+          <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : (forCustomer() ? 'Place their order · ' : 'Place pre-order · ') + money(t.total) + (shipping() === 'post' ? ' + postage' : '')}</button>
         </div>
       </div>`}
     </aside>
@@ -1278,8 +1302,10 @@
   function waText(o) {
     return `Hi Stirring Up Joy! Pre-order ${o.code}\n${o.lines.map((l) => `${l.qty}x ${l.name}`).join('\n')}\n${o.fulfilment === 'post' ? 'Post to: ' + addrText(o.address) : 'Pick-up: ' + o.pickup}\nTotal: ${money(o.total)}\nName: ${o.name}`;
   }
+  const postTbc = (o) => o.fulfilment === 'post' && o.postSize === 'tbc';
   function payPanel(o) {
     if (o.status !== 'new') return '';
+    if (postTbc(o) && !o.paidClaimedAt) return `<div class="pay wait"><div class="pay-h"><b>Hold on before paying</b></div><small class="hint">We’re picking the box and courier for your postage. We’ll message you the total (${money(o.total)} plus postage), then you can pay here.</small></div>`;
     const p = cfg().payment || {};
     if (o.paidClaimedAt) return `<div class="pay done"><b>Cheers! We’ll check it’s landed and confirm.</b><small>You told us you paid ${money(o.total)} · ${esc(fmtDate(o.paidClaimedAt))}</small></div>`;
     const row = (label, val) => `<div class="pay-row"><span>${label}</span><b>${esc(val)}</b><button type="button" class="copy-btn" data-act="copyval" data-v="${esc(val)}" aria-label="Copy ${label}">Copy</button></div>`;
@@ -1313,7 +1339,7 @@
     const pay = p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o?.code || ''}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
     const post = o?.fulfilment === 'post';
     const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Pre-order deal -${money(o.discount)}\n` : '',
-      postage: post ? `Postage ${o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
+      postage: post ? `Postage ${o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
       address: addrText(o?.address) || addrText(c?.address), where: post ? `Posting to ${addrText(o.address)}` : o ? `Pick-up: ${o.pickup}` : '',
       pay, date: o?.createdAt ? fmtDate(o.createdAt, { day: 'numeric', month: 'short' }) : '', special_request: orderNotes(o || {}).req };
     return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
@@ -1324,7 +1350,7 @@
     const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status), post = o.fulfilment === 'post';
     const totals = [['Subtotal', money(o.subtotal)]];
     if (o.discount) totals.push(['Pre-order deal', '−' + money(o.discount)]);
-    if (post) totals.push([`Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize})` : ''}`, o.postFee ? money(o.postFee) : 'Free']);
+    if (post) totals.push([`Postage${o.postSize && !['custom', 'tbc'].includes(o.postSize) ? ` (${o.postSize})` : ''}`, o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'Free']);
     if (o.adjust) totals.push([o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'), (o.adjust < 0 ? '−' : '+') + money(Math.abs(o.adjust))]);
     totals.push(['Total', money(o.total), true]);
     return { code: o.code, name: o.name || '', phone: o.phone || '', date: fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }), batch: o.batchTitle || '', post,
@@ -1644,7 +1670,7 @@
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}`).join(' · ')}</div>
           ${o.fulfilment === 'post' ? postBlock(o) : ''}
           ${kitchenNote(o)}
-          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)</span>` : ''}${o.adjust ? `<span class="adj">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))} ${esc(o.adjustReason || (o.adjust < 0 ? 'discount' : 'adjustment'))}</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
+          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>${postTbc(o) ? '+ postage, to confirm' : `(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)`}</span>` : ''}${o.adjust ? `<span class="adj">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))} ${esc(o.adjustReason || (o.adjust < 0 ? 'discount' : 'adjustment'))}</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
           ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
@@ -1666,8 +1692,10 @@
     </div></section>`;
   }
   function postBlock(o) {
-    const a = o.address || {}, p = postage(), sizeOpts = [...SIZES.map(([k, l]) => [k, `${l} · ${money(p.sizes[k])}`]), ['custom', o.postSize === 'custom' ? `Custom · ${money(o.postFee)}` : 'Custom amount…']];
-    return `<div class="post-to"><div><b>Post to</b> ${esc(o.name)}, ${esc(addrText(a))}${a.phone ? ` · ☎ ${esc(a.phone)}` : ''}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</div>
+    const a = o.address || {}, p = postage(), sizeOpts = [...(o.postSize === 'tbc' ? [['tbc', 'Choose postage…']] : []), ...SIZES.map(([k, l]) => [k, `${l} · ${money(p.sizes[k])}`]), ['custom', o.postSize === 'custom' ? `Custom · ${money(o.postFee)}` : 'Custom amount…']];
+    return `<div class="post-to ${o.postSize === 'tbc' && o.status !== 'cancelled' ? 'tbc' : ''}"><div><b>Post to</b> ${esc(o.name)}, ${esc(addrText(a))}${a.phone ? ` · ☎ ${esc(a.phone)}` : ''}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</div>
+      ${a.note ? `<div class="post-note"><b>Postage note</b> ${esc(a.note)}</div>` : ''}
+      ${o.postSize === 'tbc' && o.status !== 'cancelled' ? '<div class="post-warn" role="alert">Set the postage before you send payment details. The customer is waiting for it.</div>' : ''}
       <div class="row"><button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy address</button>
       ${o.status !== 'cancelled' ? `<label class="post-size">Box <select data-act-change="postsize" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>${sizeOpts.map(([k, l]) => `<option value="${k}" ${o.postSize === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}</div></div>`;
   }
@@ -1769,7 +1797,7 @@
             <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
             <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
             ${notesBlock(o)}
-            ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
+            ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}${a.note ? ` · <b>Postage note:</b> ${esc(a.note)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
             ${o.status === 'ready' ? `<button class="btn small ok" data-act="msg-open" data-o="${esc(o.id)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</button>` : ''}
           </article>`; }).join('')}</div></div>`;
       }).join('')}
@@ -2486,7 +2514,7 @@
     const o = findOrder(id); if (!o) return;
     const n = orderNotes(o), a = o.address || {};
     const st = { lines: (o.lines || []).map((l) => ({ id: l.id, name: l.name, qty: l.qty, frozen: !!l.frozen, price: +l.price })), way: o.fulfilment === 'post' ? 'post' : 'pickup', pickup: o.pickupId,
-      a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '', alg: n.alg, req: n.req, kn: n.kn, adj: o.adjust ? String(o.adjust) : '', why: o.adjustReason, busy: false };
+      a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '', aNote: a.note || '', alg: n.alg, req: n.req, kn: n.kn, adj: o.adjust ? String(o.adjust) : '', why: o.adjustReason, busy: false };
     const start = JSON.stringify(st);
     const el = document.createElement('div'); el.id = 'editdlg'; el.className = 'just-open';
     const priceOf = (l) => { const m = menu().find((x) => x.id === l.id); return m ? (l.frozen && m.freeze !== false ? frozenPrice(m) : +m.price) : l.price; };
@@ -2502,7 +2530,7 @@
           <div class="step"><button type="button" data-ed-act="dec" data-i="${i}" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-ed-act="inc" data-i="${i}" aria-label="One more">+</button></div></div>`; }).join('')}</div>
         <label class="f">Add a dish<select data-ed-act="add"><option value="">Choose…</option>${menu().map((m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${money(m.price)}${m.available ? '' : ' (sold out)'}</option>`).join('')}</select></label>
         <div class="seg mini" role="group" aria-label="Pick up or post"><button type="button" data-ed-act="way" data-v="pickup" aria-pressed="${st.way === 'pickup'}">Pick up</button><button type="button" data-ed-act="way" data-v="post" aria-pressed="${st.way === 'post'}">Post</button></div>
-        ${st.way === 'post' ? `<div class="grid2">${inp('a1', 'Address', 'maxlength="120"')}${inp('a2', 'Flat or building', 'maxlength="120"')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12"')}${inp('aPhone', 'Phone for the courier', 'maxlength="30"')}${inp('aSafe', 'Safe place', 'maxlength="120"')}</div>`
+        ${st.way === 'post' ? `<div class="grid2">${inp('a1', 'Address', 'maxlength="120"')}${inp('a2', 'Flat or building', 'maxlength="120"')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12"')}${inp('aPhone', 'Phone for the courier', 'maxlength="30"')}${inp('aSafe', 'Safe place', 'maxlength="120"')}${inp('aNote', 'Postage note', 'maxlength="200"')}</div>`
           : `<label class="f">Pick-up point<select data-ed="pickup">${pickups.map((p) => `<option value="${esc(p.id)}" ${st.pickup === p.id ? 'selected' : ''}>${esc(p.label)}${p.when ? ' · ' + esc(p.when) : ''}</option>`).join('')}</select></label>`}
         ${inp('alg', 'Allergies', 'maxlength="120" placeholder="Leave empty if none"')}
         <label class="f">Special request <span class="h">From the customer</span><textarea data-ed="req" rows="2" maxlength="380">${esc(st.req)}</textarea></label>
@@ -2532,7 +2560,7 @@
         try {
           must(await S.sb.rpc('admin_edit_order', { target: o.id, lines: st.lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })),
             note: [st.alg.trim() ? 'ALLERGIES: ' + st.alg.trim() : '', st.req.trim()].filter(Boolean).join('\n'), kitchen_note: st.kn.trim(),
-            fulfilment: st.way, pickup_id: st.way === 'post' ? null : st.pickup, address: st.way === 'post' ? { line1: st.a1, line2: st.a2, city: st.aCity, postcode: st.aPc, phone: st.aPhone, safe: st.aSafe } : null,
+            fulfilment: st.way, pickup_id: st.way === 'post' ? null : st.pickup, address: st.way === 'post' ? { line1: st.a1, line2: st.a2, city: st.aCity, postcode: st.aPc, phone: st.aPhone, safe: st.aSafe, note: st.aNote } : null,
             adjust: adj, adjust_reason: st.why.trim() }));
           el.remove(); await loadAdmin(); render(); toast('Order updated. Totals recalculated.');
         } catch (err) { console.error(err); st.busy = false; paint(); toast(explain(err)); }
@@ -2630,7 +2658,7 @@
         use_reward: !!(f.cReward && m && card(m).ready),
       } }));
       if (res?.result !== 'ok') throw new Error(res?.message || 'Couldn’t save');
-      S.cart = {}; S.frozen = {}; Object.assign(S.form, { note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
+      S.cart = {}; S.frozen = {}; Object.assign(S.form, { aNote: '', note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
       await loadAdmin();
       toast(`${res.order.code} in for ${name}. ${res.member.created ? 'New Joy Card started.' : 'Stamp goes on their card at pick-up.'}`);
     });
@@ -2705,7 +2733,7 @@
     if (a === 'klock') { lockKitchen(false); return; }
     if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
-    if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
+    if (a === 'view') { const to = b.dataset.v; viewSplash(to, b, () => { S.view = to; S.enter = true; render(); window.scrollTo({ top: 0 }); }); }
     else if (a === 'tab') {
       S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }

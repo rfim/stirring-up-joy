@@ -9,7 +9,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
   await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
-  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
   await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=menu-export]')]);
   const file = path.join(OUT, 'menu-export.csv'); await dl.saveAs(file);
