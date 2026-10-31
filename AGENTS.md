@@ -29,7 +29,8 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 | `og.jpg` | The site's link preview (1200×630), made by `scripts/render-share.mjs --og` |
 | `config.js` | Supabase URL and anon key (public by design: row level security protects the data) |
 | `vendor/supabase.js` | supabase-js 2.45.4, pinned |
-| `vendor/maheera-panel.js` | Kenduri's shared `<maheera-panel>` v2.0.0, pinned, copied unchanged from rfim/maheera; the Maheera tab mounts it and falls back to the older view while the shared `maheera-panel` function isn't deployed |
+| `vendor/maheera-panel.js` | Kenduri's shared `<maheera-panel>` v3.0.0, pinned, copied unchanged from rfim/maheera (its SRI is in the README and `maheera-panel.test.js` checks the file against it); the Maheera tab mounts it and falls back to the older view while the shared `maheera-panel` function isn't deployed |
+| `vendor/maheera-fonts/` | The panel's host font kit (Inter, Fraunces, OFL), from rfim/maheera `build-panel.mjs --host-kit`; `app.js` links its `fonts.css` in the head when the Maheera tab first mounts the panel (`@font-face` does not work inside a shadow root; customers never load it), from the versioned `suj-maheera-fonts` meta in `index.html`. Copy it again with each new panel version |
 | `supabase/schema.sql` | The full database: tables, row level security, functions, triggers. Mirrors what is live |
 | `supabase/seed.sql` | First menu |
 | `supabase/functions/maheera/` | Edge Function for the kitchen's Maheera tab: checks `is_admin()`, signs in to Neon Auth as Stir, reads a fixed list from Maheera's Data API. The app never holds a Maheera credential |

@@ -1412,8 +1412,18 @@
   function mountMhPanel() {
     const slot = document.getElementById('mh-slot');
     if (!slot || !kitchenOpen()) return;
-    if (!mhPanel) { mhPanel = document.createElement('maheera-panel'); mhPanel.load = loadMhBundle; }
+    if (!mhPanel) { mhFonts(); mhPanel = document.createElement('maheera-panel'); mhPanel.load = loadMhBundle; }
     if (mhPanel.parentNode !== slot) slot.appendChild(mhPanel);
+  }
+  // Maheera's own type (Inter, self-hosted in vendor/maheera-fonts). @font-face does not work inside the panel's
+  // shadow root, so the stylesheet goes in the page's <head>: once, and only for the kitchen, never for customers.
+  // The path comes from index.html's meta tag, which the build versions (?v=<hash>) like the scripts.
+  function mhFonts() {
+    if (document.getElementById('mh-fonts')) return;
+    const l = document.createElement('link');
+    l.id = 'mh-fonts'; l.rel = 'stylesheet';
+    l.href = document.querySelector('meta[name=suj-maheera-fonts]')?.content || 'vendor/maheera-fonts/fonts.css';
+    document.head.appendChild(l);
   }
   function dropMhPanel() { if (mhPanel) { mhPanel.destroy(); mhPanel = null; } S.mhAt = 0; }
   async function loadMhBundle() {
