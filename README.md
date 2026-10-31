@@ -54,6 +54,8 @@ The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** b
 
 **Order history (imported 31 Oct 2026).** The kitchen's earlier batches (8 Sep, 5 Oct and 18 Oct 2026, 126 orders, 108 customers) came from its old order app's CSV export. They sit in batches named `hist-YYYY-MM-DD` ("Batch · 8 Sep 2026") with the totals exactly as charged, so Insights and Joy Card stamps include them; they were not sent to Maheera. Imported customers have no email (they can't sign in until one is added). The one-off `import-history` Edge Function is switched off (it answers 410).
 
+**Messaging customers.** Every order and customer has a **Message** button, even without a WhatsApp number. It opens a preview you can edit, with templates (Payment details, Confirmed, Ready, Posted, Thanks, Custom; the right one is picked for the order's status). Send it on **WhatsApp** (straight to their number, or pick the chat when there's none), **Instagram DM** or **Threads** (the message is copied first: those apps can't take text from a link, so paste it), or **Copy**. Edit the templates in **Menu & batch → Message templates**; fill-ins: {name} {code} {items} {total} {discount} {postage} {pickup} {address} {where} {pay} {date} {special_request} (the old app's {order_items} and {pickup_location} work too). An empty template uses the default.
+
 **Kitchen notes.** Every order can carry a kitchen-only note (courier, "atas nama …", when they'll collect).
 
 **Customers.** The kitchen tab *Customers* (was Joy Card members) lists everyone, searchable by name, number, email or postcode. **Add customer** and **Edit details** save name, number and address through the `kitchen-order` function.

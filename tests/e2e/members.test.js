@@ -16,6 +16,6 @@ await p.selectOption('#mem-sort', 'reward'); await p.waitForTimeout(200);
 await p.click('.mem-open >> nth=0'); await p.waitForTimeout(700);
 console.log('detail:', (await p.textContent('.mem-id h2')), '| email:', await p.textContent('.mem-id span'), '| transactions:', await p.locator('.order').count(), '| wishes:', await p.locator('.cols .wish').count());
 await p.screenshot({ path: OUT + '/member-page.png', fullPage: true });
-const wa = await p.getAttribute('.mem-hero a.ok', 'href'); console.log('WA link:', wa);
+await p.click('.mem-hero [data-act=msg-open]'); await p.waitForTimeout(300); console.log('Message opens composer:', await p.locator('#msgdlg').count() === 1, '| WhatsApp to', await p.locator('[data-mg=wa]').innerText()); await p.click('[data-mg=close]');
 await p.click('[data-act=member-back]'); await p.waitForTimeout(500); console.log('back to list:', await p.locator('.mem').count());
 console.log('errors', errs); await b.close(); })();

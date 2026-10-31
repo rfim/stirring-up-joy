@@ -815,7 +815,7 @@
       </article>
       <div class="inv-actions">
         <button class="btn" data-act="invoice-print">Print / Save PDF</button>
-        ${kitchen && wa ? `<a class="btn ok" href="https://wa.me/${wa}?text=${encodeURIComponent(invoiceText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}
+        ${kitchen ? `<button class="btn ok" data-act="msg-open" data-o="${esc(o.id)}" data-k="invoice">Send to customer</button>` : ''}
         <button class="btn ghost" data-act="invoice-copy">Copy as text</button>
         <button class="btn ghost" data-act="invoice-close">Close</button>
       </div>
@@ -1178,6 +1178,68 @@
       <button class="btn" data-act="paid" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>I’ve paid</button>
     </div>`;
   }
+  // ---------- messages to customers (kitchen) ----------
+  // One composer for every message: pick a template, edit the preview, then send it on WhatsApp (to their
+  // number, or pick the chat yourself), Instagram or Threads (copied first: those apps can't take a message
+  // from a link), or just copy it. Templates are editable in Menu & batch; empty means the default.
+  const TPL = {
+    invoice: ['Payment details', 'Halo {name}! Thanks for your pre-order {code}.\n{items}\n{discount}{postage}Total {total}\n\n{pay}'],
+    confirm: ['Confirmed', 'Halo {name}! Payment received, your order {code} is confirmed.\n{items}\n{where}\nTerima kasih!'],
+    ready: ['Ready', 'Halo {name}! Your order {code} is ready for pick-up: {pickup}.\n{items}\nSee you soon!'],
+    posted: ['Posted', 'Halo {name}! Your order {code} is on its way to {address}.\n{items}\nPop the frozen bits straight in the freezer. Selamat makan!'],
+    thanks: ['Thanks', 'Terima kasih, {name}! Hope it hit the spot. There’s a new stamp on your Joy Card.'],
+    custom: ['Custom', 'Halo {name}! '],
+  };
+  const tplText = (k) => String((cfg().templates || {})[k] || '').trim() || TPL[k][1];
+  function fillTpl(t, o, c) {
+    const first = String(o?.name || c?.name || '').trim();
+    const items = (o?.lines || []).map((l) => `${l.qty}x ${l.name}${l.frozen ? ' (Frozen)' : ''}`).join('\n');
+    const p = cfg().payment || {};
+    const pay = p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o?.code || ''}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
+    const post = o?.fulfilment === 'post';
+    const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Pre-order deal -${money(o.discount)}\n` : '',
+      postage: post ? `Postage ${o.postFee ? money(o.postFee) : 'free'}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
+      address: addrText(o?.address) || addrText(c?.address), where: post ? `Posting to ${addrText(o.address)}` : o ? `Pick-up: ${o.pickup}` : '',
+      pay, date: o?.createdAt ? fmtDate(o.createdAt, { day: 'numeric', month: 'short' }) : '', special_request: orderNotes(o || {}).req };
+    return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
+  }
+  const defaultTpl = (o) => (!o ? 'custom' : o.status === 'new' ? 'invoice' : o.status === 'confirmed' ? 'confirm' : o.status === 'ready' ? (o.fulfilment === 'post' ? 'posted' : 'ready') : o.status === 'collected' ? 'thanks' : 'custom');
+  function openMessage({ oid, cid, k }) {
+    const o = oid ? findOrder(oid) : null;
+    const c = o?.customer || (S.customers || []).find((x) => x.id === (cid || o?.cid)) || (S.kitchenCust && S.kitchenCust.id === cid ? S.kitchenCust : null);
+    const phone = (o?.phone || c?.phone || '').replace(/[^\d]/g, ''), social = socialKey(c?.social || o?.social || '');
+    const st = { k: k || defaultTpl(o), text: '' }; st.text = fillTpl(tplText(st.k), o, c);
+    const el = document.createElement('div'); el.id = 'msgdlg'; el.className = 'just-open';
+    const paint = () => {
+      el.innerHTML = `<div class="pin-card msg-card" role="dialog" aria-modal="true" aria-labelledby="mg-t">
+        <h2 id="mg-t">Message ${esc((o?.name || c?.name || 'customer').split(' ')[0])}</h2>
+        <p class="hint" style="margin:0">${esc([phone ? '+' + phone : 'No WhatsApp number', c?.social || o?.social].filter(Boolean).join(' · '))}</p>
+        <div class="msg-tpls" role="group" aria-label="Template">${Object.entries(TPL).map(([key, [label]]) => `<button type="button" data-mg="tpl" data-v="${key}" aria-pressed="${st.k === key}">${label}</button>`).join('')}</div>
+        <label class="f" style="width:100%;text-align:left">Message <span class="h">Edit before sending</span><textarea id="mg-text" rows="6">${esc(st.text)}</textarea></label>
+        <div class="msg-send">
+          <button class="btn ok" data-mg="wa">${phone ? 'WhatsApp' : 'WhatsApp (pick the chat)'}</button>
+          ${social ? `<button class="btn ghost" data-mg="ig">Instagram DM</button><button class="btn ghost" data-mg="th">Threads</button>` : ''}
+          <button class="btn ghost" data-mg="copy">Copy</button>
+        </div>
+        ${social ? '' : '<p class="hint" style="margin:0">Add their Instagram in Customers to DM them from here.</p>'}
+        <button class="btn ghost" data-mg="close" style="width:100%">Close</button></div>`;
+    };
+    paint(); document.body.appendChild(el);
+    setTimeout(() => el.querySelector('#mg-text')?.focus({ preventScroll: true }), 50);
+    const copy = async (msg) => { const t = el.querySelector('#mg-text').value; try { await navigator.clipboard.writeText(t); toast(msg || 'Message copied.'); return true; } catch { el.querySelector('#mg-text').select(); toast('Selected. Copy it with a long-press.'); return false; } };
+    el.addEventListener('input', (e) => { if (e.target.id === 'mg-text') st.text = e.target.value; });
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-mg]');
+      if (!b) { if (e.target === el) el.remove(); return; }
+      const t = el.querySelector('#mg-text').value;
+      if (b.dataset.mg === 'close') el.remove();
+      else if (b.dataset.mg === 'tpl') { st.k = b.dataset.v; st.text = fillTpl(tplText(st.k), o, c); paint(); }
+      else if (b.dataset.mg === 'wa') window.open(`https://wa.me/${phone}?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
+      else if (b.dataset.mg === 'copy') copy();
+      else if (b.dataset.mg === 'ig') { await copy('Copied. Paste it in the Instagram chat.'); window.open(`https://ig.me/m/${encodeURIComponent(social)}`, '_blank', 'noopener'); }
+      else if (b.dataset.mg === 'th') { await copy('Copied. Paste it in Threads.'); window.open(`https://www.threads.net/@${encodeURIComponent(social)}`, '_blank', 'noopener'); }
+    });
+  }
   const readyText = (o) => `Hi ${o.name || ''}! Your Stirring Up Joy order ${o.code} is ready for pick-up: ${o.pickup}. See you soon!`;
   function confirmation(o) {
     const wa = (cfg().whatsapp || '').replace(/[^\d]/g, '');
@@ -1422,11 +1484,12 @@
           ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
           ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
-          ${o.status === 'ready' && wa ? `<a class="btn small ok wa-ready" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener">WhatsApp: your order is ready</a>` : ''}
+          ${o.status === 'ready' ? `<button class="btn small ok wa-ready" data-act="msg-open" data-o="${esc(o.id)}">${o.fulfilment === 'post' ? 'Message: it’s on its way' : 'Message: your order is ready'}</button>` : ''}
           ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
           <div class="row">
             ${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Record payment</button>` : ''}
             <button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button>
+            ${o.status !== 'ready' ? `<button class="btn small ghost" data-act="msg-open" data-o="${esc(o.id)}">Message</button>` : ''}
             ${!o.kitchenNote && !(S.kn && S.kn.id === o.id) ? `<button class="btn small ghost" data-act="kn-open" data-o="${esc(o.id)}">Kitchen note</button>` : ''}
             ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Packed, ready to post' : 'Ready for pick-up'}</button>` : ''}
             ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Posted · give stamp' : 'Collected · give stamp'}</button>` : ''}
@@ -1514,7 +1577,7 @@
             <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
             ${notesBlock(o)}
             ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
-            ${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</a>` : ''}
+            ${o.status === 'ready' ? `<button class="btn small ok" data-act="msg-open" data-o="${esc(o.id)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</button>` : ''}
           </article>`; }).join('')}</div></div>`;
       }).join('')}
     </section>`}`;
@@ -1737,7 +1800,7 @@
         <div class="mem-stats"><span><b>${live.length}</b> orders</span><span><b>${money(spent)}</b> spent</span><span><b>${k.redeemed}</b> rewards used</span></div>
         <div class="mem-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < k.onCard ? 'on' : ''}"></i>`).join('')}<em>${k.onCard}/${n}</em></div>
         ${k.ready ? `<button class="btn ok" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used${k.ready > 1 ? ` (${k.ready})` : ''}</button>` : ''}
-        ${wa ? `<a class="btn small ghost mem-wa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+        <button class="btn small ghost mem-wa" data-act="msg-open" data-c="${esc(c.id)}">Message</button>
       </article>`;
     }).join('')}</div>`}`;
   }
@@ -1763,7 +1826,7 @@
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
         <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
       </div>
-      <div class="row">${wa ? `<a class="btn ok" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
+      <div class="row"><button class="btn ok" data-act="msg-open" data-c="${esc(c.id)}">Message</button><button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
     </section>
     <div class="tiles sec">
       <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.length - live.length} cancelled</span></div>
@@ -1805,7 +1868,7 @@
   // The draft is compared with what is published, field by field, so the kitchen sees what changed,
   // gets a save bar that is always in reach, and is asked before leaving with unsaved changes.
   // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
-  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote'];
+  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote', 'tplInvoice', 'tplConfirm', 'tplReady', 'tplPosted', 'tplThanks'];
   const norm = (k, v) => (k === 'open' || k === 'postOn' ? !!v : ['minItems', 'off', 'stamps', 'postNormal', 'postMedium', 'postLarge'].includes(k) ? +v || 0 : String(v ?? '').trim());
   const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', m.freeze !== false, hasFrozenPrice(m) ? +m.frozenPrice : '', String(m.prep || '').trim() || 'Fresh', String(m.note || '').trim()]);
   function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
@@ -2001,6 +2064,7 @@
       wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
       payName: c.payment?.accountName || '', paySort: c.payment?.sortCode || '', payAcc: c.payment?.accountNumber || '',
       payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '',
+      tplInvoice: c.templates?.invoice || '', tplConfirm: c.templates?.confirm || '', tplReady: c.templates?.ready || '', tplPosted: c.templates?.posted || '', tplThanks: c.templates?.thanks || '',
       postOn: c.postage?.enabled !== false, postNormal: c.postage?.sizes?.normal ?? 3, postMedium: c.postage?.sizes?.medium ?? 5, postLarge: c.postage?.sizes?.large ?? 8, postNote: c.postage?.note || '',
     };
   }
@@ -2049,6 +2113,11 @@
       </div>
       <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Evri, insulated box, sent on pick-up day." maxlength="200"></label>
     </section>
+    <section class="sec panel" style="display:grid;gap:12px">
+      <div class="sec-h" style="margin:0"><h3>Message templates</h3><small>Empty = our default</small></div>
+      <p class="hint" style="margin:0">Fill-ins: {name} {code} {items} {total} {discount} {postage} {pickup} {address} {where} {pay} {date} {special_request}. You can still edit each message before sending.</p>
+      ${[['tplInvoice', 'invoice'], ['tplConfirm', 'confirm'], ['tplReady', 'ready'], ['tplPosted', 'posted'], ['tplThanks', 'thanks']].map(([f, k]) => `<label class="f">${TPL[k][0]}<textarea id="d-${f}" data-d="${f}" rows="4" placeholder="${esc(TPL[k][1])}">${esc(d[f] || '')}</textarea></label>`).join('')}
+    </section>
     <section class="sec panel">
       <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
       ${d.menu.map((m, i) => `<div class="edit-item">
@@ -2085,6 +2154,7 @@
       pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
+      templates: Object.fromEntries([['invoice', d.tplInvoice], ['confirm', d.tplConfirm], ['ready', d.tplReady], ['posted', d.tplPosted], ['thanks', d.tplThanks]].map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v)),
       postage: { enabled: !!d.postOn, sizes: { normal: Math.max(0, +d.postNormal || 0), medium: Math.max(0, +d.postMedium || 0), large: Math.max(0, +d.postLarge || 0) }, note: String(d.postNote || '').trim() },
       payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
       menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, freeze: m.freeze !== false, ...(m.freeze !== false && hasFrozenPrice(m) ? { frozenPrice: Math.round(+m.frozenPrice * 100) / 100 } : {}), prep: String(m.prep || '').trim().slice(0, 40) || 'Fresh', note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
@@ -2271,6 +2341,7 @@
     else if (a === 'kn-open') { const o = findOrder(b.dataset.o); S.kn = { id: b.dataset.o, v: o?.kitchenNote || '' }; render(); setTimeout(() => document.getElementById('kn-' + b.dataset.o)?.focus(), 30); }
     else if (a === 'kn-cancel') { S.kn = null; render(); }
     else if (a === 'kn-save') { const kn = S.kn; if (kn) run(async () => { must(await S.sb.from('orders').update({ kitchen_note: kn.v.trim().slice(0, 500) }).eq('id', kn.id)); S.kn = null; await loadAdmin(); }, 'Note saved.'); }
+    else if (a === 'msg-open') openMessage({ oid: b.dataset.o, cid: b.dataset.c, k: b.dataset.k });
     else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
