@@ -94,11 +94,40 @@
     },
   };
 
+  // An invoice as a picture, for sending in WhatsApp with the payment message. A plain white sheet so it
+  // reads like a receipt; the height grows with the number of dishes.
+  const invoiceHeight = (d) => 760 + d.lines.length * 64 + d.totals.length * 54 + (d.pay ? 150 : 60);
+  function invoice(ctx, a, d, h) {
+    const k = K(), x0 = 48, x1 = W - 48, L = 110, R = W - 110;
+    ctx.fillStyle = k.C.paper; ctx.fillRect(0, 0, W, h);
+    ctx.save(); ctx.shadowColor = 'rgba(43,29,22,.16)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14; ctx.fillStyle = '#fff'; k.rr(ctx, x0, x0, x1 - x0, h - 2 * x0, 40); ctx.fill(); ctx.restore();
+    k.logoStamp(ctx, a, L + 44, 156, 50);
+    k.text(ctx, 'Stirring Up Joy', L + 112, 150, { size: 46, font: k.DISPLAY });
+    k.text(ctx, 'Indonesian home cooking · London', L + 114, 190, { size: 24, weight: 800, color: k.C.soft });
+    k.text(ctx, 'Invoice', R, 150, { size: 52, font: k.DISPLAY, color: k.C.sambal, align: 'right' });
+    k.text(ctx, d.code, R, 192, { size: 28, weight: 900, align: 'right' });
+    let y = 280;
+    // Long values are cut with an ellipsis so the three columns never run into each other.
+    const fit = (str, size, weight, maxW) => { ctx.font = `${weight} ${size}px ${k.BODY}`; let t = String(str || ''); if (ctx.measureText(t).width <= maxW) return t; while (t && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+    const colW = (R - L) / 3 - 24;
+    const meta = [['Bill to', d.name, d.phone], ['Date', d.date, d.batch], [d.post ? 'Post to' : 'Pick-up', d.where1, d.where2]];
+    meta.forEach(([lab, v1, v2], i) => { const x = L + i * ((R - L) / 3); k.text(ctx, lab.toUpperCase(), x, y, { size: 20, weight: 900, color: k.C.soft }); k.text(ctx, fit(v1, 28, 900, colW), x, y + 40, { size: 28, weight: 900 }); k.text(ctx, fit(v2, 22, 700, colW), x, y + 76, { size: 22, weight: 700, color: k.C.soft }); });
+    y += 140; ctx.fillStyle = k.C.ink; ctx.fillRect(L, y, R - L, 3);
+    y += 50; [['Dish', L, 'left'], ['Qty', R - 300, 'right'], ['Price', R - 160, 'right'], ['Amount', R, 'right']].forEach(([t, x, al]) => k.text(ctx, t.toUpperCase(), x, y, { size: 20, weight: 900, color: k.C.soft, align: al }));
+    y += 20;
+    d.lines.forEach((l) => { y += 64; k.text(ctx, fit(l.name + (l.frozen ? ' (Frozen)' : ''), 30, 800, R - L - 360), L, y, { size: 30, weight: 800 }); k.text(ctx, String(l.qty), R - 300, y, { size: 30, weight: 800, align: 'right' }); k.text(ctx, l.price, R - 160, y, { size: 30, weight: 700, color: k.C.soft, align: 'right' }); k.text(ctx, l.amount, R, y, { size: 30, weight: 900, align: 'right' }); ctx.fillStyle = 'rgba(43,29,22,.08)'; ctx.fillRect(L, y + 22, R - L, 2); });
+    y += 40;
+    d.totals.forEach(([lab, val, strong]) => { y += 54; k.text(ctx, lab, R - 300, y, { size: strong ? 38 : 28, weight: strong ? 900 : 800, color: strong ? k.C.ink : k.C.soft, align: 'right', font: strong ? k.DISPLAY : k.BODY }); k.text(ctx, val, R, y, { size: strong ? 40 : 28, weight: 900, align: 'right', font: strong ? k.DISPLAY : k.BODY, color: lab.startsWith('Pre-order') ? '#2f8a57' : k.C.ink }); });
+    y += 70;
+    ctx.save(); ctx.translate(L + 110, y + 10); ctx.rotate(-0.06); ctx.strokeStyle = d.paid ? '#2f8a57' : k.C.sambal; ctx.lineWidth = 6; k.rr(ctx, -100, -42, 200, 70, 14); ctx.stroke();
+    k.text(ctx, d.paid ? 'PAID' : 'UNPAID', 0, 8, { size: 40, font: k.DISPLAY, color: d.paid ? '#2f8a57' : k.C.sambal, align: 'center' }); ctx.restore();
+    if (d.pay) k.wrap(ctx, d.pay, R - L - 280, 26, k.BODY, 800).slice(0, 4).forEach((ln, i) => k.text(ctx, ln, L + 260, y - 6 + i * 36, { size: 26, weight: 800 }));
+    k.text(ctx, 'Terima kasih! Follow @StirringUp_Joy so you don’t miss the next batch.', W / 2, h - 96, { size: 24, weight: 800, color: k.C.soft, align: 'center', maxW: R - L });
+  }
   async function card(kind, data, assets) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const c = document.createElement('canvas'); c.width = W; c.height = kind === 'invoice' ? invoiceHeight(data) : H;
     const ctx = c.getContext('2d');
-    CARDS[kind](ctx, assets, data);
-    K().grain(ctx);
+    if (kind === 'invoice') invoice(ctx, assets, data, c.height); else { CARDS[kind](ctx, assets, data); K().grain(ctx); }
     return c;
   }
   // The site's link preview (og.png, 1200×630): what WhatsApp, iMessage and Slack show for any pasted link.

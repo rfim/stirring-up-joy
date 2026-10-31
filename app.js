@@ -1206,24 +1206,48 @@
     return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
   }
   const defaultTpl = (o) => (!o ? 'custom' : o.status === 'new' ? 'invoice' : o.status === 'confirmed' ? 'confirm' : o.status === 'ready' ? (o.fulfilment === 'post' ? 'posted' : 'ready') : o.status === 'collected' ? 'thanks' : 'custom');
+  // What an invoice picture shows (share.js draws it): the order as on the printed invoice.
+  function invoiceData(o) {
+    const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status), post = o.fulfilment === 'post';
+    const totals = [['Subtotal', money(o.subtotal)]];
+    if (o.discount) totals.push(['Pre-order deal', '−' + money(o.discount)]);
+    if (post) totals.push([`Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize})` : ''}`, o.postFee ? money(o.postFee) : 'Free']);
+    if (o.adjust) totals.push([o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'), (o.adjust < 0 ? '−' : '+') + money(Math.abs(o.adjust))]);
+    totals.push(['Total', money(o.total), true]);
+    return { code: o.code, name: o.name || '', phone: o.phone || '', date: fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }), batch: o.batchTitle || '', post,
+      where1: post ? (o.address?.line1 || '') : String(o.pickup || '').split(' · ')[0], where2: post ? [o.address?.city, o.address?.postcode].filter(Boolean).join(' ') : String(o.pickup || '').split(' · ').slice(1).join(' · '),
+      lines: (o.lines || []).map((l) => ({ name: l.name, qty: l.qty, frozen: !!l.frozen, price: money(l.price), amount: money(l.qty * l.price) })), totals, paid,
+      pay: paid ? (o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}. Cheers!` : 'Paid. Cheers!')
+        : p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o.code}` : 'Payment details are sent on WhatsApp.' };
+  }
+  // One composer for every message: template, editable preview, optional pictures (their Joy Card, the
+  // invoice), then WhatsApp / Instagram / Threads / Copy. WhatsApp links can't carry pictures, so with
+  // pictures the WhatsApp button uses the phone's share sheet (pick WhatsApp there), or on a computer saves
+  // the pictures and opens WhatsApp with the message.
   function openMessage({ oid, cid, k }) {
     const o = oid ? findOrder(oid) : null;
     const c = o?.customer || (S.customers || []).find((x) => x.id === (cid || o?.cid)) || (S.kitchenCust && S.kitchenCust.id === cid ? S.kitchenCust : null);
     const phone = (o?.phone || c?.phone || '').replace(/[^\d]/g, ''), social = socialKey(c?.social || o?.social || '');
-    const st = { k: k || defaultTpl(o), text: '', pic: null, picUrl: '', making: false }; st.text = fillTpl(tplText(st.k), o, c);
+    const st = { k: k || defaultTpl(o), text: '', att: {}, making: '' }; st.text = fillTpl(tplText(st.k), o, c);
+    const kinds = [...(o ? [['invoice', '🧾 Invoice']] : []), ...(c ? [['joy', '📎 Joy Card']] : [])];
+    const files = () => Object.values(st.att).map((x) => x.file);
+    const canShare = () => files().length && navigator.canShare && navigator.canShare({ files: files() });
     const el = document.createElement('div'); el.id = 'msgdlg'; el.className = 'just-open';
     const paint = () => {
+      const n = files().length;
       el.innerHTML = `<div class="pin-card msg-card" role="dialog" aria-modal="true" aria-labelledby="mg-t">
         <h2 id="mg-t">Message ${esc((o?.name || c?.name || 'customer').split(' ')[0])}</h2>
         <p class="hint" style="margin:0">${esc([phone ? '+' + phone : 'No WhatsApp number', c?.social || o?.social].filter(Boolean).join(' · '))}</p>
         <div class="msg-tpls" role="group" aria-label="Template">${Object.entries(TPL).map(([key, [label]]) => `<button type="button" data-mg="tpl" data-v="${key}" aria-pressed="${st.k === key}">${label}</button>`).join('')}</div>
         <label class="f" style="width:100%;text-align:left">Message <span class="h">Edit before sending</span><textarea id="mg-text" rows="6">${esc(st.text)}</textarea></label>
-        ${c ? (st.picUrl ? `<div class="msg-pic"><img src="${st.picUrl}" alt="${esc(firstName(c.name) || 'Their')} Joy Card"><div><b>Joy Card picture attached</b><small>${navigator.canShare && navigator.canShare({ files: [st.pic] }) ? 'Share sends the picture and the message together.' : 'WhatsApp links can’t carry pictures: save it, then attach it in the chat.'}</small><button type="button" class="linkish" data-mg="unpic">Remove</button></div></div>` : `<button type="button" class="btn ghost small msg-addpic" data-mg="pic" ${st.making ? 'disabled' : ''}>${st.making ? 'Drawing their Joy Card…' : '📎 Add Joy Card picture'}</button>`) : ''}
+        ${kinds.length ? `<div class="msg-att"><span class="hint">Attach a picture</span><div class="msg-tpls">${kinds.map(([kk, label]) => `<button type="button" data-mg="att" data-v="${kk}" aria-pressed="${!!st.att[kk]}" ${st.making ? 'disabled' : ''}>${st.making === kk ? 'Drawing…' : label}</button>`).join('')}</div>
+          ${n ? `<div class="msg-pics">${Object.entries(st.att).map(([kk, x]) => `<figure><img src="${x.url}" alt="${kk === 'joy' ? 'Joy Card' : 'Invoice'}"><figcaption>${kk === 'joy' ? 'Joy Card' : 'Invoice'}</figcaption></figure>`).join('')}</div>
+          <small class="hint">${canShare() ? 'WhatsApp opens your share sheet: pick WhatsApp, then the chat. Picture and message go together.' : 'WhatsApp links can’t carry pictures: WhatsApp saves them and opens the chat; attach them there.'}</small>` : ''}</div>` : ''}
         <div class="msg-send">
-          ${st.pic ? `<button class="btn" data-mg="share">Share with picture</button><button class="btn ghost" data-mg="save">Save picture</button>` : ''}
-          <button class="btn ok" data-mg="wa">${phone ? 'WhatsApp' : 'WhatsApp (pick the chat)'}</button>
+          <button class="btn ok" data-mg="wa">${n ? `WhatsApp with ${n === 1 ? 'picture' : n + ' pictures'}` : phone ? 'WhatsApp' : 'WhatsApp (pick the chat)'}</button>
           ${social ? `<button class="btn ghost" data-mg="ig">Instagram DM</button><button class="btn ghost" data-mg="th">Threads</button>` : ''}
           <button class="btn ghost" data-mg="copy">Copy</button>
+          ${n ? `<button class="btn ghost" data-mg="save">Save picture${n > 1 ? 's' : ''}</button>` : ''}
         </div>
         ${social ? '' : '<p class="hint" style="margin:0">Add their Instagram in Customers to DM them from here.</p>'}
         <button class="btn ghost" data-mg="close" style="width:100%">Close</button></div>`;
@@ -1231,29 +1255,34 @@
     paint(); document.body.appendChild(el);
     setTimeout(() => el.querySelector('#mg-text')?.focus({ preventScroll: true }), 50);
     const copy = async (msg) => { const t = el.querySelector('#mg-text').value; try { await navigator.clipboard.writeText(t); toast(msg || 'Message copied.'); return true; } catch { el.querySelector('#mg-text').select(); toast('Selected. Copy it with a long-press.'); return false; } };
+    const saveAll = () => Object.values(st.att).forEach((x, i) => setTimeout(() => { const a = document.createElement('a'); a.href = x.url; a.download = x.file.name; a.click(); }, i * 300));
+    const draw = async (kk) => {
+      const sd = kk === 'joy' ? (await shareData('joy', null, c)).data : invoiceData(o);
+      const canvas = await SUJShare.card(kk, sd, await shareAssets()), blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+      const who = (firstName(o?.name || c?.name) || 'customer').toLowerCase();
+      return { file: new File([blob], kk === 'joy' ? `joy-card-${who}.png` : `invoice-${o.code}.png`, { type: 'image/png' }), url: URL.createObjectURL(blob) };
+    };
+    const shut = () => { Object.values(st.att).forEach((x) => URL.revokeObjectURL(x.url)); el.remove(); };
     el.addEventListener('input', (e) => { if (e.target.id === 'mg-text') st.text = e.target.value; });
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-mg]');
-      if (!b) { if (e.target === el) el.remove(); return; }
+      if (!b) { if (e.target === el) shut(); return; }
       const t = el.querySelector('#mg-text').value;
-      if (b.dataset.mg === 'close') { if (st.picUrl) URL.revokeObjectURL(st.picUrl); el.remove(); }
-      else if (b.dataset.mg === 'pic') {
-        st.making = true; paint();
-        try {
-          const sd = await shareData('joy', null, c), canvas = await SUJShare.card('joy', sd.data, await shareAssets());
-          const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
-          st.pic = new File([blob], `joy-card-${(firstName(c.name) || 'member').toLowerCase()}.png`, { type: 'image/png' }); st.picUrl = URL.createObjectURL(blob);
-        } catch (err) { console.error(err); toast('Couldn’t draw the Joy Card. Try again.'); }
-        st.making = false; paint();
+      if (b.dataset.mg === 'close') shut();
+      else if (b.dataset.mg === 'att') {
+        const kk = b.dataset.v;
+        if (st.att[kk]) { URL.revokeObjectURL(st.att[kk].url); delete st.att[kk]; paint(); return; }
+        st.making = kk; paint();
+        try { st.att[kk] = await draw(kk); } catch (err) { console.error(err); toast('Couldn’t draw the picture. Try again.'); }
+        st.making = ''; paint();
       }
-      else if (b.dataset.mg === 'unpic') { URL.revokeObjectURL(st.picUrl); st.pic = null; st.picUrl = ''; paint(); }
-      else if (b.dataset.mg === 'save') { const a = document.createElement('a'); a.href = st.picUrl; a.download = st.pic.name; a.click(); toast('Picture saved.'); }
-      else if (b.dataset.mg === 'share') {
-        if (navigator.canShare && navigator.canShare({ files: [st.pic] })) { try { await navigator.share({ files: [st.pic], text: t }); } catch {} }
-        else { const a = document.createElement('a'); a.href = st.picUrl; a.download = st.pic.name; a.click(); await copy('Picture saved and message copied. Attach the picture in the chat.'); }
-      }
+      else if (b.dataset.mg === 'save') { saveAll(); toast('Saved.'); }
       else if (b.dataset.mg === 'tpl') { st.k = b.dataset.v; st.text = fillTpl(tplText(st.k), o, c); paint(); }
-      else if (b.dataset.mg === 'wa') window.open(`https://wa.me/${phone}?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
+      else if (b.dataset.mg === 'wa') {
+        if (!files().length) return void window.open(`https://wa.me/${phone}?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
+        if (canShare()) { try { await navigator.share({ files: files(), text: t }); } catch {} return; }
+        saveAll(); window.open(`https://wa.me/${phone}?text=${encodeURIComponent(t)}`, '_blank', 'noopener'); toast('Pictures saved. Attach them in the WhatsApp chat.');
+      }
       else if (b.dataset.mg === 'copy') copy();
       else if (b.dataset.mg === 'ig') { await copy('Copied. Paste it in the Instagram chat.'); window.open(`https://ig.me/m/${encodeURIComponent(social)}`, '_blank', 'noopener'); }
       else if (b.dataset.mg === 'th') { await copy('Copied. Paste it in Threads.'); window.open(`https://www.threads.net/@${encodeURIComponent(social)}`, '_blank', 'noopener'); }
@@ -1560,30 +1589,46 @@
     // Bags at a pick-up point that's no longer in the settings (an older batch) still get a group.
     for (const o of os) if (!isPost(o) && !places.some((p) => p.id === o.pickupId)) places.push({ id: o.pickupId, label: String(o.pickup || o.pickupId).split(' · ')[0], when: '' });
     const at = (o) => (isPost(o) ? 'post' : o.pickupId);
+    // One card per dish (level 1), split into fresh / frozen (level 2), then where it goes (level 3), and the
+    // portions that sit in orders with a special request kept apart with the requests themselves (level 4).
     const byItem = new Map();
-    // One card per dish and preparation, so the cook sees how many to freeze.
     for (const o of os) for (const l of o.lines || []) {
-      const key = l.id + '|' + (l.prep || ''), row = byItem.get(key) || { name: l.name, prep: l.prep && l.prep !== 'Fresh' ? l.prep : '', frozen: !!l.frozen, total: 0, by: {} };
-      row.total += l.qty; row.by[at(o)] = (row.by[at(o)] || 0) + l.qty; byItem.set(key, row);
+      const row = byItem.get(l.id) || { name: l.name, total: 0, preps: new Map(), by: {}, req: [], alg: 0 };
+      const pk = l.frozen ? '❄ Frozen' : l.prep || 'Fresh', n = orderNotes(o);
+      row.total += l.qty; row.preps.set(pk, (row.preps.get(pk) || 0) + l.qty); row.by[at(o)] = (row.by[at(o)] || 0) + l.qty;
+      if (n.req) row.req.push({ code: o.code, name: o.name, qty: l.qty, frozen: !!l.frozen, text: n.req });
+      if (n.alg) row.alg += l.qty;
+      byItem.set(l.id, row);
     }
     const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
     const portions = rows.reduce((a, r) => a + r.total, 0);
+    const frozenN = os.reduce((a, o) => a + (o.lines || []).filter((l) => l.frozen).reduce((b2, l) => b2 + l.qty, 0), 0);
+    const reqN = os.filter((o) => orderNotes(o).req).length, algN = os.filter((o) => orderNotes(o).alg).length;
     const noted = os.filter(hasNotes).sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg);
     const count = (w) => (w === 'post' ? all.filter(isPost) : w === 'pickup' ? all.filter((o) => !isPost(o)) : all).length;
     const placeName = (id) => places.find((p) => p.id === id)?.label || id;
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">Cancelled orders left out</span></div>
     <div class="seg cook-seg" role="group" aria-label="Show">${[['all', 'All'], ['pickup', 'Pick up'], ['post', 'Post']].map(([k, l]) => `<button data-act="cookway" data-v="${k}" aria-pressed="${way === k}">${l} <small>${count(k)}</small></button>`).join('')}</div>
     ${!os.length ? `<div class="empty"><b>${way === 'all' ? 'Nothing to cook yet' : way === 'post' ? 'Nothing to post' : 'Nothing to hand over'}</b>${way === 'all' ? 'Portions per dish add up here as orders come in. Enjoy the calm while it lasts.' : 'Try another filter above.'}</div>` : `
-    <div class="cook-sum"><span><b>${os.length}</b> bag${os.length === 1 ? '' : 's'}</span><span><b>${portions}</b> portions</span>${noted.length ? `<a href="#cook-notes" class="cook-sum-n"><b>${noted.length}</b> with notes</a>` : '<span>No notes</span>'}</div>
+    <div class="cook-tiles">
+      <div class="ct"><b data-count="${os.length}">${os.length}</b><span>bag${os.length === 1 ? '' : 's'}</span></div>
+      <div class="ct"><b data-count="${portions}">${portions}</b><span>portions</span></div>
+      <div class="ct ct-fresh"><b data-count="${portions - frozenN}">${portions - frozenN}</b><span>fresh</span></div>
+      <div class="ct ct-frz"><b data-count="${frozenN}">${frozenN}</b><span>❄ frozen</span></div>
+      <a class="ct ct-req" href="#cook-notes"><b data-count="${reqN}">${reqN}</b><span>⚑ special requests</span></a>
+      <a class="ct ct-alg ${algN ? 'on' : ''}" href="#cook-notes"><b data-count="${algN}">${algN}</b><span>allergies</span></a>
+    </div>
     ${noted.length ? `<section class="sec cook-notes" id="cook-notes" aria-labelledby="cn-h">
       <div class="sec-h"><h3 id="cn-h">Read first</h3><small>${noted.length} order${noted.length === 1 ? '' : 's'} with notes</small></div>
       <div class="list">${noted.map((o) => `<article class="cn-card ${orderNotes(o).alg ? 'has-alg' : ''}"><div class="cn-who"><span class="code">${esc(o.code)}</span><b>${esc(o.name)}</b><span class="pill way-pill ${isPost(o) ? 'w-post' : 'w-pick'}">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))}</span></div>${notesBlock(o)}</article>`).join('')}</div>
     </section>` : ''}
     <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'}</small></div>
-      <div class="cook-items">${rows.map((r) => `<div class="cook-item">
-        <div class="ci-n"><b>${esc(r.name)}</b>${r.prep ? `<span class="frz">${r.frozen ? '❄ ' : ''}${esc(r.prep)}</span>` : ''}</div>
-        <b class="ci-t">${r.total}</b>
+      <div class="cook-items">${rows.map((r) => `<div class="cook-item ${r.alg ? 'has-alg' : ''}">
+        <div class="ci-n"><b>${esc(r.name)}</b>${r.alg ? '<span class="ci-alg">allergy order</span>' : ''}</div>
+        <b class="ci-t" data-count="${r.total}">${r.total}</b>
+        <div class="ci-prep">${[...r.preps].sort((a, b) => (a[0].startsWith('❄') ? 1 : 0) - (b[0].startsWith('❄') ? 1 : 0)).map(([k, v]) => `<span class="${k.startsWith('❄') ? 'p-frz' : 'p-fresh'}">${esc(k)} <b>${v}</b></span>`).join('')}</div>
         ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span class="${p.id === 'post' ? 'w-post' : 'w-pick'}">${p.id === 'post' ? '📦 Post' : '📍 ' + esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
+        ${r.req.length ? `<div class="ci-req"><b>⚑ ${r.req.reduce((a, x) => a + x.qty, 0)} in orders with a special request</b>${r.req.map((x) => `<span><span class="code">${esc(x.code)}</span> ${esc(firstName(x.name))} · ${x.qty}${x.frozen ? ' ❄' : ''}: “${esc(x.text)}”</span>`).join('')}</div>` : ''}
       </div>`).join('')}</div>
     </section>
     ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), nBags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk).length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags} bag${nBags === 1 ? '' : 's'} ${wh}</span></div>
