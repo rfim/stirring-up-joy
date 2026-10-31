@@ -350,7 +350,7 @@
   function clearKitchen() { S.kUntil = 0; S.kUid = ''; kSaved = 0; store.set('suj.kuntil', ''); store.set('suj.kuid', ''); }
   // Log out of the kitchen: sign the account out at once; getting back in needs the shortcut and the PIN.
   function lockKitchen(idle) {
-    clearKitchen(); closeReel(); document.getElementById('leavedlg')?.remove();
+    flushForms(); clearKitchen(); closeReel(); document.getElementById('leavedlg')?.remove();
     S.draft = null; S.draftBase = null; // unsaved menu changes stay on this phone and come back next time
     S.view = 'customer'; S.tab = 'home'; S.member = null; S.invoice = null; S.paySheet = null; S.drawer = false; S.pin = null; S.enter = true;
     S.admin = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; dropMhPanel();
@@ -1972,7 +1972,7 @@
     await run(async () => {
       const res = must(await S.sb.functions.invoke('kitchen-order', { body: { action: 'save-customer', member_id: e.id || undefined, name, phone, phone2: (f.phone2 || '').trim(), social: f.social.trim(), email: e.id ? '' : email, address: addr } }));
       if (res?.result !== 'ok') { toast(res?.message ? res.message.replace(/\.?$/, '.') : 'Couldn’t save. Nothing changed; try again.'); return; }
-      S.custEdit = null; keepForms(); await loadAdmin(); S.member = res.member.id; ok = true;
+      S.custEdit = null; keepForms(true); await loadAdmin(); S.member = res.member.id; ok = true;
       toast(e.id ? 'Saved.' : res.member.created ? `${name} added. Joy Card started.` : `${name} was already a customer. Details updated.`);
     });
     return ok;
@@ -2127,28 +2127,36 @@
       ask: (n) => `You started rating ${n > 1 ? n + ' orders' : 'an order'} but didn’t send it.` },
   ];
   FORMS.push({ id: 'cust', tab: 'members', here: () => S.view === 'kitchen' && S.ktab === 'members' && !!S.custEdit, count: custEditCount,
-    note: 'Not saved yet', saveLabel: 'Save customer', save: () => saveCustomer(), discard: () => { S.custEdit = null; toast('Changes discarded.'); },
+    note: 'Not saved yet', saveLabel: 'Save customer', save: () => saveCustomer(), discard: () => { S.custEdit = null; keepForms(true); toast('Changes discarded.'); },
     ask: () => 'You changed this customer’s details but didn’t save them.' });
   // The kitchen's half-typed order for a customer: kept on this device, and asked about before leaving.
   const KF_KEYS = ['cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg', 'cAlgAsked', 'cId', 'ship', 'pickup', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe'];
   const kFormCount = () => ['cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg'].filter((k) => String(S.form[k] || '').trim()).length;
-  function clearKForm() { Object.assign(S.form, { cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(); }
+  function clearKForm() { Object.assign(S.form, { cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(true); }
   FORMS.push({ id: 'korder', tab: 'order', bar: false, here: () => S.view === 'customer' && S.tab === 'order' && forCustomer(), count: () => (forCustomer() ? kFormCount() : 0),
     note: 'Order not placed yet', saveLabel: 'Place their order', save: () => placeKitchenOrder(cartLines()), discard: () => { clearKForm(); toast('Customer details cleared. The bag’s still there.'); },
     ask: () => `You started an order for ${S.form.cName.trim() || 'a customer'} but haven’t placed it. It stays on this device if you leave.` });
   const activeForm = () => FORMS.find((f) => f.here() && f.count() > 0);
   // Keep unsaved picks and ratings on the phone, per account, so a reload doesn't lose them.
   let formT;
-  function keepForms() {
+  // Typing is debounced; now = true (a discard, a successful save) writes at once. The account is taken when
+  // this is called, so a sign-out straight after (which clears S.uid) can't skip the write.
+  let formW = null;
+  function keepForms(now) {
     clearTimeout(formT);
-    formT = setTimeout(() => {
-      if (!S.uid) return;
-      store.set('suj.wishdraft.' + S.uid, S.wish && wishDiff() ? JSON.stringify(S.wish) : '');
-      store.set('suj.ratedraft.' + S.uid, rateDrafts().length ? JSON.stringify(Object.fromEntries(rateDrafts())) : '');
-      store.set('suj.kform.' + S.uid, kFormCount() ? JSON.stringify(Object.fromEntries(KF_KEYS.map((k) => [k, S.form[k]]))) : '');
-      store.set('suj.cedraft.' + S.uid, S.custEdit && custEditCount() ? JSON.stringify(S.custEdit) : '');
-    }, 300);
+    const uid = S.uid;
+    formW = () => {
+      formW = null;
+      if (!uid) return;
+      store.set('suj.wishdraft.' + uid, S.wish && wishDiff() ? JSON.stringify(S.wish) : '');
+      store.set('suj.ratedraft.' + uid, rateDrafts().length ? JSON.stringify(Object.fromEntries(rateDrafts())) : '');
+      store.set('suj.kform.' + uid, kFormCount() ? JSON.stringify(Object.fromEntries(KF_KEYS.map((k) => [k, S.form[k]]))) : '');
+      store.set('suj.cedraft.' + uid, S.custEdit && custEditCount() ? JSON.stringify(S.custEdit) : '');
+    };
+    if (now) formW(); else formT = setTimeout(formW, 300);
   }
+  // Write any draft still waiting on the timer, before signing out or locking the kitchen.
+  function flushForms() { clearTimeout(formT); if (formW) formW(); }
   function restoreForms() {
     if (!S.uid) return;
     try { const r = JSON.parse(store.get('suj.ratedraft.' + S.uid) || 'null'); if (r) S.rate = r; } catch {}
@@ -2180,9 +2188,11 @@
     if (cart && !cart.hidden) bottom += cart.offsetHeight + 8;
     bar.style.bottom = bottom + 'px';
     const n = form.count();
-    bar.innerHTML = `<span class="sb-dot" aria-hidden="true"></span><span class="sb-t"><b>${n} unsaved</b><small>${form.note}</small></span>
+    const html = `<span class="sb-dot" aria-hidden="true"></span><span class="sb-t"><b>${n} unsaved</b><small>${form.note}</small></span>
       <button class="btn small ghost" data-act="form-discard" ${S.busy ? 'disabled' : ''}>Discard</button>
       <button class="btn small" data-act="form-save" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : form.saveLabel}</button>`;
+    // Only rebuild when it changed: a repaint between press and release (a field tidied on blur) would swallow the tap.
+    if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
   }
   // Ask before leaving a page with unsaved changes. go() is what the tap would have done.
   function guardLeave(form, go) {
@@ -2677,7 +2687,7 @@
       const o = res.order || {}, who = m?.name || name;
       S.kLast = { id: o.id, code: o.code, cid: res.member.id, name: who, total: o.total, where: o.fulfilment === 'post' ? `Post to ${addr.postcode}` : o.pickup || '', created: !!res.member.created };
       S.cart = {}; S.frozen = {}; Object.assign(S.form, { note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
-      keepForms(); ok = true;
+      keepForms(true); ok = true;
       await loadAdmin();
       toast(`${o.code} in for ${who}.`);
     });
@@ -2735,7 +2745,7 @@
     const a = b.dataset.act;
     // Leaving the menu editor (another kitchen tab, the customer view, or log out) with unsaved changes asks first.
     const form = activeForm();
-    if (a === 'ce-cancel') { if (custEditCount()) { guardLeave(activeForm(), () => { S.custEdit = null; render(); }); } else { S.custEdit = null; render(); } return; }
+    if (a === 'ce-cancel') { if (custEditCount()) { guardLeave(activeForm(), () => { S.custEdit = null; keepForms(true); render(); }); } else { S.custEdit = null; keepForms(true); render(); } return; }
     if (form && ['tab', 'view', 'klock', 'signout'].includes(a)) {
       const v = b.dataset.v, inKitchenTabs = S.view === 'kitchen' && b.closest('#tabs');
       const stays = (a === 'tab' && (inKitchenTabs ? v === S.ktab : S.view === 'customer' && (v === S.tab || (v === 'mine' && S.tab === 'card')))) || (a === 'view' && v === S.view);
@@ -2856,7 +2866,7 @@
     }
     else if (a === 'pw-open') { S.drawer = false; S.setPw = true; render(); setTimeout(() => document.getElementById('pw-new')?.focus(), 0); }
     else if (a === 'pw-close') { S.setPw = false; S.form.pwNew = ''; S.form.pwAgain = ''; render(); }
-    else if (a === 'signout') { S.drawer = false; clearKitchen(); S.sb.auth.signOut(); }
+    else if (a === 'signout') { S.drawer = false; flushForms(); clearKitchen(); S.sb.auth.signOut(); }
     else if (a === 'again') { S.lastOrder = null; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'copy') {
       const el = document.getElementById('watext'), txt = el?.textContent || '';
@@ -2949,6 +2959,7 @@
 
   // ---------- boot ----------
   async function onAuth(user) {
+    flushForms(); // a draft waiting on the timer belongs to the account that typed it
     S.authUser = user; S.uid = user?.id || null; S.admin = false; S.me = null; S.profile = null; S.meLoaded = false; S.customers = []; S.custLoaded = false; S.mh = null; mhSeq++; dropMhPanel(); S.wish = null; S.wishSaved = null; S.rate = {}; S.prefilled = false;
     restoreForms();
     if (user) {

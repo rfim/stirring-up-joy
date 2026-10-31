@@ -111,4 +111,35 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     }
     await ctx.close();
   }
+  // ---------- QA: Discard then Log out straight away must not leave the customer on the device ----------
+  { const { ctx, p } = await open({ ...devices['iPhone 13'] });
+    await toOrder(p);
+    await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(200);
+    await p.fill('#f-cname', 'Rina'); await p.fill('#f-cphone', '07700 900444');
+    await p.click('[data-act=klock]'); await p.waitForTimeout(50);  // inside the 300 ms typing debounce
+    console.log('log out asks first:', await p.locator('#leavedlg').count() === 1);
+    await p.click('[data-lv=discard]'); await p.waitForTimeout(300);
+    console.log('kitchen locked:', await p.evaluate(() => !localStorage.getItem('suj.kuntil')), '| order draft gone from the device:', await p.evaluate(() => !localStorage.getItem('suj.kform.admin-1')));
+    // Open the kitchen again on this phone: nothing comes back.
+    await p.evaluate(() => { localStorage.setItem('suj.kuntil', String(Date.now() + 20 * 60e3)); localStorage.setItem('suj.kuid', 'admin-1'); });
+    await p.reload(); await p.waitForTimeout(1500); await toOrder(p);
+    console.log('next kitchen open has no Rina:', (await p.locator('#f-cname').inputValue().catch(() => '')) === '', '| no number', (await p.locator('#f-cphone').inputValue().catch(() => '')) === '');
+    // Same for a half-added customer: Discard from the bar, then Log out at once.
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(400);
+    await p.click('[data-act=ce-new]'); await p.waitForTimeout(200);
+    await p.fill('#ce-name', 'Rina'); await p.fill('#ce-phone', '07700 900444');
+    await p.click('#savebar [data-act=form-discard]');
+    console.log('Discard on the bar lands right after the number is tidied on blur:', await p.locator('#ce-name').count() === 0, '|', await p.locator('#toast').innerText());
+    await p.click('[data-act=klock]'); await p.waitForTimeout(300);
+    console.log('customer draft gone from the device:', await p.evaluate(() => !localStorage.getItem('suj.cedraft.admin-1')));
+    // A draft that was NOT discarded still survives a log out (typed, then logged out within the debounce).
+    await p.evaluate(() => { localStorage.setItem('suj.kuntil', String(Date.now() + 20 * 60e3)); localStorage.setItem('suj.kuid', 'admin-1'); });
+    await p.reload(); await p.waitForTimeout(1500); await toOrder(p);
+    await p.click('[data-act=qty][data-id=siomay][data-d="1"]').catch(() => {}); await p.waitForTimeout(200);
+    await p.fill('#f-cname', 'Budi'); await p.evaluate(() => document.querySelector('[data-act=signout]')?.click() || document.querySelector('[data-act=klock]')?.click());
+    await p.waitForTimeout(300);
+    if (await p.locator('#leavedlg').count()) await p.click('[data-lv=stay]');
+    console.log('undiscarded draft written before sign-out:', await p.evaluate(() => (JSON.parse(localStorage.getItem('suj.kform.admin-1') || '{}').cName)));
+    await ctx.close(); }
   console.log('errors', errs); await b.close(); })();
