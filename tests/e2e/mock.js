@@ -27,6 +27,22 @@
     db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
     if (params.get('myreward')) for (let i = 0; i < 4; i++) db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
   }
+  // Failing network, the way supabase-js reports it. window.__net: 'offline' | 'slow' | 'session' | 'server' (unset = fine).
+  // window.__netOnly: a regex on the table, function or RPC name; window.__netWrites = 1 fails only writes.
+  // window.__netCalls counts the calls that failed.
+  const netFail = (name, write) => {
+    const m = window.__net; if (!m) return null;
+    if (window.__netOnly && !new RegExp(window.__netOnly).test(name)) return null;
+    if (window.__netWrites && !write) return null;
+    window.__netCalls = (window.__netCalls || 0) + 1;
+    if (m === 'offline') return { data: null, error: { message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' }, status: 0 };
+    if (m === 'slow') return { data: null, error: { message: 'TimeoutError: No reply in time', details: '', hint: '', code: '' }, status: 0 };
+    if (m === 'session') return { data: null, error: { message: 'JWT expired', code: 'PGRST301', details: null, hint: null }, status: 401 };
+    return { data: null, error: { message: 'upstream connect error or disconnect/reset before headers', code: '' }, status: 503 };
+  };
+  const fnFail = (name) => { const f = netFail(name, true); if (!f) return null;
+    const ctx = window.__net === 'offline' ? new TypeError('Failed to fetch') : window.__net === 'slow' ? new DOMException('No reply in time', 'TimeoutError') : { status: f.status };
+    return { data: null, error: { name: /offline|slow/.test(window.__net) ? 'FunctionsFetchError' : 'FunctionsHttpError', message: /offline|slow/.test(window.__net) ? 'Failed to send a request to the Edge Function' : 'Edge Function returned a non-2xx status code', context: ctx } }; };
   function q(table) {
     let rows = () => db[table]; const filters = []; let op = 'select', payload, single = false, maybe = false;
     const b = {
@@ -34,7 +50,7 @@
       eq(k, v) { filters.push((r) => r[k] === v); return b; }, in(k, vs) { filters.push((r) => vs.includes(r[k])); return b; },
       maybeSingle() { maybe = true; return b; }, single() { single = true; return b; },
       insert(p) { op = 'insert'; payload = p; return b; }, update(p) { op = 'update'; payload = p; return b; }, upsert(p) { op = 'upsert'; payload = p; return b; },
-      then(res, rej) { return Promise.resolve(exec()).then(res, rej); },
+      then(res, rej) { const f = netFail(table, op !== 'select'); return Promise.resolve(f || exec()).then(res, rej); },
     };
     function exec() {
       let out;
@@ -59,6 +75,7 @@
   window.supabase = { createClient: () => ({
     from: q,
     rpc: async (name, args) => {
+      { const f = netFail(name, !/^(is_admin|admin_member_emails|dish_rating_summary)$/.test(name)); if (f) return f; }
       if (name === 'is_admin') return { data: role === 'admin' || !!window.__kitchen, error: null };
       if (name === 'admin_member_emails') return { data: [{ id: 'cust-1', email: 'sari@example.com', joined_at: '2026-10-20T10:00:00Z', last_sign_in_at: new Date().toISOString() }, { id: 'cust-2', email: 'tom@example.com', joined_at: '2026-10-22T09:00:00Z', last_sign_in_at: null }, { id: 'cust-3', email: 'dewi@example.com', joined_at: '2026-10-26T08:00:00Z', last_sign_in_at: null }, { id: 'admin-1', email: 'kitchen@stirringupjoy.app', joined_at: '2026-10-26T08:00:00Z' }], error: null };
       if (name === 'admin_reset_member_pin') { if (window.__noResetFn) return { data: null, error: { message: 'Could not find the function public.admin_reset_member_pin(target) in the schema cache' } }; window.__resets = (window.__resets || []).concat(args.target); return { data: '048213', error: null }; }
@@ -86,6 +103,7 @@
     // The shared maheera-panel function. window.__mhp: unset = not deployed yet (404, the tab falls back to the
     // older view), 'ok' = window.__mhBundle (a Bundle v1), or an HTTP status to fail with ({ error: code } body).
     functions: { invoke: async (name, opts) => {
+      { const f = fnFail(name); if (f) return f; }
       if (name === 'kitchen-login') {
         const body = opts.body;
         window.__kfails = window.__kfails || 0;
