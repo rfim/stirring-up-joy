@@ -9,7 +9,7 @@
 // so the runner marks the test FAIL.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
-const { carry, startDb, PHONE, open, money, check, report } = require('./golden-kit.js');
+const { carry, startDb, PHONE, open, money, check, known, report } = require('./golden-kit.js');
 
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -53,21 +53,26 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     check('B frozen siomay at £7 each (3× = £21)', /3× Siomay.*£21/.test(sumB), sumB);
     check('B fresh batagor 3× = £24', /3× Batagor.*£24/.test(sumB), sumB);
     check('B deal −£2 for 6 items', /deal.*−£2\b/.test(sumB), sumB);
-    check('B postage £3', /Postage.*£3\b/.test(sumB), sumB);
-    check('B total £46', /Total £46\b/.test(sumB), sumB);
+    // Postage is set by the kitchen: checkout says so and totals without it.
+    check('B postage "we\u2019ll confirm", no amount', /Postage we\u2019ll confirm/.test(sumB), sumB);
+    check('B total before postage £43', /Total before postage £43\b/.test(sumB), sumB);
+    check('B place button: £43 + postage', /£43 \+ postage/.test(await text(p, '[data-act=place]')), await text(p, '[data-act=place]'));
+    await p.fill('#f-anote', 'Royal Mail Tracked only, please');
     await p.locator('#checkout').screenshot({ path: `${OUT}/golden-checkout-post.png` });
     await p.click('[data-act=place]'); await p.waitForTimeout(800);
     db = await carry(p);
     const o = db.orders.at(-1); codeB = o.code;
     console.log('B saved:', JSON.stringify({ code: o.code, sub: o.subtotal, disc: o.discount, fee: o.post_fee, total: o.total, pickup: o.pickup, lines: o.lines.map((l) => `${l.qty}×${l.id}@${l.price}${l.frozen ? '❄' : ''}`) }));
-    check('B saved subtotal 45, deal 2, postage 3, total 46', o.subtotal === 45 && o.discount === 2 && o.post_fee === 3 && o.total === 46, JSON.stringify(o));
+    check('B saved subtotal 45, deal 2, postage tbc at £0, total 43', o.subtotal === 45 && o.discount === 2 && o.post_fee === 0 && o.post_size === 'tbc' && o.total === 43, JSON.stringify(o));
+    check('B postage note saved with the address', o.address.note === 'Royal Mail Tracked only, please', JSON.stringify(o.address));
     check('B saved siomay frozen at £7, batagor fresh', o.lines.some((l) => l.id === 'siomay' && l.frozen && l.price === 7 && l.prep === 'Frozen') && o.lines.some((l) => l.id === 'batagor' && !l.frozen && l.price === 8));
     check('B postcode in capitals, address on profile', o.address.postcode === 'E1 6PU' && db.profiles.find((x) => x.id === 'cust-1').address?.postcode === 'E1 6PU');
     check('codes differ', codeA !== codeB, codeA + ' ' + codeB);
     // Her Joy Card already lists both, as new.
     await p.evaluate(() => document.querySelector('#tabs [data-v=card]').click()); await p.waitForTimeout(500);
     const mine = await p.locator('#orders').innerText();
-    check('Joy Card lists both new orders', mine.includes('£25') && mine.includes('£46'), mine.slice(0, 200));
+    check('Joy Card lists both new orders', mine.includes('£25') && mine.includes('£43'), mine.slice(0, 200));
+    check('Joy Card: B says hold on before paying (postage to come)', /Hold on before paying/i.test(mine), mine.slice(0, 300));
     await ctx.close(); }
 
   // ---------- 3. The kitchen: Orders, payment, edit, box size ----------
@@ -97,7 +102,10 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     const card = (code) => p.locator(`.order:has(.code:text-is("${code}"))`);
     const cardA = await card(codeA).innerText();
     check('Order A card shows £25 and the £1 deal', cardA.includes('£25') && cardA.includes('£1 deal'), cardA.replace(/\s+/g, ' '));
-    check('Order B card shows £46 incl. £3 postage', (await card(codeB).innerText()).includes('£46') && (await card(codeB).innerText()).includes('incl. £3 postage'));
+    const cardB0 = (await card(codeB).innerText()).replace(/\s+/g, ' ');
+    check('Order B card shows £43 + postage, to confirm', cardB0.includes('£43') && cardB0.includes('+ postage, to confirm'), cardB0);
+    check('Order B card warns: set the postage first', /Set the postage before you send payment details/.test(cardB0), cardB0);
+    check('Order B card shows the postage note', cardB0.includes('Royal Mail Tracked only'), cardB0);
 
     // Record payment for A.
     await card(codeA).locator('[data-act=pay-open]').click(); await p.waitForTimeout(300);
@@ -117,19 +125,20 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     await p.locator('[data-ed=adj]').click(); await p.keyboard.type('-2'); await p.fill('[data-ed=why]', 'Loyal customer'); await p.waitForTimeout(150);
     const ed = await text(p, '.ed-sum');
     console.log('edit sheet:', ed);
-    check('edit sheet: dishes £52.50, deal −£2, postage £3, −£2, total £51.50', /Dishes £52\.50/.test(ed) && /deal −£2\b/.test(ed) && /Postage £3\b/.test(ed) && /£51\.50/.test(ed), ed);
+    check('edit sheet: dishes £52.50, deal −£2, −£2, total £48.50 (postage not set yet)', /Dishes £52\.50/.test(ed) && /deal −£2\b/.test(ed) && /£48\.50/.test(ed), ed);
     await p.locator('#editdlg .pin-card').screenshot({ path: `${OUT}/golden-edit.png` });
     await p.click('[data-ed-act=save]'); await p.waitForTimeout(700);
     db = await carry(p);
     let o = order(db, codeB);
-    check('B saved after edit: sub 52.5, deal 2, fee 3, adjust −2, total 51.5', o.subtotal === 52.5 && o.discount === 2 && o.post_fee === 3 && o.adjust === -2 && o.total === 51.5, JSON.stringify({ s: o.subtotal, d: o.discount, f: o.post_fee, a: o.adjust, t: o.total }));
-    check('B card shows £51.50 and the reason', /£51\.50/.test(await card(codeB).innerText()) && (await card(codeB).innerText()).includes('Loyal customer'));
+    check('B saved after edit: sub 52.5, deal 2, postage still tbc, adjust −2, total 48.5', o.subtotal === 52.5 && o.discount === 2 && o.post_fee === 0 && o.post_size === 'tbc' && o.adjust === -2 && o.total === 48.5, JSON.stringify({ s: o.subtotal, d: o.discount, f: o.post_fee, a: o.adjust, t: o.total }));
+    check('B card shows £48.50 and the reason', /£48\.50/.test(await card(codeB).innerText()) && (await card(codeB).innerText()).includes('Loyal customer'));
 
     // Medium box: £5 postage, the adjustment stays.
     await card(codeB).locator('[data-act-change=postsize]').selectOption('medium'); await p.waitForTimeout(700);
     db = await carry(p); o = order(db, codeB);
     check('B medium box: fee 5, total 53.5 (adjustment kept)', o.post_size === 'medium' && o.post_fee === 5 && o.total === 53.5, JSON.stringify({ size: o.post_size, fee: o.post_fee, t: o.total }));
     const cb = await card(codeB).innerText();
+    check('B card no longer warns about postage once the box is set', !/Set the postage before/.test(cb), cb.replace(/\s+/g, ' '));
     check('B card shows £53.50 incl. £5 postage', cb.includes('£53.50') && cb.includes('incl. £5 postage'), cb.replace(/\s+/g, ' '));
     // Invoice adds up.
     await card(codeB).locator('[data-act=invoice-open]').click(); await p.waitForTimeout(400);
@@ -210,6 +219,19 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     const ayu = db.profiles.find((x) => x.name === 'Ayu');
     check('Ayu gets a new Joy Card', !!ayu && db.profiles.length === profilesBefore + 1);
     check('Ayu order on her card, £8, new', ayu && t.user_id === ayu.id && t.total === 8 && t.status === 'new', JSON.stringify(t));
+
+    // Ayu would rather have it posted: the kitchen edits it. The sheet's estimate must match what's saved.
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
+    await card(t.code).locator('[data-act=order-edit]').click(); await p.waitForTimeout(300);
+    await p.click('[data-ed-act=way][data-v=post]'); await p.waitForTimeout(200);
+    await p.fill('[data-ed=a1]', '5 Mare St'); await p.fill('[data-ed=aCity]', 'London'); await p.fill('[data-ed=aPc]', 'E8 4RP'); await p.waitForTimeout(150);
+    const edAyu = (await p.locator('.ed-sum').innerText()).replace(/\s+/g, ' ');
+    await p.click('[data-ed-act=save]'); await p.waitForTimeout(700);
+    db = await carry(p); const ay = order(db, t.code);
+    console.log('Ayu to post: sheet', edAyu, '| saved', JSON.stringify({ size: ay.post_size, fee: ay.post_fee, total: ay.total }));
+    check('Ayu now posted, postage to confirm, total still £8', ay.fulfilment === 'post' && ay.post_size === 'tbc' && ay.post_fee === 0 && ay.total === 8, JSON.stringify(ay));
+    known('edit sheet (pick-up -> post) shows the total that gets saved', edAyu.includes(money(ay.total)) && !/Postage £\d/.test(edAyu), edAyu);
 
     // ---------- 7. Recap and Orders agree ----------
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
