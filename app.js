@@ -653,14 +653,19 @@
     paintPin();
     if (p.code.length < 6) return;
     p.busy = true; paintPin();
-    // Signed out: the PIN is the password of the shared Kitchen account (an admin).
+    // Signed out: the kitchen-login function checks the PIN in the database (one lockout for everyone)
+    // and only then hands back a session for the shared Kitchen account. Its password is random; nobody knows it.
     // Signed in: the server checks the PIN and makes this account an admin.
     let data, error;
     if (!S.authUser) {
-      ({ error } = await S.sb.auth.signInWithPassword({ email: KITCHEN_EMAIL, password: 'suj-kitchen:' + p.code }));
-      data = error ? (/rate|too many/i.test(error.message || '') ? 'locked' : /invalid login/i.test(error.message || '') ? 'wrong' : null) : 'ok';
+      let res;
+      ({ data: res, error } = await S.sb.functions.invoke('kitchen-login', { body: { pin: p.code } }));
+      data = res?.result;
+      if (!error && data === 'ok') {
+        ({ error } = await S.sb.auth.setSession(res.session));
+        if (!error) { p.busy = false; S.pin = null; S.goKitchen = true; render(); return; }
+      }
       if (data === 'wrong' || data === 'locked') error = null;
-      if (!error && data === 'ok') { p.busy = false; S.pin = null; S.goKitchen = true; render(); return; }
     } else {
       ({ data, error } = await S.sb.rpc('unlock_admin', { pin: p.code }));
     }

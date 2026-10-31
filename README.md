@@ -38,13 +38,13 @@ Pages publishes from GitHub Actions (**Settings → Pages → Source: GitHub Act
 You can also run it by hand from the **Actions** tab.
 
 ### 5. Open the kitchen (admin)
-Use the hidden shortcut (see the owner's notes) to open the PIN pad. Signed out, the right PIN signs in to the shared **Kitchen** account (`kitchen@stirringupjoy.app`, an admin) and opens the kitchen; signed in, it makes that account an admin. To change the PIN, update both the `admin_pin` hash (end of `schema.sql`) and the Kitchen account's password, which is `suj-kitchen:` followed by the PIN:
+Use the hidden shortcut (see the owner's notes) to open the PIN pad. Signed out, the right PIN opens the shared **Kitchen** account (`kitchen@stirringupjoy.app`, an admin): the `kitchen-login` Edge Function checks the PIN in the database and only then signs that account in. The account's password is long and random and nobody knows it, so the PIN can't be tried against the normal sign-in. Signed in, the PIN makes your own account an admin.
 
-```sql
-update auth.users set encrypted_password = extensions.crypt('suj-kitchen:<PIN>', extensions.gen_salt('bf', 10)) where email = 'kitchen@stirringupjoy.app';
-``` The PIN is only stored as a hash in Supabase (see the end of `schema.sql` to change it), and five wrong tries lock that account out for 15 minutes.
+The PIN is stored only as a bcrypt hash. To change it, update the `admin_pin` hash (see the end of `schema.sql`); nothing else needs changing. Wrong PINs are counted for everyone together: after 10 in 15 minutes the PIN pad locks for everyone (and after 5 for one signed-in account). A device that is already in the kitchen keeps working.
 
 The kitchen logs out after **30 minutes without a tap**. A **timer | Log out** button next to the Customer/Admin switch counts down, turns red in the last 2 minutes, and a message appears 1 minute before. Tap it to log out straight away. Logging out (by tap or timer) signs the account out at once, whether it is the shared Kitchen account or an admin's own account; getting back in needs the hidden shortcut and the PIN again. The unlock belongs to the account that entered the PIN and also expires across reloads and while the phone sleeps; signing out from the Joy Card panel clears it too.
+
+**Ordering for a customer.** With the kitchen open, the order screen starts on **For a customer**: their name and WhatsApp number (email optional) find their Joy Card or start a new one, so the stamp is theirs. The allergy question must be ticked, and their reward can be used. The `kitchen-order` Edge Function checks the caller is an admin and records who took the order (`placed_by`); prices and open/closed are still decided by the database. Customers added without an email can't sign in until the kitchen adds their real email.
 
 **Emergency PIN.** When a member forgets their PIN, open them in **Members** and tap **Emergency PIN**. The database makes a one-time 6-digit PIN (shown once, with **Send on WhatsApp** and **Copy**), the old PIN stops working, the member is signed out on every device, and after signing in with the one-time PIN they must choose their own. It never works on kitchen accounts, and every reset is logged in `pin_resets`. Members can still use **Forgot PIN?** on the sign-in form to get an email link themselves.
 

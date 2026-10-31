@@ -475,3 +475,55 @@ begin
   new.created_at := now();
   return new;
 end $$;
+
+-- ---------- kitchen login hardening ----------
+-- Signed out, the kitchen-login Edge Function checks the PIN here (service role only) and then signs in the
+-- Kitchen account, whose password is random and unknown. Wrong PINs count for everyone together:
+-- 10 in 15 minutes locks the PIN for everyone (unlock_admin also keeps its 5-per-account limit).
+alter table public.admin_pin_attempts alter column user_id drop not null;
+alter table public.admin_pin_attempts add column if not exists via text not null default 'unlock';
+create index if not exists admin_pin_attempts_fails on public.admin_pin_attempts (at) where not ok;
+
+create or replace function public.kitchen_pin_check(pin text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare h text; fails int;
+begin
+  perform pg_advisory_xact_lock(hashtext('suj.kitchen_pin'));
+  select count(*) into fails from public.admin_pin_attempts where not ok and at > now() - interval '15 minutes';
+  if fails >= 10 then return 'locked'; end if;
+  select pin_hash into h from public.admin_pin where id = 1;
+  if h is null or pin is null or pin !~ '^[0-9]{4,8}$' or extensions.crypt(pin, h) <> h then
+    insert into public.admin_pin_attempts (user_id, ok, via) values (null, false, 'kitchen-login');
+    return case when fails + 1 >= 10 then 'locked' else 'wrong' end;
+  end if;
+  insert into public.admin_pin_attempts (user_id, ok, via) values (null, true, 'kitchen-login');
+  return 'ok';
+end $$;
+revoke all on function public.kitchen_pin_check(text) from public, anon, authenticated;
+grant execute on function public.kitchen_pin_check(text) to service_role;
+
+create or replace function public.unlock_admin(pin text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare uid uuid := auth.uid(); h text; fails int; all_fails int;
+begin
+  if uid is null then return 'signin'; end if;
+  if exists (select 1 from public.admins where user_id = uid) then return 'ok'; end if;
+  perform pg_advisory_xact_lock(hashtext('suj.kitchen_pin'));
+  select count(*) into fails from public.admin_pin_attempts where user_id = uid and not ok and at > now() - interval '15 minutes';
+  select count(*) into all_fails from public.admin_pin_attempts where not ok and at > now() - interval '15 minutes';
+  if fails >= 5 or all_fails >= 10 then return 'locked'; end if;
+  select pin_hash into h from public.admin_pin where id = 1;
+  if h is null or pin is null or pin !~ '^[0-9]{4,8}$' or extensions.crypt(pin, h) <> h then
+    insert into public.admin_pin_attempts (user_id, ok, via) values (uid, false, 'unlock');
+    return case when fails + 1 >= 5 or all_fails + 1 >= 10 then 'locked' else 'wrong' end;
+  end if;
+  insert into public.admin_pin_attempts (user_id, ok, via) values (uid, true, 'unlock');
+  insert into public.admins (user_id) values (uid) on conflict do nothing;
+  return 'ok';
+end $$;
+
+-- The Kitchen account's password is long and random (re-run to rotate it; this also signs it out everywhere).
+update auth.users
+   set encrypted_password = extensions.crypt(encode(extensions.gen_random_bytes(32), 'hex'), extensions.gen_salt('bf', 10))
+ where email = 'kitchen@stirringupjoy.app';
+delete from auth.sessions where user_id in (select id from auth.users where email = 'kitchen@stirringupjoy.app');

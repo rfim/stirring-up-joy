@@ -64,12 +64,19 @@
     auth: {
       onAuthStateChange(cb) { window.__authcb = cb; setTimeout(() => cb('INITIAL_SESSION', role === 'anon' ? null : { user: { id: UID, email: role + '@example.com', app_metadata: { provider: 'email' }, user_metadata: params.get('nopin') ? {} : { has_pin: true } } }), 0); return { data: { subscription: { unsubscribe() {} } } }; },
       signInWithOtp: async () => ({ data: {}, error: null }), signOut: async () => { window.__signedOut = (window.__signedOut || 0) + 1; setTimeout(() => window.__authcb('SIGNED_OUT', null), 0); return { error: null }; },
-      signInWithPassword: async ({ email, password }) => { if (email === 'kitchen@stirringupjoy.app') { if (password !== 'suj-kitchen:135790') return { data: {}, error: { message: 'Invalid login credentials' } }; window.__kitchen = true; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'admin-1', email, app_metadata: { provider: 'email' }, user_metadata: { has_pin: true, name: 'Kitchen' } } }), 0); return { data: {}, error: null }; } if (password !== 'suj-pin:258147') return { data: {}, error: { message: 'Invalid login credentials' } }; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'cust-1', email, user_metadata: { has_password: true } } }), 0); return { data: {}, error: null }; },
+      signInWithPassword: async ({ email, password }) => { if (email === 'kitchen@stirringupjoy.app') return { data: {}, error: { message: 'Invalid login credentials' } }; /* its password is random now: only kitchen-login gets in */ if (password !== 'suj-pin:258147') return { data: {}, error: { message: 'Invalid login credentials' } }; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'cust-1', email, user_metadata: { has_password: true } } }), 0); return { data: {}, error: null }; },
+      setSession: async ({ access_token }) => { if (access_token !== 'kitchen-at') return { data: {}, error: { message: 'Invalid session' } }; window.__kitchen = true; setTimeout(() => window.__authcb('SIGNED_IN', { user: { id: 'admin-1', email: 'kitchen@stirringupjoy.app', app_metadata: { provider: 'email' }, user_metadata: { has_pin: true, name: 'Kitchen' } } }), 0); return { data: {}, error: null }; },
       signUp: async (a) => { window.__signup = a; return { data: { user: {}, session: null }, error: null }; },
       resetPasswordForEmail: async () => ({ data: {}, error: null }),
       updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
     },
     functions: { invoke: async (name, { body }) => {
+      if (name === 'kitchen-login') {
+        window.__kfails = window.__kfails || 0;
+        if (window.__kfails >= 10) return { data: { result: 'locked' }, error: null };
+        if (body.pin !== '135790') { window.__kfails++; return { data: { result: window.__kfails >= 10 ? 'locked' : 'wrong' }, error: null }; }
+        return { data: { result: 'ok', session: { access_token: 'kitchen-at', refresh_token: 'kitchen-rt' } }, error: null };
+      }
       if (name !== 'kitchen-order') return { data: null, error: { message: 'Function not found' } };
       window.__korders = (window.__korders || []).concat(body);
       const key = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
