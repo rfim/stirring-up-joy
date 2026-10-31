@@ -42,7 +42,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 ## How the app works
 
 - State lives in one object `S`. `render()` rebuilds `#main` and repaints the overlays (PIN pad, drawer, pay sheet, invoice, save bar). Event handling is delegated: buttons carry `data-act` (clicks), inputs carry `data-d`, `data-m`, `data-w`, `data-f`... (typing).
-- Two views: `customer` (tabs Home, Order, Joy Card, Cook next?) and `kitchen` (Maheera & insights, Recap, Orders, Cook, Customers, Menu). The kitchen opens only through the hidden shortcut and the kitchen PIN (see `suj-supabase`).
+- Two views: `customer` (tabs Home, Order, Joy Card, Cook next?) and `kitchen` (Recap, Orders, Cook, Customers, Menu, plus Maheera & insights behind the glowing Maheera mark at the top left). The kitchen opens only through the hidden shortcut and the kitchen PIN (see `suj-supabase`).
 - The database is the authority. The browser shows things; Supabase decides what is allowed.
 
 ## Rules that must hold
