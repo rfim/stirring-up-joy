@@ -25,6 +25,7 @@
     if (params.get('alg')) db.orders[db.orders.length - 1].note = 'ALLERGIES: Peanuts\nExtra sambal';
     db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
     db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
+    if (params.get('myreward')) for (let i = 0; i < 4; i++) db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
   }
   // Failing network, the way supabase-js reports it. window.__net: 'offline' | 'slow' | 'session' | 'server' (unset = fine).
   // window.__netOnly: a regex on the table, function or RPC name; window.__netWrites = 1 fails only writes.
