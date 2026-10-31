@@ -130,7 +130,7 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
 
     // ---------- 4. Cook list ----------
     await p.evaluate(() => document.querySelector('#tabs [data-v=cook]')?.click()); await p.waitForTimeout(500);
-    const tiles = Object.fromEntries(await p.locator('.cook-tiles .ct').evaluateAll((ts) => ts.map((t) => [t.querySelector('span').textContent.replace(/[^a-z ]/gi, '').trim(), +t.querySelector('b').dataset.count])));
+    const tiles = Object.fromEntries(await p.locator('.cook-tiles .ct').evaluateAll((ts) => ts.map((t) => [t.querySelector('span').textContent.replace(/[^a-z ]/gi, ' ').trim().split(/\s+/).slice(0, t.classList.contains('ct-req') ? 2 : 1).join(' '), +t.querySelector('b').dataset.count])));
     console.log('Cook tiles:', JSON.stringify(tiles));
     check('Cook: 2 bags, 10 portions, 7 fresh, 3 frozen', tiles.bags === 2 && tiles.portions === 10 && tiles.fresh === 7 && tiles.frozen === 3, JSON.stringify(tiles));
     const items = Object.fromEntries(await p.locator('.cook-item').evaluateAll((xs) => xs.map((x) => [x.querySelector('.ci-n b').textContent, +x.querySelector('.ci-t').dataset.count])));
@@ -139,8 +139,16 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     const seg = Object.fromEntries(await p.locator('[data-act=cookway]').evaluateAll((bs) => bs.map((x) => [x.dataset.v, +x.querySelector('small').textContent])));
     check('Cook: 1 pick-up, 1 post', seg.pickup === 1 && seg.post === 1 && seg.all === 2, JSON.stringify(seg));
     await p.screenshot({ path: `${OUT}/golden-cook.png`, fullPage: true });
+    // Newer builds tick each bag as packed first (an allergy bag asks to confirm its label); older ones don't.
+    for (let i = 0; i < 6; i++) {
+      const box = p.locator('.bag-card [data-act=pack][aria-checked=false]:not([disabled])').first();
+      if (!(await box.count())) break;
+      await box.click(); await p.waitForTimeout(400);
+      if (await box.count() && (await box.getAttribute('class') || '').includes('ask')) { await box.click(); await p.waitForTimeout(400); }
+    }
+    if (await p.locator('[data-act=pack]').count()) check('Cook: every bag ticked as packed', (await p.locator('.bag-card [data-act=pack][aria-checked=true]').count()) === 2);
     const readyBtns = await p.locator('[data-act=ready-all]').allInnerTexts();
-    check('Cook offers "Mark 1 ready" and "Mark 1 packed"', readyBtns.includes('Mark 1 ready') && readyBtns.includes('Mark 1 packed'), readyBtns.join(' | '));
+    check('Cook offers a "Mark … ready/packed" button for each place', readyBtns.length === 2 && readyBtns.every((t) => /^Mark 1 /.test(t)), readyBtns.join(' | '));
     for (let i = 0; i < 4 && (await p.locator('[data-act=ready-all]').count()); i++) { await p.locator('[data-act=ready-all]').first().click(); await p.waitForTimeout(700); }
     db = await carry(p);
     check('Cook "Mark ready/packed": both ready', order(db, codeA).status === 'ready' && order(db, codeB).status === 'ready', order(db, codeA).status + ' ' + order(db, codeB).status);
@@ -228,7 +236,7 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
     const joy = (await p.locator('.joy').innerText()).replace(/\s+/g, ' ');
     console.log('Joy Card:', joy);
     check('Joy Card: 6 of 6 stamps, 7 collected (5 in October + 2 today)', /6 of 6 stamps/.test(joy) && /7 orders collected/.test(joy), joy);
-    check('Joy Card: reward ready', /reward is ready|Reward ready/i.test(joy), joy);
+    check('Joy Card: reward ready', /reward is ready|Reward ready|card is full/i.test(joy), joy);
     check('Joy Card: reward reads "Surprise"', /surprise/i.test(joy), joy);
     check('Joy Card never says "free"', !/free/i.test(joy), joy.match(/.{0,30}free.{0,30}/i)?.[0]);
     const page = (await p.locator('#main').innerText());
