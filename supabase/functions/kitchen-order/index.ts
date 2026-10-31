@@ -1,3 +1,4 @@
+// Postage on a posted order starts 'to be confirmed'; the kitchen sets it with set_postage.
 // Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp), or adds/edits a customer.
 //   { action: 'order', member_id?, name, phone, social?, email?, address?, fulfilment, pickup_id, lines, note, kitchen_note, use_reward }
 //   { action: 'save-customer', member_id?, name, phone, phone2?, social?, email?, address? }
@@ -49,6 +50,8 @@ Deno.serve(async (req: Request) => {
   const action = b.action === 'save-customer' ? 'save-customer' : 'order';
   const a = (b.address && typeof b.address === 'object' ? b.address : {}) as Record<string, unknown>;
   const address = Object.fromEntries((['line1', 'line2', 'city', 'postcode', 'phone', 'safe'] as const).map((k) => [k, String(a[k] ?? '').trim().slice(0, k === 'postcode' ? 12 : k === 'phone' ? 30 : 120)]));
+  // The postage note ("Royal Mail Tracked only") belongs to this order, not to the customer's saved address.
+  const postNote = String(a.note ?? '').trim().slice(0, 200);
   if (address.postcode) { const m = pcParts(address.postcode); if (!m) return fail('That postcode doesn’t look right'); address.postcode = `${m[1]} ${m[2]}`; }
   if (address.phone) address.phone = fmtPhone(address.phone);
   const hasAddress = !!(address.line1 && address.city && address.postcode);
@@ -113,7 +116,7 @@ Deno.serve(async (req: Request) => {
   const lines = Array.isArray(b.lines) ? (b.lines as Array<{ id: unknown; qty: unknown; frozen: unknown }>).slice(0, 40).map((l) => ({ id: String(l?.id ?? ''), qty: Number(l?.qty), frozen: l?.frozen === true })) : [];
   const { data: order, error: oErr } = await admin.from('orders').insert({
     user_id: memberId, placed_by: me.user.id, lines, pickup_id: String(b.pickup_id ?? ''), name,
-    fulfilment: b.fulfilment === 'post' ? 'post' : 'pickup', address: b.fulfilment === 'post' ? address : null,
+    fulfilment: b.fulfilment === 'post' ? 'post' : 'pickup', address: b.fulfilment === 'post' ? { ...address, note: postNote } : null,
     note: String(b.note ?? '').slice(0, 500), kitchen_note: String(b.kitchen_note ?? '').slice(0, 500), use_reward: b.use_reward === true,
   }).select().single();
   if (oErr) return fail(oErr.message);

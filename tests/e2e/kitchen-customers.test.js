@@ -81,7 +81,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
   // ---------- Customers tab: add a lookalike, then reload mid-edit ----------
   for (const [label, opts] of [['phone', { ...devices['iPhone 13'] }], ['desktop-dark', { viewport: { width: 1552, height: 955 }, colorScheme: 'dark' }]]) {
     const { ctx, p } = await open(opts);
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(1000); // past the Customer/Kitchen splash
     await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(500);
     await p.click('[data-act=ce-new]'); await p.waitForTimeout(300);
     await p.fill('#ce-name', 'Sari Dewi'); await p.fill('#ce-phone', '0044 7700 900000'); await p.fill('#ce-social', '@sari.cooks'); await p.waitForTimeout(100);
@@ -91,7 +91,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     await p.screenshot({ path: `${OUT}/kitchen-customers-dupe-${label}.png` });
     if (label === 'phone') {
       await p.waitForTimeout(400); await p.reload(); await p.waitForTimeout(1500);
-      await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+      await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(1000); // past the Customer/Kitchen splash
       console.log('Customers tab shows a dot for the unsaved draft:', await p.locator('#tabs [data-v=members].unsaved').count() === 1);
       await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(500);
       console.log('after reload the half-added customer is back:', await p.locator('#ce-name').inputValue().catch(() => 'gone'));
@@ -125,7 +125,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     await p.reload(); await p.waitForTimeout(1500); await toOrder(p);
     console.log('next kitchen open has no Rina:', (await p.locator('#f-cname').inputValue().catch(() => '')) === '', '| no number', (await p.locator('#f-cphone').inputValue().catch(() => '')) === '');
     // Same for a half-added customer: Discard from the bar, then Log out at once.
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(1000); // past the Customer/Kitchen splash
     await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(400);
     await p.click('[data-act=ce-new]'); await p.waitForTimeout(200);
     await p.fill('#ce-name', 'Rina'); await p.fill('#ce-phone', '07700 900444');
