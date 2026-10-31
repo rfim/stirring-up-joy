@@ -32,6 +32,7 @@ This file is a map. The README explains setup for a human; the skills in `.claud
 | `supabase/schema.sql` | The full database: tables, row level security, functions, triggers. Mirrors what is live |
 | `supabase/seed.sql` | First menu |
 | `supabase/functions/maheera/` | Edge Function for the kitchen's Maheera tab: checks `is_admin()`, signs in to Neon Auth as Stir, reads a fixed list from Maheera's Data API. The app never holds a Maheera credential |
+| `kenduri` schema (end of `schema.sql`) | Maheera's outbox and fail-safe triggers on `orders`, `menu_config` and `ratings`; source of truth is rfim/maheera `adapters/`. Never let a change here block an order |
 | `scripts/build-www.mjs` | Copies the site into `www/` with `?v=<hash>` cache-busting (Pages and Capacitor serve `www/`) |
 | `android/`, `ios/`, `capacitor.config.json` | Capacitor 7 shells, app id `com.stirringupjoy.app` |
 | `tests/e2e/` | Browser tests against a fake Supabase (`mock.js`, data in `seed.js`) |
