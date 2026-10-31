@@ -405,7 +405,7 @@
   const hasFrozenPrice = (m) => m.frozenPrice !== undefined && m.frozenPrice !== null && String(m.frozenPrice).trim() !== '' && +m.frozenPrice >= 0;
   const frozenPrice = (m) => (hasFrozenPrice(m) ? +m.frozenPrice : +m.price);
   function cartLines() {
-    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: frozen ? frozenPrice(m) : +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false }; });
+    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: frozen ? frozenPrice(m) : +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false, off: !m.available }; });
   }
   // Postage: settings in Menu & batch (menu_config.data.postage); on at £6 until the kitchen changes it.
   // The server works out the same fee (price_order); this is only what the customer sees first.
@@ -485,6 +485,7 @@
     const seenKey = 'suj.stamps.' + S.uid, now = card(S.me).stamps, seen = store.get(seenKey);
     if (seen === null || seen === '' || now < +seen) store.set(seenKey, String(now));
     else if (now > +seen) { S.fresh = now - +seen; if (S.tab !== 'card') toast(`New Joy Card stamp! Open your card to see it.`); }
+    if (!S.busy && S.view === 'customer') { const made = settlePending(); if (made) { S.lastOrder = made; toast(`Your order ${made.code} went through. No need to place it again.`); } }
     if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; fillAddr(S.me.address); }
   }
   async function loadAdmin() {
@@ -1051,18 +1052,97 @@
 
   function addrFields() {
     const f = S.form, ac = forCustomer() ? 'off' : '', p = postage();
-    const fr = cartLines().some((l) => l.frozen);
+    const fr = cartLines().some((l) => l.frozen), probs = checkoutProblems();
     return `<div class="grid2">
-        <label class="f">Address<input type="text" id="f-a1" data-f="a1" value="${esc(f.a1)}" autocomplete="${ac || 'address-line1'}" maxlength="120"></label>
+        <label class="f">Address<input type="text" id="f-a1" data-f="a1" value="${esc(f.a1)}" autocomplete="${ac || 'address-line1'}" maxlength="120" aria-describedby="err-f-a1">${ferr('f-a1', probs)}</label>
         <label class="f">Flat or building <span class="h">Optional</span><input type="text" id="f-a2" data-f="a2" value="${esc(f.a2)}" autocomplete="${ac || 'address-line2'}" maxlength="120"></label>
-        <label class="f">Town or city<input type="text" id="f-acity" data-f="aCity" value="${esc(f.aCity)}" autocomplete="${ac || 'address-level2'}" maxlength="60"></label>
-        <label class="f">Postcode<input type="text" id="f-apc" data-f="aPc" value="${esc(f.aPc)}" autocomplete="${ac || 'postal-code'}" maxlength="12" style="text-transform:uppercase"></label>
+        <label class="f">Town or city<input type="text" id="f-acity" data-f="aCity" value="${esc(f.aCity)}" autocomplete="${ac || 'address-level2'}" maxlength="60" aria-describedby="err-f-acity">${ferr('f-acity', probs)}</label>
+        <label class="f">Postcode<input type="text" id="f-apc" data-f="aPc" value="${esc(f.aPc)}" autocomplete="${ac || 'postal-code'}" maxlength="12" style="text-transform:uppercase" aria-describedby="err-f-apc">${ferr('f-apc', probs)}</label>
       </div>
       <div class="grid2">
         <label class="f">Phone for the courier <span class="h">Optional, if not your WhatsApp</span><input type="tel" id="f-aphone" data-f="aPhone" value="${esc(f.aPhone)}" autocomplete="${ac || 'tel'}" maxlength="30"></label>
         <label class="f">Safe place <span class="h">Optional</span><input type="text" id="f-asafe" data-f="aSafe" value="${esc(f.aSafe)}" placeholder="e.g. with the concierge" maxlength="120"></label>
       </div>
       <p class="hint" style="margin:0">${esc(p.note || 'We post it in an insulated box.')} A bigger order may need a bigger box (${SIZES.slice(1).map(([k, l]) => `${l.toLowerCase()} ${money(p.sizes[k])}`).join(', ')}); we’ll confirm on WhatsApp before you pay.${fr ? ' Frozen dishes go in the freezer as soon as they land.' : ''}</p>`;
+  }
+
+  // ---------- checkout checks (customer order) ----------
+  // What still stops a customer's order, worked out from S.form and the bag. The Place button lists it,
+  // each field says its own problem next to it (once touched, or after a tap on Place), and placeOrder
+  // refuses while anything is left. The database checks the same things again (price_order).
+  const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/;
+  function phoneProblem(v) {
+    const s = String(v || '').replace(/[\s\-().]/g, '');
+    if (!s) return 'Add your WhatsApp number so we can confirm your order.';
+    if (!/^\+?\d+$/.test(s)) return 'Digits only, please. A + at the start is fine.';
+    if (/^(\+|00)/.test(s)) {
+      const d = s.replace(/^(\+|00)/, '');
+      if (d.startsWith('44')) return d.slice(2).replace(/^0/, '').length === 10 ? '' : 'A UK number has 10 digits after +44, like +44 7700 900123.';
+      return d.length >= 8 && d.length <= 15 ? '' : 'That number looks short. Include the country code, like +62 812 3456 7890.';
+    }
+    if (s.startsWith('0')) return s.length === 11 ? '' : 'A UK number has 11 digits, like 07700 900123.';
+    return 'Start with 07… or +44, or + and your country code.';
+  }
+  const fmtPostcode = (v) => String(v || '').toUpperCase().replace(/\s+/g, '').replace(/^(.+)(\d[A-Z]{2})$/, '$1 $2');
+  function postcodeProblem(v) {
+    const s = String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!s) return 'Add the postcode.';
+    return UK_POSTCODE.test(s) ? '' : 'That doesn’t look like a UK postcode. It’s like SW1A 1AA.';
+  }
+  // [field id, message next to the field, short words for "Still needed: …"]
+  function checkoutProblems() {
+    if (forCustomer()) return [];
+    const f = S.form, P = [], lines = cartLines();
+    const gone = lines.filter((l) => l.off);
+    if (gone.length) P.push(['soldout', `${listText(gone.map((l) => l.name))} ${gone.length > 1 ? 'have' : 'has'} sold out since you added ${gone.length > 1 ? 'them' : 'it'}. Take ${gone.length > 1 ? 'them' : 'it'} out of your bag to carry on.`, 'a sold-out dish out of your bag']);
+    if (!String(f.name || '').trim()) P.push(['f-name', 'Add your name so we know whose bag it is.', 'your name']);
+    const ph = phoneProblem(f.phone);
+    if (ph) P.push(['f-phone', ph, String(f.phone || '').trim() ? 'a WhatsApp number that works' : 'your WhatsApp number']);
+    if (shipping() === 'post') {
+      const a = addrOf(f);
+      if (!a.line1) P.push(['f-a1', 'Add the first line of the address.', 'the address']);
+      if (!a.city) P.push(['f-acity', 'Add the town or city.', 'the town or city']);
+      const pc = postcodeProblem(f.aPc);
+      if (pc) P.push(['f-apc', pc, a.postcode ? 'a postcode that works' : 'the postcode']);
+    } else if (!(cfg().pickups || []).some((x) => x.id === f.pickup)) P.push(['pickups', 'Choose where you’ll pick it up.', 'a pick-up point']);
+    if (dietWarn() && !f.algOk) P.push(['f-algok', 'Please read the allergy note and tick to confirm.', 'the allergy tick']);
+    return P;
+  }
+  const errShown = (id) => S.tried || !!(S.touched && S.touched[id]);
+  // The message slot under a field. paintCheckout() fills it in place while people type.
+  function ferr(id, probs) {
+    const p = probs.find((x) => x[0] === id), on = !!p && errShown(id);
+    return `<span class="ferr" id="err-${id}" data-err="${id}" ${on ? '' : 'hidden'}>${on ? esc(p[1]) : ''}</span>`;
+  }
+  const placeWhy = (probs) => (probs.length ? `Still needed: ${probs.map((p) => p[2]).join(', ')}.` : '');
+  function whereText() {
+    if (shipping() === 'post') { const a = addrOf(S.form); return a.postcode ? `Post to ${fmtPostcode(a.postcode)}` : 'Post · address below'; }
+    const p = (cfg().pickups || []).find((x) => x.id === S.form.pickup);
+    return p ? `Pick up · ${p.label}${p.when ? `, ${p.when}` : ''}` : 'Pick up · choose a point below';
+  }
+  function paintCheckout() {
+    const box = document.getElementById('checkout');
+    if (!box || forCustomer()) return;
+    const probs = checkoutProblems();
+    box.querySelectorAll('[data-err]').forEach((el) => {
+      const id = el.dataset.err, p = probs.find((x) => x[0] === id), on = !!p && errShown(id);
+      el.hidden = !on; el.textContent = on ? p[1] : '';
+      const inp = document.getElementById(id);
+      if (inp) { if (on) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid'); }
+      el.closest('.f, .pickups-box, .alg-warn')?.classList.toggle('bad', on);
+    });
+    const why = document.getElementById('place-why'); if (why) why.textContent = placeWhy(probs);
+    const w = document.getElementById('sum-where'); if (w) w.textContent = whereText();
+  }
+  // Show what's missing instead of sending: the first problem gets the focus.
+  function showProblems(probs) {
+    S.tried = true; S.orderErr = null; document.querySelector('#checkout .order-err')?.remove(); paintCheckout();
+    const [id, msg] = probs[0];
+    toast(msg);
+    const el = document.getElementById(id === 'pickups' ? 'err-pickups' : id === 'soldout' ? 'err-soldout' : id);
+    const target = id === 'pickups' ? document.querySelector('#checkout input[name=pickup]') : el;
+    if (el) el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+    if (target && target.focus) target.focus({ preventScroll: true });
   }
 
   function orderPage() {
@@ -1072,7 +1152,7 @@
     for (const m of menu()) if (!cats.includes(m.category || 'Menu')) cats.push(m.category || 'Menu');
     const d = deal();
     const lines = cartLines(), t = totals(lines);
-    const cc = card(S.me);
+    const cc = card(S.me), probs = t.qty ? checkoutProblems() : [];
     return `
     <section class="poster hero">
       <div class="halal" aria-label="Halal">HALAL<br>FOOD</div>
@@ -1113,8 +1193,8 @@
                 ${!m.available ? '<p><b>Sold out. It went quickly, sorry.</b></p>' : ''}
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
                 ${dishAllergen()}
-                ${q && m.freeze !== false ? `<div class="frz-pick" role="group" aria-label="${esc(m.name)}: ${esc(m.prep || 'Fresh')} or frozen"><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="0" aria-pressed="${!S.frozen[m.id]}">${esc(m.prep || 'Fresh')}</button><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="1" aria-pressed="${!!S.frozen[m.id]}">❄ Frozen${frozenPrice(m) !== +m.price ? ` · ${money(frozenPrice(m))}` : ''}</button><small>${frozenPrice(m) !== +m.price ? '' : 'Same price'}</small></div>` : ''}
               </div>
+              ${q && m.freeze !== false ? `<div class="frz-pick" role="group" aria-label="${esc(m.name)}: ${esc(m.prep || 'Fresh')} or frozen"><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="0" aria-pressed="${!S.frozen[m.id]}">${esc(m.prep || 'Fresh')}</button><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="1" aria-pressed="${!!S.frozen[m.id]}">❄ Frozen${frozenPrice(m) !== +m.price ? ` · ${money(frozenPrice(m))}` : ''}</button><small>${frozenPrice(m) !== +m.price ? '' : 'Same price'}</small></div>` : ''}
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
                 <output class="${S.bumpId === m.id ? 'bump' : ''}">${q}</output>
@@ -1132,31 +1212,35 @@
         ${kitchenOpen() && S.authUser?.email !== KITCHEN_EMAIL ? `<div class="seg mini" role="group" aria-label="Who is this order for?"><button data-act="forwho" data-v="customer" aria-pressed="${forCustomer()}">For a customer</button><button data-act="forwho" data-v="me" aria-pressed="${!forCustomer()}">For me</button></div>` : ''}
         ${dealMeter(t)}
         <div class="sum">
-          ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}${l.off ? ` <span class="so-tag">Sold out</span> <button type="button" class="linkish" data-act="cart-drop" data-id="${esc(l.id)}">Remove</button>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${ferr('soldout', probs)}
           ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap a dish’s Fresh/Frozen to switch.</span></div>' : ''}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
           ${shipping() === 'post' ? `<div><span>Postage (normal box)</span><span>${t.post ? money(t.post) : 'Free'}</span></div>` : ''}
+          <div class="sum-where"><span id="sum-where">${esc(whereText())}</span></div>
           <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
         ${forCustomer() ? custFields() : `<div class="grid2">
-          <label class="f">Your name<input type="text" id="f-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80"></label>
-          <label class="f">WhatsApp number<input type="tel" id="f-phone" data-f="phone" value="${esc(S.form.phone)}" placeholder="+44 7…" autocomplete="tel" maxlength="30"></label>
+          <label class="f">Your name<input type="text" id="f-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80" aria-describedby="err-f-name">${ferr('f-name', probs)}</label>
+          <label class="f">WhatsApp number<input type="tel" id="f-phone" data-f="phone" value="${esc(S.form.phone)}" placeholder="07700 900123" autocomplete="tel" maxlength="30" aria-describedby="err-f-phone">${ferr('f-phone', probs)}</label>
         </div>`}
         <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px">
           <legend style="font-size:13px;font-weight:600;margin-bottom:6px">${postOn() ? 'Pick up or post?' : 'Pick-up point'}</legend>
           ${postOn() ? `<div class="seg mini" role="group" aria-label="Pick up or post"><button data-act="ship" data-v="pickup" aria-pressed="${shipping() === 'pickup'}">Pick up</button><button data-act="ship" data-v="post" aria-pressed="${shipping() === 'post'}">Post · from ${money(postage().sizes.normal)}</button></div>` : ''}
           ${shipping() === 'post' ? addrFields() : `<div class="pickups">
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
-          </div>`}
+          </div>${ferr('pickups', probs)}`}
         </fieldset>
         ${forCustomer() ? '' : allergyNudge()}
         ${!forCustomer() && dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
-          <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''}><span>I understand. Please tell the kitchen.</span></label></div>` : ''}
+          <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''} aria-describedby="err-f-algok"><span>I understand. Please tell the kitchen.</span></label>${ferr('f-algok', probs)}</div>` : ''}
         <label class="f">Special requests <span class="h">Extra sambal, no chilli, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
         ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
+        ${S.orderErr && !forCustomer() ? `<div class="order-err" role="alert"><b>${esc(S.orderErr[0])}</b><span>${esc(S.orderErr[1])}</span></div>` : ''}
         <div class="row" style="justify-content:space-between">
-          <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
+          <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : !open ? 'This batch has closed, so ordering is off. Your bag stays here.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
           <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : (forCustomer() ? 'Place their order · ' : 'Place pre-order · ') + money(t.total)}</button>
+          ${forCustomer() || !open ? '' : `<p class="place-why" id="place-why" aria-live="polite">${esc(placeWhy(probs))}</p>`}
         </div>
       </div>`}
     </aside>
@@ -2464,25 +2548,88 @@
     else must(await S.sb.from('profiles').insert({ id: S.uid, ...fields }));
   }
 
+  // The bag as the database stores it, so an order that went through can be recognised after a lost reply or a reload.
+  const bagSig = (lines) => lines.map((l) => `${l.id}:${+l.qty}:${l.frozen ? 1 : 0}`).sort().join('|');
+  // A placed order that the app never heard back about (the reply got lost, or the page reloaded mid-send).
+  // Returns that order when it is in my orders now, and settles the bag so nobody orders twice.
+  function settlePending() {
+    let pend = null; try { pend = JSON.parse(store.get('suj.placing') || 'null'); } catch {}
+    if (!pend || !S.me) return null;
+    if (Date.now() - pend.at > 15 * 60e3) { store.set('suj.placing', ''); return null; }
+    const o = ordersOf(S.me).find((x) => !pend.known.includes(x.id) && x.batch === pend.batch && bagSig((x.lines || []).map((l) => ({ ...l, frozen: !!l.frozen }))) === pend.sig);
+    if (!o) return null;
+    store.set('suj.placing', ''); store.set('suj.cart', '');
+    S.cart = {}; S.frozen = {}; S.form.note = ''; S.form.useReward = false; S.form.algOk = false; S.orderErr = null; S.tried = false;
+    return o;
+  }
+  // The database's refusals, in words that say what to do next. Some also fix what they can (a sold-out dish leaves the bag).
+  async function orderTrouble(e) {
+    const m = (e && e.message) || '';
+    if (/Pre-order is closed/i.test(m)) { await loadConfig(); return ['This batch has just closed', 'Sorry, it closed while you were choosing. Your bag is kept here in case we open another one soon.']; }
+    const gone = m.match(/Dish is not available:?\s*([\w-]+)?/i);
+    if (gone) {
+      await loadConfig();
+      const id = gone[1], d = menu().find((x) => x.id === id);
+      if (id && S.cart[id]) { S.cart[id] = 0; delete S.frozen[id]; }
+      return [`${d ? d.name : 'A dish'} has just sold out`, `Sorry, ${d ? 'it' : 'one of your dishes'} went while you were choosing. We’ve taken it out of your bag. Check the total, then place your order again.`];
+    }
+    if (/Unknown pick-up point/i.test(m)) { await loadConfig(); S.form.pickup = ''; S.tried = true; return ['That pick-up point has changed', 'The kitchen has just updated where to collect. Choose a pick-up point again, then place your order.']; }
+    if (/postage address/i.test(m)) { S.tried = true; return ['The address is missing', 'Add the full address we should post it to: first line, town and postcode.']; }
+    if (/Postage is not available/i.test(m)) { await loadConfig(); S.form.ship = 'pickup'; return ['We’re not posting this batch', 'Posting has just been switched off. Choose a pick-up point instead, then place your order.']; }
+    if (/Quantity must be/i.test(m)) return ['Too many of one dish', 'Up to 20 of each dish per order, please. For a party, message us on WhatsApp.'];
+    if (/no dishes/i.test(m)) return ['Your bag is empty', 'Add a dish first.'];
+    if (e && (e.code === '42501' || /row-level security|permission|JWT/i.test(m))) return ['Please sign in again', 'Your sign-in has expired. Sign in again; your bag stays here.'];
+    return null;
+  }
+  // Redraw without the page jumping: the button that was tapped stays under the finger, even when
+  // something above it (Joy's tip, the deal meter) changes height.
+  function keepPlace(b, fn) {
+    const main = $('#main'), keys = ['act', 'id', 'd', 'v'].filter((k) => b.dataset[k] != null);
+    const sel = keys.map((k) => `[data-${k}="${CSS.escape(b.dataset[k])}"]`).join('');
+    const i = main.contains(b) ? [...main.querySelectorAll(sel)].indexOf(b) : -1, y0 = b.getBoundingClientRect().top;
+    fn();
+    const nb = i >= 0 && main.querySelectorAll(sel)[i];
+    if (!nb) return;
+    const dy = nb.getBoundingClientRect().top - y0;
+    if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+  }
   async function placeOrder() {
+    if (S.busy) return;
     const lines = cartLines(), t = totals(lines), f = S.form;
     if (!t.qty) return toast('Add at least one dish.');
     if (forCustomer()) return placeKitchenOrder(lines);
-    if (!f.name.trim()) { toast('Add your name so we know whose bag it is.'); return document.getElementById('f-name')?.focus(); }
-    if (f.phone.replace(/\D/g, '').length < 8) { toast('Add a WhatsApp number we can confirm on.'); return document.getElementById('f-phone')?.focus(); }
+    const probs = checkoutProblems();
+    if (probs.length) return showProblems(probs);
     const post = shipping() === 'post', addr = addrOf(f);
-    if (post && !(addr.line1 && addr.city && addr.postcode)) { toast('Add the address we should post it to.'); return document.getElementById(!addr.line1 ? 'f-a1' : !addr.city ? 'f-acity' : 'f-apc')?.focus(); }
-    if (!post && !(cfg().pickups || []).some((x) => x.id === f.pickup)) return toast('Choose a pick-up point.');
-    if (dietWarn() && !f.algOk) { toast('Please read the allergy note and tick to confirm.'); return document.getElementById('f-algok')?.focus(); }
+    if (post) addr.postcode = fmtPostcode(addr.postcode);
+    const pend = { batch: cfg().batchId, sig: bagSig(lines), known: ordersOf(S.me).map((o) => o.id), at: Date.now() };
+    S.orderErr = null;
     await run(async () => {
-      await saveProfile({ name: f.name.trim(), phone: f.phone.trim(), ...(post ? { address: addr } : {}) });
-      const row = must(await S.sb.from('orders').insert({
-        lines: lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })), pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, name: f.name.trim(), note: [allergyLine(), f.note.trim()].filter(Boolean).join('\n').slice(0, 600), use_reward: !!(f.useReward && card(S.me).ready),
-      }).select().single());
-      S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false; S.form.algOk = false;
+      let row = null;
+      try {
+        await saveProfile({ name: f.name.trim(), phone: f.phone.trim(), ...(post ? { address: addr } : {}) });
+        store.set('suj.placing', JSON.stringify(pend));
+        row = must(await S.sb.from('orders').insert({
+          lines: lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })), pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, name: f.name.trim(), note: [allergyLine(), f.note.trim()].filter(Boolean).join('\n').slice(0, 600), use_reward: !!(f.useReward && card(S.me).ready),
+        }).select().single());
+      } catch (e) {
+        console.error(e);
+        const known = await orderTrouble(e);
+        if (known) { store.set('suj.placing', ''); S.orderErr = known; toast(known[0] + '.'); return; }
+        // No answer: the order may still have gone in. Look before saying anything, so a retry can't double it.
+        try { await loadMe(); } catch {}
+        const made = settlePending();
+        if (made) { S.lastOrder = made; window.scrollTo({ top: 0 }); toast('Pre-order in. Lovely.'); return; }
+        S.orderErr = ['Couldn’t reach the kitchen', 'Your order hasn’t gone through yet and your bag is safe here. Check your connection, then tap Place again.'];
+        toast('Couldn’t reach the kitchen. Try again in a moment.');
+        return;
+      }
+      store.set('suj.placing', '');
+      S.lastOrder = toOrder(row); S.cart = {}; S.frozen = {}; S.form.note = ''; S.form.useReward = false; S.form.algOk = false; S.tried = false; S.touched = {};
       window.scrollTo({ top: 0 });
+      toast('Pre-order in. Lovely.');
       await Promise.all([loadMe(), loadAdmin()]);
-    }, 'Pre-order in. Lovely.');
+    });
   }
 
 
@@ -2599,7 +2746,7 @@
       S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + d));
       S.bumpId = id;
       if (d > 0) flyToCart(b, id);
-      render();
+      keepPlace(b, render);
       if (d > 0) askAllergiesOnce();
     }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
@@ -2615,6 +2762,7 @@
     else if (a === 'goto-checkout' && S.tab !== 'order') { S.tab = 'order'; render(); setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
+    else if (a === 'cart-drop') { S.cart[b.dataset.id] = 0; delete S.frozen[b.dataset.id]; render(); toast('Taken out of your bag.'); }
     else if (a === 'forwho') { S.form.forWho = b.dataset.v; render(); }
     else if (a === 'kn-open') { const o = findOrder(b.dataset.o); S.kn = { id: b.dataset.o, v: o?.kitchenNote || '' }; render(); setTimeout(() => document.getElementById('kn-' + b.dataset.o)?.focus(), 30); }
     else if (a === 'kn-cancel') { S.kn = null; render(); }
@@ -2626,7 +2774,7 @@
     else if (a === 'cookfocus') { S.cookFocus = b.dataset.v; render(); }
     else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }
     else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
-    else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
+    else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; keepPlace(b, render); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
     else if (a === 'cust-pick') { pickCustomer(b.dataset.id); render(); document.getElementById('f-calg')?.focus({ preventScroll: true }); }
@@ -2726,7 +2874,7 @@
   document.addEventListener('input', (e) => {
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
-    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail'].includes(el.dataset.f)) { const mm = document.getElementById('cust-match'), sg = document.getElementById('cust-sugg'); if (mm) mm.innerHTML = memberMatch(); if (sg) sg.innerHTML = suggestList(); } }
+    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail'].includes(el.dataset.f)) { const mm = document.getElementById('cust-match'), sg = document.getElementById('cust-sugg'); if (mm) mm.innerHTML = memberMatch(); if (sg) sg.innerHTML = suggestList(); } else if (el.closest('#checkout')) paintCheckout(); }
     else if (el.dataset.kn && S.kn) { S.kn.v = val; }
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; paintDirty(); }
     else if (el.dataset.mem) { S.memQ = val; render(); }
@@ -2742,6 +2890,12 @@
     else if (el.dataset.pk != null && S.draft) { const rows = pickRowsAll(S.draft); rows[+el.dataset.pk][el.dataset.pf] = val; setPickRows(rows); keepDraft(); paintDirty(); paintChecks(); }
     else if (el.dataset.meq) { S.meQ = val; const q = String(val).trim().toLowerCase(); document.querySelectorAll('#main .dish-row').forEach((r) => { const m = S.draft.menu[+r.dataset.i]; r.hidden = !!q && ![m.name, m.desc, m.category].some((v) => String(v || '').toLowerCase().includes(q)) && S.meDish !== +r.dataset.i; }); }
   });
+  // A checkout field says what's wrong once someone has filled it in and moved on (not while they're still typing their first go).
+  // The message waits until the finger lifts: text appearing mid-tap would move the button being tapped.
+  let tapping = false, paintAfterTap = false;
+  document.addEventListener('pointerdown', () => { tapping = true; }, true);
+  ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => { tapping = false; if (paintAfterTap) { paintAfterTap = false; setTimeout(paintCheckout, 0); } }, true));
+  document.addEventListener('focusout', (e) => { const el = e.target; if (el.dataset?.f && el.closest?.('#checkout') && String(el.value || '').trim()) { (S.touched ||= {})[el.id] = true; if (tapping) paintAfterTap = true; else paintCheckout(); } });
   document.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
