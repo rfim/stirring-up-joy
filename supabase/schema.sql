@@ -408,6 +408,357 @@ $$;
 revoke all on function public.admin_reset_member_pin(uuid) from public, anon;
 grant execute on function public.admin_reset_member_pin(uuid) to authenticated;
 
+
+-- =====================================================================================================
+-- Maheera (Kenduri's shared back office) — live since 2026-10-30 as Supabase migrations kenduri_outbox,
+-- kenduri_stir_adapter and kenduri_config. Source of truth: rfim/maheera adapters/00_outbox.sql,
+-- adapters/stir.sql and adapters/01_config.sql. Triggers on orders, menu_config and ratings write
+-- signed events to kenduri.outbox; pg_cron posts them to the kenduri-relay Edge Function every 15 minutes.
+-- The triggers are fail-safe: if Maheera ever fails, the order still goes through and a warning is logged.
+-- Settings for the Edge Functions live in Vault (maheera_*), readable only by the service role through
+-- public.kenduri_config(). Vault values are set in the SQL editor, never here.
+-- =====================================================================================================
+
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+
+create schema if not exists kenduri;
+revoke all on schema kenduri from public, anon, authenticated;
+
+create table if not exists kenduri.settings (
+  id boolean primary key default true check (id),
+  restaurant_id uuid not null,
+  ingest_url text not null check (ingest_url ~ '^https://'),
+  enabled boolean not null default true
+);
+
+create table if not exists kenduri.outbox (
+  seq bigint generated always as identity primary key,
+  event_id uuid not null unique default gen_random_uuid(),
+  type text not null,
+  occurred_at timestamptz not null default now(),
+  payload jsonb not null,
+  attempts int not null default 0,
+  next_attempt_at timestamptz not null default now(),
+  request_id bigint,                               -- pg_net request in flight
+  sent_at timestamptz,
+  delivered_at timestamptz,
+  last_status int,
+  last_error text
+);
+create index if not exists outbox_pending_idx on kenduri.outbox (next_attempt_at) where delivered_at is null;
+
+create or replace function kenduri.customer_ref(p_uid uuid)
+returns text
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select case when p_uid is null then null else
+    left(encode(extensions.hmac(p_uid::text,
+      (select decrypted_secret from vault.decrypted_secrets where name = 'kenduri_customer_salt'), 'sha256'), 'hex'), 32)
+  end
+$$;
+
+create or replace function kenduri.emit(p_type text, p_payload jsonb, p_at timestamptz default now())
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  insert into kenduri.outbox (type, payload, occurred_at)
+  select p_type, jsonb_strip_nulls(p_payload), coalesce(p_at, now())
+  where exists (select 1 from kenduri.settings where enabled)
+$$;
+
+create or replace function kenduri.deliver(p_limit int default 50)
+returns int
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  cfg kenduri.settings; o kenduri.outbox; r record; v_secret text; v_env text; v_ts bigint; n int := 0;
+begin
+  select * into cfg from kenduri.settings where enabled;
+  if not found then return 0; end if;
+
+  for r in
+    select ob.seq, ob.sent_at, resp.status_code, resp.error_msg, resp.id is not null as answered
+    from kenduri.outbox ob
+    left join net._http_response resp on resp.id = ob.request_id
+    where ob.request_id is not null and ob.delivered_at is null
+  loop
+    if r.answered and r.status_code between 200 and 299 then
+      update kenduri.outbox set delivered_at = now(), last_status = r.status_code, request_id = null where seq = r.seq;
+    elsif r.answered or r.sent_at < now() - interval '2 minutes' then
+      update kenduri.outbox
+        set request_id = null, attempts = attempts + 1, last_status = r.status_code, last_error = left(r.error_msg, 300),
+            next_attempt_at = now() + least(interval '1 hour', interval '30 seconds' * power(2, attempts))
+        where seq = r.seq;
+    end if;
+  end loop;
+
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'kenduri_signing_secret';
+  for o in
+    select * from kenduri.outbox
+    where delivered_at is null and request_id is null and next_attempt_at <= now()
+    order by seq limit p_limit
+  loop
+    v_env := jsonb_build_object('contract', 'maheera/v1', 'event_id', o.event_id, 'type', o.type,
+                                'occurred_at', o.occurred_at, 'seq', o.seq, 'payload', o.payload)::text;
+    v_ts := extract(epoch from now())::bigint;
+    update kenduri.outbox set sent_at = now(), request_id = net.http_post(
+      url := cfg.ingest_url,
+      body := jsonb_build_object('envelope', v_env),
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'X-Kenduri-Restaurant', cfg.restaurant_id,
+        'X-Kenduri-Timestamp', v_ts::text,
+        'X-Kenduri-Signature', 'v1=' || encode(extensions.hmac(v_ts::text || '.' || v_env, v_secret, 'sha256'), 'hex')),
+      timeout_milliseconds := 10000)
+    where seq = o.seq;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+create or replace function kenduri.replay(p_from_seq bigint)
+returns int
+language sql
+security definer
+set search_path to ''
+as $$
+  with u as (
+    update kenduri.outbox set delivered_at = null, request_id = null, next_attempt_at = now()
+    where seq >= p_from_seq returning 1
+  ) select count(*)::int from u
+$$;
+
+create or replace function kenduri.prune()
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  delete from kenduri.outbox where delivered_at < now() - interval '30 days'
+$$;
+
+select cron.schedule('kenduri-deliver', '*/15 * * * *', 'select kenduri.deliver()');
+select cron.schedule('kenduri-prune', '17 3 * * *', 'select kenduri.prune()');
+
+create table if not exists kenduri.stir_collections (
+  order_id uuid primary key,
+  n int not null default 0
+);
+
+create or replace function kenduri.stir_lines(p_lines jsonb)
+returns jsonb
+language sql
+immutable
+set search_path to ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'item_id', l ->> 'id', 'name', l ->> 'name', 'qty', (l ->> 'qty')::int, 'unit_price', (l ->> 'price')::numeric
+  ) order by n), '[]')
+  from jsonb_array_elements(p_lines) with ordinality as t(l, n)
+$$;
+
+create or replace function kenduri.stir_preorder(o public.orders)
+returns jsonb
+language sql
+stable
+set search_path to ''
+as $$
+  select jsonb_build_object(
+    'source_ref', o.id, 'batch_ref', o.batch, 'status', o.status,
+    'lines', kenduri.stir_lines(o.lines), 'subtotal', o.subtotal, 'discount', o.discount, 'total', o.total,
+    'pickup', o.pickup, 'customer_ref', kenduri.customer_ref(o.user_id))
+$$;
+
+create or replace function kenduri.stir_orders_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare v_n int;
+begin
+  if tg_op = 'INSERT' then
+    perform kenduri.emit('preorder.upserted', kenduri.stir_preorder(new), new.created_at);
+    return new;
+  end if;
+
+  if new.status = 'collected' and old.status <> 'collected' then
+    insert into kenduri.stir_collections (order_id, n) values (new.id, 1)
+    on conflict (order_id) do update set n = kenduri.stir_collections.n + 1
+    returning n into v_n;
+    perform kenduri.emit('sale.completed', jsonb_build_object(
+      'source_ref', new.id || ':' || v_n,
+      'order_ref', new.id,
+      'channel', 'preorder',
+      'batch_ref', new.batch,
+      'lines', kenduri.stir_lines(new.lines),
+      'subtotal', new.subtotal,
+      'discount', new.discount,
+      'total', new.total,
+      'tenders', jsonb_build_object(coalesce(new.paid_method, 'unpaid'), new.total),
+      'customer_ref', kenduri.customer_ref(new.user_id)));
+  elsif old.status = 'collected' and new.status <> 'collected' then
+    select n into v_n from kenduri.stir_collections where order_id = new.id;
+    perform kenduri.emit('sale.reversed', jsonb_build_object(
+      'source_ref', new.id || ':' || v_n, 'reason', 'status changed to ' || new.status));
+  end if;
+
+  if new.status = 'cancelled' and old.status <> 'cancelled' then
+    perform kenduri.emit('preorder.cancelled', kenduri.stir_preorder(new));
+  elsif new.status in ('new', 'confirmed', 'ready')
+        and (new.status is distinct from old.status or new.lines is distinct from old.lines) then
+    perform kenduri.emit('preorder.upserted', kenduri.stir_preorder(new));
+  end if;
+
+  if new.paid_at is not null and (old.paid_at is null or new.paid_amount is distinct from old.paid_amount
+                                  or new.paid_method is distinct from old.paid_method) then
+    perform kenduri.emit('payment.recorded', jsonb_build_object(
+      'source_ref', new.id, 'method', new.paid_method,
+      'amount', coalesce(new.paid_amount, new.total), 'paid_at', new.paid_at));
+  end if;
+  return new;
+exception when others then
+  raise warning 'kenduri: % event not recorded for order %: %', tg_op, new.id, sqlerrm;
+  return new;
+end $$;
+
+drop trigger if exists kenduri_orders_insert on public.orders;
+create trigger kenduri_orders_insert after insert on public.orders
+  for each row execute function kenduri.stir_orders_changed();
+drop trigger if exists kenduri_orders_update on public.orders;
+create trigger kenduri_orders_update after update on public.orders
+  for each row execute function kenduri.stir_orders_changed();
+
+create or replace function kenduri.stir_menu_snapshot(p_data jsonb)
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  select kenduri.emit('menu.snapshot', jsonb_build_object('items', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'item_id', m ->> 'id', 'name', m ->> 'name', 'category', m ->> 'category',
+      'price', (m ->> 'price')::numeric, 'available', coalesce((m ->> 'available')::boolean, false),
+      'attributes', jsonb_strip_nulls(jsonb_build_object('unit', m ->> 'unit'))))
+    from jsonb_array_elements(p_data -> 'menu') m), '[]')))
+$$;
+
+create or replace function kenduri.stir_batch(p_data jsonb)
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  select kenduri.emit('batch.updated', jsonb_build_object(
+    'batch_ref', p_data ->> 'batchId', 'title', p_data ->> 'title',
+    'open', coalesce((p_data ->> 'open')::boolean, false), 'closes_at', nullif(p_data ->> 'closesAt', '')))
+  where coalesce(p_data ->> 'batchId', '') <> ''
+$$;
+
+create or replace function kenduri.stir_menu_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if tg_op = 'INSERT' or new.data -> 'menu' is distinct from old.data -> 'menu' then
+    perform kenduri.stir_menu_snapshot(new.data);
+  end if;
+  if tg_op = 'INSERT'
+     or (new.data ->> 'batchId', new.data ->> 'title', new.data ->> 'open', new.data ->> 'closesAt')
+        is distinct from (old.data ->> 'batchId', old.data ->> 'title', old.data ->> 'open', old.data ->> 'closesAt') then
+    perform kenduri.stir_batch(new.data);
+  end if;
+  return new;
+exception when others then
+  raise warning 'kenduri: menu event not recorded: %', sqlerrm;
+  return new;
+end $$;
+
+drop trigger if exists kenduri_menu_changed on public.menu_config;
+create trigger kenduri_menu_changed after insert or update on public.menu_config
+  for each row execute function kenduri.stir_menu_changed();
+
+create or replace function kenduri.stir_rated()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  perform kenduri.emit('rating.submitted', jsonb_build_object(
+    'order_ref', new.order_id, 'stars', new.stars, 'dishes', new.dishes), new.created_at);
+  return new;
+exception when others then
+  raise warning 'kenduri: rating event not recorded for order %: %', new.order_id, sqlerrm;
+  return new;
+end $$;
+
+drop trigger if exists kenduri_ratings on public.ratings;
+create trigger kenduri_ratings after insert or update of stars, dishes on public.ratings
+  for each row execute function kenduri.stir_rated();
+
+create or replace function kenduri.stir_community_snapshot()
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  with counts as (
+    select 'wish' as kind, initcap(trim(w)) as key, count(*) as n
+    from public.profiles, unnest(wishes) w where trim(w) <> '' group by 2
+    union all
+    select 'hometown', initcap(trim(hometown)), count(*) from public.profiles where trim(hometown) <> '' group by 2
+    union all
+    select 'area', upper(trim(area)), count(*) from public.profiles where trim(area) <> '' group by 2
+  )
+  select kenduri.emit('community.snapshot', jsonb_build_object(
+    'as_of', (now() at time zone 'Europe/London')::date,
+    'counts', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'key', left(key, 60), 'n', n))
+                        from counts where n >= 5), '[]')))
+$$;
+
+create or replace function kenduri.reconcile(p_day date default (now() at time zone 'Europe/London')::date - 1)
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  select kenduri.emit('reconcile.daily', jsonb_build_object(
+    'day', p_day,
+    'channels', jsonb_build_object(
+      'preorder', (select jsonb_build_object('count', count(*), 'total', coalesce(sum(total), 0)) from public.orders
+                   where status = 'collected' and (updated_at at time zone 'Europe/London')::date = p_day))))
+$$;
+
+select cron.schedule('kenduri-community', '23 2 * * *', 'select kenduri.stir_community_snapshot()');
+select cron.schedule('kenduri-reconcile', '41 2 * * *', 'select kenduri.reconcile()');
+
+
+create or replace function public.kenduri_config(p_name text)
+returns text
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select decrypted_secret from vault.decrypted_secrets
+  where name = p_name
+    and p_name in ('maheera_relay_database_url', 'maheera_auth_url', 'maheera_data_api_url',
+                   'maheera_service_email', 'maheera_service_password', 'maheera_access_rpc')
+$$;
+revoke all on function public.kenduri_config(text) from public, anon, authenticated;
+grant execute on function public.kenduri_config(text) to service_role;
+
 -- ---------- the kitchen takes an order for a customer ----------
 -- Only the kitchen-order Edge Function does this: it checks the caller is an admin, finds the member by
 -- email or WhatsApp number (or creates one), and inserts with the service key. placed_by records who took it.

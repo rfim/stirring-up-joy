@@ -66,6 +66,35 @@ Every page you can edit keeps unsaved work and reminds you about it: **Menu & ba
 ### 6. Before the first batch
 In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick-up times and the **Payment** details (bank account and an optional Monzo/PayPal link), and add dish photos. New orders show the payment details with the order code as reference; customers tap **I've paid** and the kitchen sees "Customer says paid" before confirming.
 
+### Maheera
+**Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only.
+
+The tab shows Kenduri's shared panel, `<maheera-panel>` (`vendor/maheera-panel.js`, v3.0.0, copied unchanged from rfim/maheera `site/embed/v3/`, SRI `sha384-xpFD8WfjKvNaipIWcm4+WHCJzdwS8knPKkyF6NJV3DG/nrdX+0pqGEEKVYljBixy`; each released version is frozen, so update it only by copying a new release). Its text is set in Maheera's own type, Inter, from `vendor/maheera-fonts/` (self-hosted, SIL OFL; made with `node test/embed/build-panel.mjs --host-kit <dir>` in rfim/maheera). `app.js` adds a link to that folder's `fonts.css` in the page head the first time the Maheera tab mounts the panel (`@font-face` does not work inside the panel's shadow root), so customers never download it; the path comes from the `suj-maheera-fonts` meta tag in `index.html`, which the build versions with `?v=`. Without it the panel falls back to the system font. v3 adds motion (sections rise in once, numbers roll on refresh, charts draw on), with no overshoot and all of it still under reduced motion. The test checks the vendored file against this SRI: when you copy a new release, update the hash here too. Its Busy hours chart is for cafés: Stir's function sends `today.heatmap: []`, so it does not show here. It is headed **Joy Kitchen** in sambal red: that name, colour and wording are Stir's settings in Maheera (Panel settings in the Maheera app), not code here. Sections: This week (batch progress, insights, what needs attention), Batch & prep, Stock & reorder, Purchasing and Menu. The panel's data comes from the shared Edge Function `maheera-panel`, deployed unchanged into Stir's Supabase from rfim/maheera `relay/maheera-panel/` with `maheera_access_rpc` set to `is_admin` in Vault (rfim/maheera `docs/embed.md` has the steps). It checks `is_admin()` with the kitchen's own token, like the older function.
+
+Until `maheera-panel` is deployed (the call returns 404), the tab falls back to the older view below, read through `maheera`:
+
+- **This batch**: the shopping list for the open batch (ingredient, needed, on hand, to buy).
+- **Stock**: levels, with anything below its par level at the top.
+- **Payments to match**: payments Maheera hasn't paired with an order yet.
+- **Dish costs**: cost to make one portion, price and margin per dish. Dishes not fully costed come first, then the thinnest margins.
+
+Until Stir's data reaches Maheera every section says so. If Maheera can't be reached the tab says that too, and the rest of the kitchen carries on as normal. Logging out (or the 30-minute lock) clears it.
+
+The app never holds a Maheera login. It calls Stir's own Edge Function `maheera` (`supabase/functions/maheera/index.ts`), which checks that the caller is a signed-in kitchen admin (`is_admin()`), signs in to Neon Auth as Stir's Maheera user (staff of Stir only, so Maheera's row level security returns Stir rows only), and reads a fixed list from the Neon Data API: the open batch from `batches`, its `batch_requirements`, `stock_on_hand`, `dish_performance`, unreconciled `payments` and `rpc/daily_brief`. The app can only ask for that bundle; it can't send a query. Neon Auth sign-in sets a session cookie, `get-session` returns the JWT in its `set-auth-jwt` header, and the function keeps it until just before it expires (about 15 minutes).
+
+Deploy it to Stir's Supabase project with the Supabase CLI:
+
+```bash
+supabase secrets set --project-ref mjxdymgsxeyrmgmkcwiu \
+  MAHEERA_AUTH_URL=https://<endpoint>.neonauth.<region>.aws.neon.tech/maheera/auth \
+  MAHEERA_DATA_API_URL=https://<endpoint>.apirest.<region>.aws.neon.tech/maheera/rest/v1 \
+  MAHEERA_STIR_EMAIL=<Stir's Maheera user> \
+  MAHEERA_STIR_PASSWORD=<its password>
+supabase functions deploy maheera --project-ref mjxdymgsxeyrmgmkcwiu
+```
+
+`MAHEERA_AUTH_ORIGIN` is optional: the `Origin` sent to Neon Auth, which must be one of its trusted domains (default `https://rfim.github.io`). Never put the Maheera password in the repo or the app.
+
 ## How the rules are enforced
 
 The browser cannot be trusted, so the database enforces the rules (see `supabase/schema.sql`):
@@ -88,7 +117,10 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `reel.js` | The Instagram reel: frame drawing and music, used by the kitchen's reel maker |
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
+| `vendor/maheera-panel.js` | Kenduri's shared Maheera panel v3.0.0, copied unchanged from rfim/maheera |
+| `vendor/maheera-fonts/` | Maheera's self-hosted fonts (Inter, Fraunces; SIL OFL) for the panel, linked by `app.js` when the Maheera tab opens |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
+| `supabase/functions/maheera/` | Edge Function behind the kitchen's Maheera tab (read-only, Stir's rows only) |
 | `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |
 | `scripts/render-reel.mjs` | Renders the Instagram reel offline, frame by frame |
 | `share.js`, `scripts/render-share.mjs`, `og.jpg` | Share cards for WhatsApp and Instagram, and the site's link preview |

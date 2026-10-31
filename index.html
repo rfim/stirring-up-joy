@@ -23,6 +23,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Yellowtail&family=Nunito:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<!-- Where the Maheera panel's font kit lives. app.js links it only when the kitchen's Maheera tab first mounts the panel, so customers never download it. The build adds ?v=<hash> to this path, as it does for scripts. -->
+<meta name="suj-maheera-fonts" content="vendor/maheera-fonts/fonts.css">
 <style>
 /* Layout: one phone-first column (max 760px) that reads like the brand's PO posters: red poster type on beige paper, dark price tags, a stamp card. Kitchen view widens to 1080px. */
 :root {
@@ -434,7 +436,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .pin-keys button:active { background: var(--butter); }
 @media (prefers-reduced-motion: no-preference) { .pin-dots.shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } } }
 @media (max-width: 899px) {
-  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible;
+  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; overflow: visible;
     padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(46, 28, 18, .08); }
   .tabs.admin button { position: relative; flex-direction: column; gap: 3px; border: 0; background: transparent; border-radius: 12px; padding: 6px 0 4px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
   .tabs.admin button[aria-selected="true"] { background: transparent; color: var(--sambal); }
@@ -1050,6 +1052,29 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 #algask .an-ic { grid-column: 1; grid-row: 1 / span 2; align-self: start; } #algask .aa-tx { grid-column: 2; grid-row: 1; }
 @media (prefers-reduced-motion: no-preference) { #algask { animation: aa-in .32s cubic-bezier(.22, 1, .36, 1); } #algask.leaving { opacity: 0; transform: translateY(12px); transition: opacity .2s ease, transform .2s ease; } @keyframes aa-in { from { opacity: 0; transform: translateY(16px); } } }
 @media (min-width: 900px) { #algask { bottom: 200px; } }
+
+/* Maheera tab: read-only view of Kenduri's back office */
+.mh-head { justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.mh-head .hint { flex: 1 1 220px; }
+.mh-brief { margin-bottom: 12px; }
+.mh-sec .sec-h { flex-wrap: wrap; row-gap: 2px; } .mh-sec .sec-h h3 { white-space: nowrap; }
+.mh-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mh-tiles .tile b { font-size: 26px; }
+.mh-list { gap: 0; }
+.mh-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.mh-row:last-child { border-bottom: 0; }
+.mh-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mh-row small { display: block; color: var(--muted); font-size: 12px; }
+.mh-row .num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.mh-row.low > span:first-child b, .mh-t tr.buy td:last-child b { color: var(--sambal); }
+.pill.low { color: var(--sambal); font-family: var(--body); margin-left: 4px; }
+.mh-m.thin { color: var(--warn); font-weight: 700; }
+.mh-t .hint { white-space: nowrap; font-family: var(--body); font-size: 12px; }
+.mh-err .joy, .mh-err svg { display: block; margin: 0 auto 8px; }
+@media (max-width: 520px) {
+  .mh-tiles .tile { padding: 10px; } .mh-tiles .tile b { font-size: 22px; } .mh-tiles .tile small { font-size: 10.5px; letter-spacing: .04em; }
+  .mh-t th, .mh-t td { padding: 8px 5px; } .mh-t th { font-size: 10.5px; letter-spacing: .04em; } .mh-t td { font-size: 13px; }
+}
 </style>
 </head>
 <body>
@@ -1076,6 +1101,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 <div id="paysheet" hidden></div>
 <div id="invoice" hidden></div>
 <script src="vendor/supabase.js"></script>
+<script src="vendor/maheera-panel.js"></script>
 <script src="config.js"></script>
 <script src="reel.js"></script>
 <script src="share.js"></script>
