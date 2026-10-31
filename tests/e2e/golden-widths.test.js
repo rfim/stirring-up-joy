@@ -37,7 +37,10 @@ function busyDb() {
   });
   // Something past the edge for a moment on first paint isn't a layout bug; measure again before failing.
   const measure = async (p) => { const m = await measure1(p); if (m.scroll <= 0 && !m.over.length) return m; await p.waitForTimeout(800); const m2 = await measure1(p); if (m2.scroll <= 0 && !m2.over.length) console.log('note: settled after a moment:', JSON.stringify(m)); return m2; };
-  const go = async (p, sel) => { await p.evaluate((s) => document.querySelector(s)?.click(), sel); await p.waitForTimeout(500); };
+  // A page that can't be reached fails the test: a renamed tab must not quietly drop out of the sweep.
+  const go = async (p, sel) => { const found = await p.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); return !!el; }, sel); if (!found) check(`can reach ${sel}`, false); await p.waitForTimeout(500); };
+  // Maheera is a button at the top left (#mhbtn) on newer builds, a tab on older ones.
+  const kpage = (t) => (t === 'maheera' ? '#mhbtn, #tabs [data-v=maheera]' : `#tabs [data-v=${t}]`);
   for (const [label, opts] of sizes) {
     const shot = label === '390' || label === '1440-dark';
     // Customer pages, with something in the bag.
@@ -54,7 +57,7 @@ function busyDb() {
     { const { ctx, p } = await open(b, errs, { as: 'admin', db, kitchen: true, opts });
       await go(p, '[data-act=view][data-v=kitchen]');
       for (const t of ['maheera', 'recap', 'orders', 'cook', 'members', 'menu']) {
-        await go(p, `#tabs [data-v=${t}]`);
+        await go(p, kpage(t));
         if (t === 'cook') { await p.locator('.cook-item [data-act=cookopen]').first().click().catch(() => {}); await p.waitForTimeout(300); }
         const m = await measure(p);
         check(`${label} kitchen ${t}: no sideways scroll`, m.scroll <= 0 && !m.over.length, JSON.stringify(m));
