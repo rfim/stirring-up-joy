@@ -25,6 +25,7 @@
     if (params.get('alg')) db.orders[db.orders.length - 1].note = 'ALLERGIES: Peanuts\nExtra sambal';
     db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
     db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
+    if (params.get('myreward')) for (let i = 0; i < 4; i++) db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
   }
   function q(table) {
     let rows = () => db[table]; const filters = []; let op = 'select', payload, single = false, maybe = false;
