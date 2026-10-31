@@ -538,6 +538,9 @@
   }
   function renderAccount() {
     const el = $('#acct');
+    // Maheera & insights: one glowing mark at the top left, kitchen only.
+    const mb = $('#mhbtn'), mOn = S.view === 'kitchen' && kitchenOpen() && !S.noConfig;
+    mb.hidden = !mOn; if (mOn) { mb.innerHTML = KICONS.maheera; mb.setAttribute('aria-pressed', String(S.ktab === 'maheera' || S.ktab === 'insights')); }
     if (S.noConfig) { el.innerHTML = ''; return; }
     const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Logs out after 30 minutes without a tap. Tap to log out now." aria-label="Log out of the kitchen"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span><span class="kt-out">Log out</span></button>` : '';
     el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
@@ -561,7 +564,7 @@
     const k = card(S.me), n = need();
     const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
     const name = S.me?.name || S.authUser.user_metadata?.name || '';
-    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift">FREE</span>` : `<span class="ds"></span>`).join('');
+    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift" title="Surprise">🎁</span>` : `<span class="ds"></span>`).join('');
     el.innerHTML = `<div class="dr-scrim" data-act="drawer-close"></div>
     <aside class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title">
       <div class="dr-head">
@@ -573,7 +576,7 @@
         <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
         <button class="dr-share" data-act="share" data-k="joy">Share my Joy Card</button>
         <div class="dr-stamps" style="--n:${n}">${stamps}</div>
-        <small>${k.ready ? `Reward ready: ${esc(cfg().reward?.label || 'a free item')}` : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}`}</small>
+        <small>${k.ready ? 'Surprise! 🎁 Your reward is ready.' : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a surprise')}`}</small>
       </section>
       <section class="dr-sec">
         <div class="dr-h"><b>My orders</b><button class="linkish" data-act="tab" data-v="mine">See all</button></div>
@@ -598,7 +601,7 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['maheera', 'Maheera & insights'], ['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['members', 'Customers'], ['menu', 'Menu & batch']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['members', 'Customers'], ['menu', 'Menu & batch']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
@@ -622,7 +625,7 @@
     const slides = [
       ['happy', 'Halo! I’m Joy.', `We cook Indonesian home food in London, in small batches. Pre-order before the batch closes and we’ll cook it fresh. No freezer, no fuss.`],
       ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` ${dealText()}.` : ''}`],
-      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
+      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a surprise')}.`],
     ];
     const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
     el.innerHTML = `<div class="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
@@ -1030,7 +1033,7 @@
     if (m) {
       const cc = card(m);
       return `<div class="cust-hit"><b>${S.form.cId ? 'Customer' : 'Joy Card found'}: ${esc(m.name || m.email || 'member')}</b>${S.form.cId ? '<button type="button" class="linkish" data-act="cust-clear">Not them? Change</button>' : ''}<span>${cc.onCard} of ${need()} stamps${cc.ready ? ' · reward ready' : ''}. This order’s stamp goes on their card.</span>
-        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
+        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a surprise')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
     }
     if (ph.length >= 8) return `<div class="cust-hit new"><b>New member</b><span>We’ll start a Joy Card for them. The stamp lands when they collect.</span></div>`;
     return `<p class="hint" style="margin:0">Their number finds their Joy Card, or starts one.</p>`;
@@ -1155,7 +1158,7 @@
         ${!forCustomer() && dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
           <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''}><span>I understand. Please tell the kitchen.</span></label></div>` : ''}
         <label class="f">Special requests <span class="h">Extra sambal, no chilli, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
-        ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
+        ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">A surprise from the kitchen. We sort it when you pick up.</small></span></label>` : ''}
         <div class="row" style="justify-content:space-between">
           <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
           <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : (forCustomer() ? 'Place their order · ' : 'Place pre-order · ') + money(t.total)}</button>
@@ -1321,8 +1324,8 @@
     const n = need();
     if (!S.authUser) return `
     <section class="joy" aria-label="Joy Card">
-      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a free item')}</div></div><div class="no">STIRRING UP JOY</div></div>
-      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
+      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a surprise')}</div></div><div class="no">STIRRING UP JOY</div></div>
+      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
     </section>
     <section class="sec">${signIn('Sign in to see your Joy Card')}</section>`;
     if (!S.meLoaded) return skeleton();
@@ -1336,12 +1339,12 @@
         <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
       </div>
       <div class="stamps" style="--n:${Math.min(n, 8)}">
-        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}
       </div>
       <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
-      ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
+      ${c.ready ? `<div class="ready">Surprise! 🎁 Your reward is ready. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
     </section>
-    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a free item')}.`) : c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
+    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a surprise')}.`) : c.ready ? buddy('cheer', `Surprise! Something from the kitchen is waiting for you. Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a surprise')}.`)}</section>
     <section class="sec" id="orders">
       <div class="sec-h"><h3>My orders</h3>${orders.length ? `<small>${orders.length} in total</small>` : ''}</div>
       ${myOrders()}
@@ -1349,7 +1352,7 @@
     <details class="sec panel how">
       <summary>How the Joy Card works</summary>
       <div>One collected pre-order, one stamp. It appears once we’ve handed your bag over.</div>
-      <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
+      <div>${n} stamps = ${c.ready ? 'a surprise 🎁' : esc(cfg().reward?.label || 'a surprise')}.</div>
       <div>Rate your food after pick-up. Be honest; we can take it (just about).</div>
     </details>
     ${accountPanel()}`;
@@ -1950,7 +1953,7 @@
     const withOrders = S.customers.filter((c) => ordersOf(c).length).length;
     return `<div class="mem-top">
       <div class="tiles"><div class="tile"><small>Customers</small><b>${S.customers.length}</b><span>${withOrders} have ordered</span></div>
-        <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}</span></div></div>
+        <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a surprise')}</span></div></div>
       <div class="mem-tools">
         <button class="btn small" data-act="ce-new">Add customer</button>
         <label class="sr" for="mem-q">Search customers</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, Instagram, postcode…" autocomplete="off">
@@ -2005,8 +2008,8 @@
     </div>
     <section class="sec dr-joy mem-joy">
       <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
-      <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift">FREE</span>' : '<span class="ds"></span>').join('')}</div>
-      ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}</small>`}
+      <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift" title="Surprise">🎁</span>' : '<span class="ds"></span>').join('')}</div>
+      ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a surprise')}</small>`}
     </section>
     <section class="sec panel mem-pin">
       <div><b>Forgot their PIN?</b><small>Give ${esc((c.name || 'this member').split(' ')[0])} a one-time PIN. They choose their own right after signing in.</small></div>

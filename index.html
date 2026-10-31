@@ -436,7 +436,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .pin-keys button:active { background: var(--butter); }
 @media (prefers-reduced-motion: no-preference) { .pin-dots.shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } } }
 @media (max-width: 899px) {
-  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible;
+  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; overflow: visible;
     padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(46, 28, 18, .08); }
   .tabs.admin button { position: relative; flex-direction: column; gap: 3px; border: 0; background: transparent; border-radius: 12px; padding: 6px 0 4px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
   .tabs.admin button[aria-selected="true"] { background: transparent; color: var(--sambal); }
@@ -1359,11 +1359,27 @@ input:disabled { opacity: .5; }
   body.printing-cook .bag-pack { border: 0 !important; min-height: 0; padding: 0; }
   body.printing-cook .bp-box { border: 2px solid #000 !important; }
 }
+/* ---------- Joy Card: the last stamp is a surprise ---------- */
+.stamp.gift { display: grid; place-items: center; align-content: center; gap: 0; line-height: 1.1; }
+.stamp.gift span { font-size: 20px; }
+.stamp.gift small { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; font-weight: 800; }
+.ds.gift { font-size: 14px; }
+
+/* ---------- Maheera button: a glowing mark at the top left (kitchen) ---------- */
+.mh-btn { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer;
+  background: radial-gradient(circle, rgba(224, 165, 38, .22), rgba(224, 165, 38, 0) 70%); }
+.mh-btn[hidden] { display: none; }
+.mh-btn .ti.mh-mark { width: 30px; height: 30px; }
+.mh-btn[aria-pressed="true"] { background: radial-gradient(circle, rgba(240, 190, 80, .42), rgba(224, 165, 38, 0) 72%); }
+.mh-btn[aria-pressed="true"] .ti.mh-mark { color: #F0BE50; filter: drop-shadow(0 0 5px rgba(240, 190, 80, .9)) drop-shadow(0 0 14px rgba(224, 165, 38, .6)); }
+.mh-btn:active { transform: scale(.94); }
+.mh-btn:focus-visible { outline: 2px solid var(--sambal); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <div class="wrap" id="wrap">
   <header class="top">
+    <button class="mh-btn" id="mhbtn" data-act="ktab-sub" data-v="maheera" aria-label="Maheera and insights" title="Maheera & insights" hidden></button>
     <img class="logo" src="icon-192.png" alt="Stirring Up Joy logo" width="58" height="58">
     <div class="brand">
       <h1>Stirring Up Joy</h1>
