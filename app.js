@@ -28,7 +28,7 @@
   const S = {
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
-    view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null, mh: null,
+    view: 'customer', tab: 'home', ktab: 'cook', kStatus: '', batchFilter: 'current', pin: null, mh: null,
     cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', custEdit: null, kn: null, frozen: {}, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
@@ -608,9 +608,13 @@
     const qty = totals(cartLines()).qty, bump = qty > (S.lastQty || 0);
     S.lastQty = qty;
     // On phones the middle Order tab is a raised round button with steam (see .tab-order in index.html).
+    // In the kitchen the middle Cook tab is the raised button: it steams while there are bags to cook this batch.
+    const toCook = S.view === 'kitchen' ? allOrders().filter((o) => o.batch === cfg().batchId && ['new', 'confirmed'].includes(o.status)).length : 0;
+    const kfab = `<span class="fab ${toCook ? 'live' : ''}" aria-hidden="true"><svg viewBox="0 0 48 48" class="fab-bowl"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="currentColor"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg>${toCook ? `<b class="fab-n">${toCook}</b>` : ''}</span>`;
     const fab = `<span class="fab ${isOpen() ? 'live' : ''} ${bump ? 'bump' : ''}" aria-hidden="true"><svg viewBox="0 0 48 48" class="fab-bowl"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="currentColor"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg>${qty ? `<b class="fab-n">${qty}</b>` : ''}</span>`;
     $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => {
       const isFab = S.view !== 'kitchen' && id === 'order';
+      if (S.view === 'kitchen' && id === 'cook') return `<button role="tab" class="tab-cook" data-act="tab" data-v="cook" aria-selected="${S.ktab === 'cook'}"${toCook ? ` aria-label="Cook list, ${toCook} bag${toCook === 1 ? '' : 's'} to cook"` : ''}><span class="fab-wrap">${KICONS.cook}${kfab}</span><span class="tl"><span class="long">${label}</span><span class="short">Cook</span></span></button>`;
       return `<button role="tab" class="${isFab ? 'tab-order' : ''}" data-act="tab" data-v="${id}" aria-selected="${S[key] === id || (id === 'maheera' && S[key] === 'insights')}"${isFab && qty ? ` aria-label="Order, ${qty} in cart"` : ''}>${isFab ? `<span class="fab-wrap">${ICONS.order}${fab}</span>` : (S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${isFab ? 'Order' : short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`;
     }).join('');
   }
@@ -702,7 +706,7 @@
     }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true;
+      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'cook'; S.enter = true;
       render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
@@ -2788,7 +2792,7 @@
     // The shared Kitchen account never outlives its 30 minutes, even across reloads.
     if (S.admin && !kitchenOpen() && user?.email === KITCHEN_EMAIL) { S.goKitchen = false; S.admin = false; S.sb.auth.signOut(); }
     if (!kitchenOpen()) { S.view = 'customer'; if (S.kUntil || S.kUid) clearKitchen(); }
-    if (S.goKitchen) { S.goKitchen = false; if (S.admin) { S.view = 'kitchen'; S.ktab = 'recap'; S.enter = true; toast('Selamat datang di dapur! Welcome to the kitchen.'); } else toast('Couldn’t open the kitchen. Try again.'); }
+    if (S.goKitchen) { S.goKitchen = false; if (S.admin) { S.view = 'kitchen'; S.ktab = 'cook'; S.enter = true; toast('Selamat datang di dapur! Welcome to the kitchen.'); } else toast('Couldn’t open the kitchen. Try again.'); }
     render();
     await Promise.all([loadMe(), loadAdmin()]);
     render();
@@ -2819,7 +2823,7 @@
     if (S.welcome >= 0) { S.welcome = -1; store.set('suj.welcomed', '1'); }
     try { navigator.vibrate && navigator.vibrate(30); } catch {}
     S.drawer = false;
-    if (kitchenOpen()) { touchKitchen(); S.view = 'kitchen'; S.ktab = 'recap'; } else S.pin = { code: '', msg: '' };
+    if (kitchenOpen()) { touchKitchen(); S.view = 'kitchen'; S.ktab = 'cook'; } else S.pin = { code: '', msg: '' };
     render();
   }
   // Easter egg: hold the logo (or tap it 5 times quickly) to open the kitchen PIN pad.
