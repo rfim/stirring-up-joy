@@ -23,8 +23,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Yellowtail&family=Nunito:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<!-- Maheera's own type (Inter) for the kitchen's Maheera panel, self-hosted. It sits here, not in the panel, because @font-face does not work inside a shadow root; the files only download when the panel draws text. -->
-<link rel="stylesheet" href="vendor/maheera-fonts/fonts.css">
+<!-- Where the Maheera panel's font kit lives. app.js links it only when the kitchen's Maheera tab first mounts the panel, so customers never download it. The build adds ?v=<hash> to this path, as it does for scripts. -->
+<meta name="suj-maheera-fonts" content="vendor/maheera-fonts/fonts.css">
 <style>
 /* Layout: one phone-first column (max 760px) that reads like the brand's PO posters: red poster type on beige paper, dark price tags, a stamp card. Kitchen view widens to 1080px. */
 :root {
