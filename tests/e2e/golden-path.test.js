@@ -73,7 +73,7 @@ const { carry, startDb, PHONE, open, money, check, report } = require('./golden-
   { const { ctx, p } = await open(b, errs, { as: 'admin', db, kitchen: true, opts: PHONE });
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
     await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
-    const chips = async () => Object.fromEntries((await p.locator('[data-act=kfilter]').evaluateAll((bs) => bs.map((x) => [x.dataset.v || 'all', +x.querySelector('small').textContent]))));
+    const chips = async () => Object.fromEntries((await p.locator('.chips [data-act=kfilter]').evaluateAll((bs) => bs.map((x) => [x.dataset.v || 'all', +x.querySelector('small').textContent]))));
     let c = await chips(); console.log('Orders chips:', JSON.stringify(c));
     check('Orders: this batch only (2), both new', c.all === 2 && c.new === 2 && c.collected === 0, JSON.stringify(c));
     const card = (code) => p.locator(`.order:has(.code:text-is("${code}"))`);
