@@ -10,6 +10,7 @@ async function open(init = '') { const ctx = await b.newContext({ ...devices['iP
   await p.click('[data-act=view][data-v=kitchen]'); await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500); return p; }
 let p = await open();
 console.log('clean: bar hidden', await p.isHidden('#savebar'));
+for (const k of ['batch','deal']) await p.click(`[data-act=me-sec][data-v=${k}]`); await p.click('[data-act=me-dish][data-i="0"]'); await p.waitForTimeout(200);
 await p.fill('#d-title', 'Rendang night'); await p.fill('#d-off', '2'); await p.fill('#m-price-0', '9');
 console.log('bar:', (await p.textContent('#savebar .sb-t b')), '| focus kept:', await p.evaluate(() => document.activeElement.id));
 console.log('marks: fields', await p.$$eval('.f.changed', (e) => e.length), 'dishes', await p.$$eval('.edit-item.changed', (e) => e.length), 'tab dot', await p.$eval('#tabs [data-v=menu]', (e) => e.classList.contains('unsaved')));
@@ -30,5 +31,5 @@ await p.fill('#d-title', 'Discard me'); await p.click('#savebar [data-act=form-d
 console.log('discard -> title', await p.inputValue('#d-title'), 'bar hidden', await p.isHidden('#savebar'));
 await p.fill('#d-title', 'Via bar'); await p.click('#savebar [data-act=form-save]'); await p.waitForTimeout(1000);
 console.log('save bar -> hidden', await p.isHidden('#savebar'), 'title', await p.inputValue('#d-title'));
-const box = await p.$eval('#d-close', (e) => [e.getBoundingClientRect().right, e.closest('.panel').getBoundingClientRect().right]); console.log('date input inside panel', box[0] <= box[1], box);
+const box = await p.$eval('#d-close', (e) => [e.getBoundingClientRect().right, e.closest('.me-sec').getBoundingClientRect().right]); console.log('date input inside panel', box[0] <= box[1], box);
 console.log('errors', errs); await b.close(); })();

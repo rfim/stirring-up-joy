@@ -79,7 +79,8 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.fill('#ce-phone', '07700 900334'); await p.click('[data-act=ce-save]'); await p.waitForTimeout(700);
     console.log('edited phone:', await p.evaluate(() => window.__db.profiles.find((x) => x.name === 'Ayu Lestari').phone));
     await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500);
-    console.log('menu editor: can-freeze boxes', await p.locator('[data-k=freeze]').count(), '| prep inputs', await p.locator('[data-k=prep]').count(), '| box sizes', await p.inputValue('#d-pnormal'), await p.inputValue('#d-pmedium'), await p.inputValue('#d-plarge'));
+    await p.click('[data-act=me-sec][data-v=postage]'); await p.click('[data-act=me-dish][data-i="1"]'); await p.waitForTimeout(200);
+    console.log('menu editor: dishes listed', await p.locator('.dish-row').count(), '| open dish has freeze + prep', await p.locator('[data-k=freeze]').count(), await p.locator('[data-k=prep]').count(), '| box sizes', await p.inputValue('#d-pnormal'), await p.inputValue('#d-pmedium'), await p.inputValue('#d-plarge'));
     await p.fill('#d-pmedium', '5.5'); await p.uncheck('#m-fr-1'); await p.fill('#m-prep-1', 'Fried'); await p.waitForTimeout(200);
     await p.click('[data-act=form-save]'); await p.waitForTimeout(700);
     const cfg = await p.evaluate(() => window.__db.menu_config[0].data);

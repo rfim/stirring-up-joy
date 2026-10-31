@@ -2022,7 +2022,7 @@
     const diff = draftDiff(), onMenu = S.view === 'kitchen' && S.ktab === 'menu';
     if (onMenu) {
       document.querySelectorAll('#main [data-d]').forEach((el) => { const box = el.closest('.f, .check'); if (box) box.classList.toggle('changed', diff.keys.has(el.dataset.d)); });
-      document.querySelectorAll('#main .edit-item').forEach((el, i) => el.classList.toggle('changed', diff.items.has(i)));
+      document.querySelectorAll('#main .edit-item').forEach((el, i) => el.classList.toggle('changed', diff.items.has(el.dataset.i != null ? +el.dataset.i : i)));
     }
     if (S.view === 'customer' && S.tab === 'vote' && S.wish) {
       const me = S.me || {};
@@ -2123,6 +2123,8 @@
     return ok;
   }
   async function publishDraft(nb) {
+    const errs = draftProblems(S.draft).filter((x) => x[0] === 'err');
+    if (errs.length && !confirm(`Before you publish:\n\n${errs.map((x) => '• ' + x[1]).join('\n')}\n\nPublish anyway?`)) return false;
     const next = draftToConfig(S.draft, nb);
     if (!next.menu.length) { toast('Add at least one dish.'); return false; }
     if (!next.pickups.length) { toast('Add at least one pick-up point.'); return false; }
@@ -2148,77 +2150,149 @@
     };
   }
   function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
-  function menuEditor() {
-    const d = ensureDraft();
-    return `${reelCard()}<div class="panel" style="display:grid;gap:12px">
-      <div class="sec-h" style="margin:0"><h3>This batch</h3><label class="check"><input type="checkbox" id="d-open" data-d="open" ${d.open ? 'checked' : ''}><span><b>Taking orders</b></span></label></div>
+  // ---------- Menu & batch: folding sections, a compact dish list, and checks before publishing ----------
+  const ME_DEFAULT_OPEN = ['menu'];
+  const meOpen = () => { if (!S.meOpen) { try { S.meOpen = JSON.parse(store.get('suj.meOpen') || 'null'); } catch {} if (!Array.isArray(S.meOpen)) S.meOpen = [...ME_DEFAULT_OPEN]; } return S.meOpen; };
+  const pickRowsAll = (d) => String(d.pickups || '').split('\n').map((l) => { const [label = '', when = ''] = l.split('|'); return { label: label.trim(), when: when.trim() }; });
+  const setPickRows = (rows) => { S.draft.pickups = rows.map((r) => `${r.label}${r.when ? ' | ' + r.when : ''}`).join('\n'); };
+  // Things to fix (err) or worth a look (warn) before the kitchen publishes.
+  function draftProblems(d) {
+    const P = [], named = d.menu.filter((m) => String(m.name || '').trim()), now = Date.now();
+    d.menu.forEach((m, i) => {
+      const nm = String(m.name || '').trim();
+      if (!nm) P.push(['err', `Dish ${i + 1} has no name, so it won’t be saved.`, { dish: i }]);
+      else if (!(+m.price > 0)) P.push(['err', `${nm} has no price.`, { dish: i }]);
+      else if (m.freeze !== false && hasFrozenPrice(m) && +m.frozenPrice > +m.price * 2) P.push(['warn', `${nm}: the frozen price (${money(m.frozenPrice)}) is over twice the usual. Typo?`, { dish: i }]);
+    });
+    const seen = new Map(); named.forEach((m) => { const k = m.name.trim().toLowerCase(); seen.set(k, (seen.get(k) || 0) + 1); });
+    [...seen].filter(([, n]) => n > 1).forEach(([k]) => P.push(['warn', `Two dishes are called “${named.find((m) => m.name.trim().toLowerCase() === k).name.trim()}”. Customers won’t tell them apart.`, { sec: 'menu' }]));
+    if (d.open && !named.some((m) => m.available)) P.push(['err', 'Taking orders, but no dish is on sale.', { sec: 'menu' }]);
+    if (d.open && d.closesAt && Date.parse(new Date(d.closesAt)) < now) P.push(['err', 'The closing time has passed, so nobody can order. Move it or untick Taking orders.', { sec: 'batch' }]);
+    if (d.open && !d.closesAt) P.push(['warn', 'No closing time: orders stay open until you untick Taking orders.', { sec: 'batch' }]);
+    const picks = pickRowsAll(d).filter((r) => r.label);
+    if (!picks.length && !d.postOn) P.push(['err', 'No pick-up point and postage is off, so customers can’t check out.', { sec: 'pickups' }]);
+    if (pickRowsAll(d).some((r) => !r.label && r.when)) P.push(['warn', 'A pick-up point has a time but no place.', { sec: 'pickups' }]);
+    if (picks.some((r) => !r.when)) P.push(['warn', `${picks.filter((r) => !r.when).map((r) => r.label).join(', ')}: no day or time yet.`, { sec: 'pickups' }]);
+    if (!String(d.payAcc || '').trim() && !/^https:\/\//.test(String(d.payLink || '').trim())) P.push(['warn', 'No bank details or payment link: customers will be told you’ll send them on WhatsApp.', { sec: 'payment' }]);
+    if (!String(d.whatsapp || '').replace(/\D/g, '')) P.push(['warn', 'No WhatsApp number for customers to reach you.', { sec: 'batch' }]);
+    if (+d.off > 0 && !(+d.minItems > 0)) P.push(['warn', 'The deal has £ off but no “every N items”, so it never applies.', { sec: 'deal' }]);
+    if (d.postOn && !(+d.postNormal >= 0)) P.push(['warn', 'Postage is on but the normal box has no price.', { sec: 'postage' }]);
+    const noPhoto = named.filter((m) => m.available && !m.photo).length;
+    if (noPhoto) P.push(['tip', `${noPhoto} dish${noPhoto === 1 ? '' : 'es'} on sale ${noPhoto === 1 ? 'has' : 'have'} no photo. Dishes with photos sell better.`, { sec: 'menu' }]);
+    return P;
+  }
+  function checksHtml(d) {
+    const P = draftProblems(d), errs = P.filter((x) => x[0] === 'err').length;
+    if (!P.length) return '<div class="me-ok">✓ Everything checks out.</div>';
+    return `<div class="me-check ${errs ? 'has-err' : ''}"><div class="mc-h"><b>${errs ? `${errs} thing${errs === 1 ? '' : 's'} to fix before you publish` : 'Worth a look before you publish'}</b><small>${P.length} note${P.length === 1 ? '' : 's'}</small></div>
+      <ul>${P.map(([lv, t, at]) => `<li class="mc-${lv}"><span>${lv === 'err' ? '⚠︎' : lv === 'warn' ? '•' : '💡'} ${esc(t)}</span><button type="button" class="linkish" data-act="me-fix" ${at.dish != null ? `data-i="${at.dish}"` : `data-v="${at.sec}"`}>Fix</button></li>`).join('')}</ul></div>`;
+  }
+  const paintChecks = () => { const el = document.getElementById('me-checks'); if (el && S.draft) el.innerHTML = checksHtml(S.draft); };
+  function meSec(key, icon, title, summary, body) {
+    const open = meOpen().includes(key);
+    return `<section class="me-sec ${open ? 'open' : ''}" id="me-${key}"><button type="button" class="me-head" data-act="me-sec" data-v="${key}" aria-expanded="${open}">
+        <span class="me-ic" aria-hidden="true">${icon}</span><span class="me-t"><b>${title}</b><small>${summary}</small></span><span class="me-chev" aria-hidden="true">▾</span></button>
+      ${open ? `<div class="me-body">${body}</div>` : ''}</section>`;
+  }
+  function dishEditor(m, i, cats) {
+    return `<div class="dish-ed">
+      <div class="de-photo">${thumb(m)}<div><label class="btn small ghost">${m.photo ? 'Change photo' : 'Add photo'}<input class="sr" type="file" accept="image/*" id="ph-${i}" data-photo="${i}"></label>${m.photo ? `<button type="button" class="linkish" data-act="me-nophoto" data-i="${i}">Remove photo</button>` : ''}<small class="hint">Square-ish photos look best. Under 5 MB.</small></div></div>
       <div class="grid2">
-        <label class="f">Batch name <span class="h">Shown under “Open Pre-Order”</span><input type="text" id="d-title" data-d="title" value="${esc(d.title)}"></label>
-        <label class="f">Orders close (your local time)<input type="datetime-local" id="d-close" data-d="closesAt" value="${esc(d.closesAt)}"></label>
-        <label class="f">WhatsApp number shown to customers <span class="h">With country code, e.g. +44 7…</span><input type="tel" id="d-wa" data-d="whatsapp" value="${esc(d.whatsapp)}"></label>
+        <label class="f">Dish name <span class="h">Required</span><input type="text" id="m-name-${i}" data-m="${i}" data-k="name" value="${esc(m.name)}" maxlength="80" placeholder="e.g. Pempek kapal selam"></label>
+        <label class="f">Price (£) <span class="h">Required</span><input type="number" step="0.5" min="0" inputmode="decimal" id="m-price-${i}" data-m="${i}" data-k="price" value="${esc(m.price)}"></label>
+        <label class="f">Category <span class="h">Groups dishes on the menu</span><input type="text" id="m-cat-${i}" data-m="${i}" data-k="category" value="${esc(m.category || '')}" list="me-cats" placeholder="e.g. Street food"></label>
+        <label class="f">Unit <span class="h">Optional</span><input type="text" id="m-unit-${i}" data-m="${i}" data-k="unit" value="${esc(m.unit || '')}" placeholder="e.g. /pack of 5"></label>
+      </div>
+      <label class="f">What’s in it <span class="h">Customers read this; mention anything spicy</span><textarea id="m-desc-${i}" data-m="${i}" data-k="desc" rows="2" maxlength="300">${esc(m.desc || '')}</textarea></label>
+      <div class="de-group"><b>Fresh or frozen</b>
         <div class="grid2">
-          <label class="f">Deal: every N items<input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
-          <label class="f">Deal: £ off<input type="number" min="0" step="0.5" id="d-off" data-d="off" value="${esc(d.off)}"></label>
+          <label class="f">Usual preparation <span class="h">What “not frozen” means</span><input type="text" id="m-prep-${i}" data-m="${i}" data-k="prep" value="${esc(m.prep || '')}" placeholder="Fresh" maxlength="40"></label>
+          <label class="f">Frozen price (£) <span class="h">Empty = same price</span><input type="number" step="0.5" min="0" inputmode="decimal" id="m-fprice-${i}" data-m="${i}" data-k="frozenPrice" value="${esc(m.frozenPrice ?? '')}" ${m.freeze === false ? 'disabled' : ''}></label>
         </div>
+        <label class="check"><input type="checkbox" id="m-fr-${i}" data-m="${i}" data-k="freeze" ${m.freeze !== false ? 'checked' : ''}><span>Customers can choose ❄ Frozen</span></label>
       </div>
-      <label class="f">Pick-up points <span class="h">One per line: place | time</span><textarea id="d-pick" data-d="pickups" rows="3">${esc(d.pickups)}</textarea></label>
+      <label class="f">Special note <span class="h">Shown on the dish, e.g. “Keep frozen. Steam 10 min.”</span><input type="text" id="m-note-${i}" data-m="${i}" data-k="note" value="${esc(m.note || '')}" maxlength="140"></label>
+      <div class="de-actions">
+        <button type="button" class="btn small ghost" data-act="me-move" data-i="${i}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑ Up</button>
+        <button type="button" class="btn small ghost" data-act="me-move" data-i="${i}" data-v="1" ${i === S.draft.menu.length - 1 ? 'disabled' : ''} aria-label="Move down">↓ Down</button>
+        <button type="button" class="btn small ghost" data-act="me-dup" data-i="${i}">Duplicate</button>
+        <button type="button" class="btn small ghost danger" data-act="del-item" data-i="${i}">Remove</button>
+        <button type="button" class="btn small" data-act="me-dish" data-i="${i}">Done</button>
+      </div>
+      ${cats.length ? `<datalist id="me-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}
+    </div>`;
+  }
+  function menuEditor() {
+    const d = ensureDraft(), q = String(S.meQ || '').trim().toLowerCase(), cat = S.meCat || '';
+    const cats = [...new Set(d.menu.map((m) => String(m.category || '').trim()).filter(Boolean))];
+    const onSale = d.menu.filter((m) => m.available && String(m.name || '').trim()).length;
+    const picks = pickRowsAll(d), pickNames = picks.filter((r) => r.label).map((r) => r.label);
+    const closes = d.closesAt ? fmtDate(new Date(d.closesAt).toISOString(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'no closing time';
+    const tplN = ['tplInvoice', 'tplConfirm', 'tplReady', 'tplPosted', 'tplThanks'].filter((k) => String(d[k] || '').trim()).length;
+    const show = (m) => (!q || [m.name, m.desc, m.category].some((v) => String(v || '').toLowerCase().includes(q))) && (!cat || String(m.category || '').trim() === cat);
+    const sw = (id, key, on, label, kind = 'd') => `<label class="me-switch"><input type="checkbox" id="${id}" data-${kind}="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span>${label}</span></label>`;
+    return `${reelCard()}
+    <div id="me-checks">${checksHtml(d)}</div>
+    ${meSec('batch', '🗓️', 'This batch', esc(`${d.open ? 'Taking orders' : 'Closed'} · ${closes}${d.title ? ' · ' + d.title : ''}`), `
+      ${sw('d-open', 'open', d.open, '<b>Taking orders</b><small>Untick to close the shop without losing anything</small>')}
       <div class="grid2">
-        <label class="f">Stamps for a reward<input type="number" min="2" max="12" id="d-stamps" data-d="stamps" value="${esc(d.stamps)}"></label>
-        <label class="f">Reward<input type="text" id="d-reward" data-d="rewardLabel" value="${esc(d.rewardLabel)}"></label>
+        <label class="f">Batch name <span class="h">Shown under “Open Pre-Order”</span><input type="text" id="d-title" data-d="title" value="${esc(d.title)}" placeholder="e.g. Street food, sambal & martabak"></label>
+        <label class="f">Orders close <span class="h">Your local time</span><input type="datetime-local" id="d-close" data-d="closesAt" value="${esc(d.closesAt)}"></label>
+        <label class="f">WhatsApp for customers <span class="h">With country code, e.g. +44 7…</span><input type="tel" id="d-wa" data-d="whatsapp" value="${esc(d.whatsapp)}"></label>
+      </div>`)}
+    ${meSec('menu', '🍲', 'Menu', `${d.menu.length} dish${d.menu.length === 1 ? '' : 'es'} · ${onSale} on sale`, `
+      <div class="me-tools">
+        <button class="btn small" data-act="add-item">+ Add dish</button>
+        <input type="search" id="me-q" data-meq="1" value="${esc(S.meQ || '')}" placeholder="Search dishes" aria-label="Search dishes" autocomplete="off">
       </div>
-      <label class="f">Dishes customers can vote for <span class="h">Comma-separated</span><textarea id="d-wish" data-d="wishlist" rows="2">${esc(d.wishlist)}</textarea></label>
-      <label class="f">Allergens used in our kitchen <span class="h">Applies to every dish for now. Use the UK’s 14 names: ${ALLERGENS.join(', ')}</span><textarea id="d-alg" data-d="allergens" rows="2">${esc(d.allergens)}</textarea></label>
-    </div>
-    <section class="sec panel" style="display:grid;gap:12px">
-      <div class="sec-h" style="margin:0"><h3>Payment</h3><small>Shown on new orders</small></div>
+      ${cats.length > 1 ? `<div class="chips me-cats" role="group" aria-label="Category">${[['', 'All'], ...cats.map((c) => [c, c])].map(([v, l]) => `<button data-act="me-cat" data-v="${esc(v)}" aria-pressed="${cat === v}">${esc(l)}<small>${v ? d.menu.filter((m) => String(m.category || '').trim() === v).length : d.menu.length}</small></button>`).join('')}</div>` : ''}
+      <div class="me-list">${d.menu.map((m, i) => { const open = S.meDish === i, nm = String(m.name || '').trim(), bad = !nm || !(+m.price > 0);
+        return `<div class="edit-item dish-row ${open ? 'open' : ''} ${bad ? 'bad' : ''} ${m.available ? '' : 'off'}" data-i="${i}" ${show(m) || open ? '' : 'hidden'}>
+          <div class="dr-row">
+            <button type="button" class="dr-main" data-act="me-dish" data-i="${i}" aria-expanded="${open}">${thumb(m)}<span class="dr-txt"><b class="dr-name">${esc(nm || 'Unnamed dish')}</b><small><span class="dr-price">${+m.price > 0 ? money(m.price) : 'No price'}</span>${m.freeze !== false && hasFrozenPrice(m) && +m.frozenPrice !== +m.price ? ` · ❄ ${money(m.frozenPrice)}` : ''}${m.category ? ' · ' + esc(m.category) : ''}</small>
+              <span class="dr-badges">${m.freeze !== false ? '<i>❄ can freeze</i>' : ''}${m.note ? '<i>note</i>' : ''}${!m.photo ? '<i class="warn">no photo</i>' : ''}${bad ? '<i class="err">needs ' + (!nm ? 'a name' : 'a price') + '</i>' : ''}</span></span></button>
+            <label class="me-switch sm" title="On sale this batch"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span class="sr">On sale</span></label>
+          </div>
+          ${open ? dishEditor(m, i, cats) : ''}
+        </div>`; }).join('')}</div>
+      ${q || cat ? `<p class="hint">${d.menu.filter(show).length} of ${d.menu.length} shown. <button type="button" class="linkish" data-act="me-cat" data-v="" data-clear="1">Show all</button></p>` : ''}
+      <div class="menu-io"><button class="btn small ghost" data-act="menu-export">Export to Excel</button><label class="btn small ghost">Import from Excel<input class="sr" type="file" accept=".csv,text/csv" id="menu-import"></label><span class="hint">Export, edit in Excel, save as CSV, import. Nothing goes live until you save.</span></div>`)}
+    ${meSec('pickups', '📍', 'Pick-up points', pickNames.length ? esc(pickNames.join(' · ')) : 'None yet', `
+      <div class="pk-rows">${picks.map((r, i) => `<div class="pk-row"><label class="f">Place<input type="text" data-pk="${i}" data-pf="label" value="${esc(r.label)}" placeholder="e.g. UCL"></label><label class="f">Day and time<input type="text" data-pk="${i}" data-pf="when" value="${esc(r.when)}" placeholder="e.g. Thu 5 Nov, 3–4 pm"></label><button type="button" class="pk-x" data-act="pk-del" data-i="${i}" aria-label="Remove ${esc(r.label || 'this pick-up point')}">✕</button></div>`).join('')}</div>
+      <button type="button" class="btn small ghost" data-act="pk-add">+ Add pick-up point</button>
+      <p class="hint" style="margin:0">Customers pick one at checkout. Renaming a place doesn’t change orders already placed.</p>`)}
+    ${meSec('deal', '🎁', 'Deal & Joy Card', esc(`${+d.off && +d.minItems ? `${money(d.off)} off every ${d.minItems}` : 'No deal'} · ${d.stamps} stamps = ${d.rewardLabel || 'a reward'}`), `
+      <div class="grid2">
+        <label class="f">Deal: every N items <span class="h">0 = no deal</span><input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
+        <label class="f">Deal: £ off each time<input type="number" min="0" step="0.5" id="d-off" data-d="off" value="${esc(d.off)}"></label>
+        <label class="f">Stamps for a reward <span class="h">One stamp per collected order</span><input type="number" min="2" max="12" id="d-stamps" data-d="stamps" value="${esc(d.stamps)}"></label>
+        <label class="f">The reward<input type="text" id="d-reward" data-d="rewardLabel" value="${esc(d.rewardLabel)}" placeholder="e.g. a free portion (up to £8)"></label>
+      </div>`)}
+    ${meSec('postage', '📦', 'Postage', d.postOn ? esc(`On · ${money(d.postNormal)} / ${money(d.postMedium)} / ${money(d.postLarge)}`) : 'Off', `
+      ${sw('d-post', 'postOn', d.postOn, '<b>Offer postage</b><small>Customers can choose Post at checkout</small>')}
+      <p class="hint" style="margin:0">Customers pay the normal box. On a posted order you can switch it to medium, large or a custom amount; the total follows.</p>
+      <div class="grid3">
+        <label class="f">Normal box (£)<input type="number" min="0" step="0.1" id="d-pnormal" data-d="postNormal" value="${esc(d.postNormal)}"></label>
+        <label class="f">Medium box (£)<input type="number" min="0" step="0.1" id="d-pmedium" data-d="postMedium" value="${esc(d.postMedium)}"></label>
+        <label class="f">Large box (£)<input type="number" min="0" step="0.1" id="d-plarge" data-d="postLarge" value="${esc(d.postLarge)}"></label>
+      </div>
+      <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Evri, insulated box, sent on pick-up day." maxlength="200"></label>`)}
+    ${meSec('payment', '💷', 'Payment', d.payAcc ? esc(`Bank ••${String(d.payAcc).slice(-4)}${d.payLink ? ' · ' + (d.payLinkLabel || 'link') : ''}`) : d.payLink ? esc(d.payLinkLabel || 'Payment link') : 'Not set up', `
       <div class="grid2">
         <label class="f">Account name<input type="text" id="d-pname" data-d="payName" value="${esc(d.payName)}"></label>
-        <div class="grid2">
-          <label class="f">Sort code<input type="text" id="d-psort" data-d="paySort" value="${esc(d.paySort)}" placeholder="00-00-00" inputmode="numeric"></label>
-          <label class="f">Account number<input type="text" id="d-pacc" data-d="payAcc" value="${esc(d.payAcc)}" inputmode="numeric"></label>
-        </div>
-        <label class="f">Payment link <span class="h">Optional: your Revolut Business payment link, or Monzo/PayPal (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://revolut.me/…"></label>
+        <label class="f">Sort code<input type="text" id="d-psort" data-d="paySort" value="${esc(d.paySort)}" placeholder="00-00-00" inputmode="numeric"></label>
+        <label class="f">Account number<input type="text" id="d-pacc" data-d="payAcc" value="${esc(d.payAcc)}" inputmode="numeric"></label>
+        <label class="f">Payment link <span class="h">Optional: Revolut, Monzo or PayPal (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://revolut.me/…"></label>
         <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Revolut"></label>
-      </div>
-      <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
-    </section>
-    <section class="sec panel" style="display:grid;gap:12px">
-      <div class="sec-h" style="margin:0"><h3>Postage</h3><label class="check"><input type="checkbox" id="d-post" data-d="postOn" ${d.postOn ? 'checked' : ''}><span><b>Offer postage</b></span></label></div>
-      <p class="hint" style="margin:0">Customers pay the normal box at checkout. On a posted order you can switch it to medium, large or a custom amount; the total follows.</p>
-      <div class="grid3">
-        <label class="f">Normal box (£)<input type="number" min="0" step="0.5" id="d-pnormal" data-d="postNormal" value="${esc(d.postNormal)}"></label>
-        <label class="f">Medium box (£)<input type="number" min="0" step="0.5" id="d-pmedium" data-d="postMedium" value="${esc(d.postMedium)}"></label>
-        <label class="f">Large box (£)<input type="number" min="0" step="0.5" id="d-plarge" data-d="postLarge" value="${esc(d.postLarge)}"></label>
-      </div>
-      <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Evri, insulated box, sent on pick-up day." maxlength="200"></label>
-    </section>
-    <section class="sec panel" style="display:grid;gap:12px">
-      <div class="sec-h" style="margin:0"><h3>Message templates</h3><small>Empty = our default</small></div>
-      <p class="hint" style="margin:0">Fill-ins: {name} {code} {items} {total} {discount} {postage} {adjust} {pickup} {address} {where} {pay} {date} {special_request}. You can still edit each message before sending.</p>
-      ${[['tplInvoice', 'invoice'], ['tplConfirm', 'confirm'], ['tplReady', 'ready'], ['tplPosted', 'posted'], ['tplThanks', 'thanks']].map(([f, k]) => `<label class="f">${TPL[k][0]}<textarea id="d-${f}" data-d="${f}" rows="4" placeholder="${esc(TPL[k][1])}">${esc(d[f] || '')}</textarea></label>`).join('')}
-    </section>
-    <section class="sec panel">
-      <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
-      <div class="menu-io"><button class="btn small ghost" data-act="menu-export">Export to Excel</button><label class="btn small ghost">Import from Excel<input class="sr" type="file" accept=".csv,text/csv" id="menu-import"></label><span class="hint">Export, edit in Excel, save as CSV, import. Nothing goes live until you save.</span></div>
-      ${d.menu.map((m, i) => `<div class="edit-item">
-        <div style="display:grid;gap:6px;justify-items:center">${thumb(m)}<label class="hint" style="cursor:pointer;text-decoration:underline">Photo<input class="sr" type="file" accept="image/*" id="ph-${i}" data-photo="${i}"></label></div>
-        <div style="display:grid;gap:8px;min-width:0">
-          <div class="fields">
-            <input type="text" id="m-name-${i}" data-m="${i}" data-k="name" value="${esc(m.name)}" placeholder="Dish name" aria-label="Dish name">
-            <input type="number" step="0.5" min="0" id="m-price-${i}" data-m="${i}" data-k="price" value="${esc(m.price)}" aria-label="Price in pounds">
-            <input type="text" id="m-unit-${i}" data-m="${i}" data-k="unit" value="${esc(m.unit || '')}" placeholder="Unit, e.g. /pack" aria-label="Unit">
-          </div>
-          <div class="fields">
-            <input type="text" id="m-desc-${i}" data-m="${i}" data-k="desc" value="${esc(m.desc || '')}" placeholder="What's in it" aria-label="Description" style="grid-column:span 2">
-            <input type="text" id="m-cat-${i}" data-m="${i}" data-k="category" value="${esc(m.category || '')}" placeholder="Category" aria-label="Category">
-          </div>
-          <input type="text" id="m-note-${i}" data-m="${i}" data-k="note" value="${esc(m.note || '')}" placeholder="Special note, e.g. Keep frozen. Steam 10 min." aria-label="Special note" maxlength="140">
-          <input type="number" step="0.5" min="0" id="m-fprice-${i}" data-m="${i}" data-k="frozenPrice" value="${esc(m.frozenPrice ?? '')}" placeholder="Frozen price £ (empty = same price)" aria-label="Frozen price in pounds, empty for the same price">
-          <input type="text" id="m-prep-${i}" data-m="${i}" data-k="prep" value="${esc(m.prep || '')}" placeholder="Usual preparation: Fresh, Fried, Ready to eat…" aria-label="Usual preparation" maxlength="40">
-          <div class="row"><label class="check"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span>On sale this batch</span></label><label class="check"><input type="checkbox" id="m-fr-${i}" data-m="${i}" data-k="freeze" ${m.freeze !== false ? 'checked' : ''}><span>Can be ordered ❄ frozen</span></label><button class="btn small ghost" data-act="del-item" data-i="${i}">Remove</button></div>
-        </div>
-      </div>`).join('')}
-    </section>
+        <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
+      </div>`)}
+    ${meSec('allergens', '⚠️', 'Allergens', esc(String(d.allergens || '').split(',').filter((x) => x.trim()).length + ' listed · apply to every dish'), `
+      <label class="f">Allergens used in our kitchen <span class="h">Applies to every dish for now. Use the UK’s 14 names: ${ALLERGENS.join(', ')}</span><textarea id="d-alg" data-d="allergens" rows="2">${esc(d.allergens)}</textarea></label>`)}
+    ${meSec('vote', '🗳️', 'Cook next? choices', esc(String(d.wishlist || '').split(',').filter((x) => x.trim()).length + ' dishes to vote for'), `
+      <label class="f">Dishes customers can vote for <span class="h">Comma-separated</span><textarea id="d-wish" data-d="wishlist" rows="2">${esc(d.wishlist)}</textarea></label>`)}
+    ${meSec('templates', '💬', 'Message templates', tplN ? `${tplN} customised` : 'Using our defaults', `
+      <p class="hint" style="margin:0">Fill-ins: {name} {code} {items} {total} {discount} {postage} {adjust} {pickup} {address} {where} {pay} {date} {special_request}. Empty = our default. You can still edit each message before sending.</p>
+      ${[['tplInvoice', 'invoice'], ['tplConfirm', 'confirm'], ['tplReady', 'ready'], ['tplPosted', 'posted'], ['tplThanks', 'thanks']].map(([f, k]) => `<label class="f">${TPL[k][0]}<textarea id="d-${f}" data-d="${f}" rows="4" placeholder="${esc(TPL[k][1])}">${esc(d[f] || '')}</textarea></label>`).join('')}`)}
     <div class="row sec" style="justify-content:space-between">
       <button class="btn ghost" data-act="new-batch" ${S.busy ? 'disabled' : ''}>Start a new batch</button>
       <span class="hint">${isDirty() ? 'Save your changes with the bar at the bottom.' : 'Everything is saved.'}</span>
@@ -2351,7 +2425,7 @@
   }
   function draftToConfig(d, newBatch) {
     const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'p';
-    const pickups = d.pickups.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const [label, when] = s.split('|').map((x) => x.trim()); return { id: slug(label), label, when: when || '' }; });
+    const pickups = d.pickups.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const [label = '', when = ''] = s.split('|').map((x) => x.trim()); return { id: slug(label), label, when }; }).filter((p) => p.label);
     return {
       title: d.title.trim(), batchId: newBatch || !d.batchId ? 'b' + Date.now().toString(36) : d.batchId,
       open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
@@ -2633,8 +2707,18 @@
     else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
     else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
-    else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.draft.menu.at(-1)?.category || '', available: true }); keepDraft(); render(); setTimeout(() => { const f = document.getElementById(`m-name-${S.draft.menu.length - 1}`); if (f) { f.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); f.focus({ preventScroll: true }); } }, 50); }
-    else if (a === 'del-item') { S.draft.menu.splice(+b.dataset.i, 1); keepDraft(); render(); }
+    else if (a === 'me-sec') { const v = b.dataset.v, o = meOpen(); S.meOpen = o.includes(v) ? o.filter((x) => x !== v) : [...o, v]; store.set('suj.meOpen', JSON.stringify(S.meOpen)); render(); }
+    else if (a === 'me-dish') { const i = +b.dataset.i; S.meDish = S.meDish === i ? null : i; render(); if (S.meDish === i) setTimeout(() => document.querySelector(`#main .dish-row[data-i="${i}"]`)?.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }), 30); }
+    else if (a === 'me-cat') { S.meCat = b.dataset.v; if (b.dataset.clear) S.meQ = ''; render(); }
+    else if (a === 'me-move') { const i = +b.dataset.i, j = i + +b.dataset.v, mm = S.draft.menu; if (j < 0 || j >= mm.length) return; [mm[i], mm[j]] = [mm[j], mm[i]]; S.meDish = j; keepDraft(); render(); }
+    else if (a === 'me-dup') { const i = +b.dataset.i, src = S.draft.menu[i], cp = { ...src, name: (src.name || '').trim() + ' (copy)' }; delete cp.id; S.draft.menu.splice(i + 1, 0, cp); S.meDish = i + 1; keepDraft(); render(); setTimeout(() => { const f = document.getElementById(`m-name-${i + 1}`); f?.focus(); f?.select(); }, 50); toast('Duplicated. Rename it.'); }
+    else if (a === 'me-nophoto') { delete S.draft.menu[+b.dataset.i].photo; keepDraft(); render(); }
+    else if (a === 'me-fix') { if (b.dataset.i != null) { const i = +b.dataset.i; if (!meOpen().includes('menu')) S.meOpen.push('menu'); S.meDish = i; S.meQ = ''; S.meCat = ''; render(); setTimeout(() => { const el = document.querySelector(`#main .dish-row[data-i="${i}"]`); el?.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); document.getElementById(String(S.draft.menu[i].name || '').trim() ? `m-price-${i}` : `m-name-${i}`)?.focus({ preventScroll: true }); }, 60); }
+      else { const v = b.dataset.v; if (!meOpen().includes(v)) S.meOpen.push(v); render(); setTimeout(() => document.getElementById('me-' + v)?.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }), 30); } }
+    else if (a === 'pk-add') { const rows = pickRowsAll(S.draft).filter((r) => r.label || r.when); rows.push({ label: '', when: '' }); setPickRows(rows); keepDraft(); render(); setTimeout(() => document.querySelector(`[data-pk="${rows.length - 1}"][data-pf="label"]`)?.focus(), 30); }
+    else if (a === 'pk-del') { const rows = pickRowsAll(S.draft); rows.splice(+b.dataset.i, 1); setPickRows(rows); keepDraft(); render(); }
+    else if (a === 'add-item') { S.draft.menu.push({ name: '', desc: '', price: 0, unit: '', category: S.meCat || S.draft.menu.at(-1)?.category || '', available: true }); S.meDish = S.draft.menu.length - 1; S.meQ = ''; keepDraft(); render(); setTimeout(() => { const f = document.getElementById(`m-name-${S.draft.menu.length - 1}`); if (f) { f.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); f.focus({ preventScroll: true }); } }, 50); }
+    else if (a === 'del-item') { const i = +b.dataset.i, nm = String(S.draft.menu[i]?.name || '').trim(); if (nm && !confirm(`Remove ${nm} from the menu? Orders already placed keep it.`)) return; S.draft.menu.splice(i, 1); S.meDish = null; keepDraft(); render(); toast(nm ? `${nm} removed. Save to publish.` : 'Removed.'); }
     else if (a === 'reset-draft') { dropDraft(); render(); toast('Changes discarded.'); }
     else if (a === 'save-cfg' || a === 'new-batch') publishDraft(a === 'new-batch');
   });
@@ -2649,8 +2733,14 @@
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintDirty(); }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; keepForms(); paintDirty(); }
-    else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); }
-    else if (el.dataset.m && S.draft) { S.draft.menu[+el.dataset.m][el.dataset.k] = val; keepDraft(); paintDirty(); }
+    else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); if (el.type === 'checkbox') render(); else paintChecks(); }
+    else if (el.dataset.m && S.draft) {
+      const i = +el.dataset.m, m = S.draft.menu[i]; m[el.dataset.k] = val; keepDraft(); paintDirty();
+      if (el.type === 'checkbox') render();
+      else { const row = document.querySelector(`#main .dish-row[data-i="${i}"]`); if (row) { if (el.dataset.k === 'name') row.querySelector('.dr-name').textContent = String(val).trim() || 'Unnamed dish'; if (el.dataset.k === 'price') row.querySelector('.dr-price').textContent = +val > 0 ? money(val) : 'No price'; } paintChecks(); }
+    }
+    else if (el.dataset.pk != null && S.draft) { const rows = pickRowsAll(S.draft); rows[+el.dataset.pk][el.dataset.pf] = val; setPickRows(rows); keepDraft(); paintDirty(); paintChecks(); }
+    else if (el.dataset.meq) { S.meQ = val; const q = String(val).trim().toLowerCase(); document.querySelectorAll('#main .dish-row').forEach((r) => { const m = S.draft.menu[+r.dataset.i]; r.hidden = !!q && ![m.name, m.desc, m.category].some((v) => String(v || '').toLowerCase().includes(q)) && S.meDish !== +r.dataset.i; }); }
   });
   document.addEventListener('change', async (e) => {
     const el = e.target;

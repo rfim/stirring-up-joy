@@ -60,6 +60,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.click('[data-mg=close]');
   // Edit a template in Menu & batch, then the composer uses it
   await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(400);
+  await p.click('[data-act=me-sec][data-v=templates]');
   await p.fill('#d-tplReady', 'Oi {name}, {code} is waiting at {pickup}. Bring a bag!');
   await p.click('[data-act=form-save]'); await p.waitForTimeout(600);
   console.log('template saved:', await p.evaluate(() => window.__db.menu_config[0].data.templates.ready));

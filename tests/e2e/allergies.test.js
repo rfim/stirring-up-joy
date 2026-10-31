@@ -69,5 +69,6 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   await p.click('[data-act=view][data-v=kitchen]'); await p.click('#tabs [data-v=orders]'); await p.waitForTimeout(500);
   check((await p.$$('.alg-quote')).length > 0, 'kitchen order card highlights the allergies');
   await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(400);
+  await p.click('[data-act=me-sec][data-v=allergens]');
   check(/Peanuts/.test(await p.inputValue('#d-alg')), `kitchen allergen list prefilled: ${await p.inputValue('#d-alg')}`);
   console.log('errors', errs); await b.close(); })();
