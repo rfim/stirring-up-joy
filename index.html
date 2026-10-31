@@ -436,7 +436,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .pin-keys button:active { background: var(--butter); }
 @media (prefers-reduced-motion: no-preference) { .pin-dots.shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } } }
 @media (max-width: 899px) {
-  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; overflow: visible;
+  .tabs.admin { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9; margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible;
     padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(46, 28, 18, .08); }
   .tabs.admin button { position: relative; flex-direction: column; gap: 3px; border: 0; background: transparent; border-radius: 12px; padding: 6px 0 4px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
   .tabs.admin button[aria-selected="true"] { background: transparent; color: var(--sambal); }
@@ -1299,6 +1299,20 @@ input:disabled { opacity: .5; }
 .me-check li.mc-tip { color: var(--muted); }
 .me-check li .linkish { flex: none; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .me-body, .dish-ed { animation: none; } .me-chev, .me-switch .sw, .me-switch .sw::after { transition: none; } }
+
+/* ---------- Maheera tab: Maheera's mark with a warm glow; Maheera | Insights switch ---------- */
+.ti.mh-mark { color: #E0A526; filter: drop-shadow(0 0 3px rgba(224, 165, 38, .55)) drop-shadow(0 0 8px rgba(224, 165, 38, .35)); animation: mh-glow 3.2s ease-in-out infinite; }
+#tabs button[aria-selected="true"] .ti.mh-mark { color: #F0BE50; filter: drop-shadow(0 0 4px rgba(240, 190, 80, .8)) drop-shadow(0 0 12px rgba(224, 165, 38, .5)); }
+@keyframes mh-glow { 50% { opacity: .78; } }
+.mh-seg .ti { width: 18px; height: 18px; }
+.mh-seg button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .ti.mh-mark { animation: none; } }
+
+/* ---------- Joy Card: the last stamp is a surprise ---------- */
+.stamp.gift { display: grid; place-items: center; align-content: center; gap: 0; line-height: 1.1; }
+.stamp.gift span { font-size: 20px; }
+.stamp.gift small { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; font-weight: 800; }
+.ds.gift { font-size: 14px; }
 /* ===== Kitchen checkout and Customers (ux/kitchen-customers) ===== */
 .cust-odd { display: block; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--sambal) 12%, var(--card)); color: var(--ink); font-size: 13px; font-weight: 700; }
 .cust-like { display: grid; gap: 6px; font-size: 13px; }
