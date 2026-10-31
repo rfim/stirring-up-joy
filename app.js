@@ -27,7 +27,7 @@
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null,
-    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '' }, prefilled: false, linkSent: '',
+    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
@@ -477,7 +477,7 @@
       if (u.email === KITCHEN_EMAIL) { S.customers = S.customers.filter((c) => c.id !== u.id); continue; }
       let c = S.customers.find((x) => x.id === u.id);
       if (!c) { c = toCustomer({ id: u.id, name: '', phone: '', hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 }, [], []); S.customers.push(c); }
-      c.email = u.email; c.joinedAt = u.joined_at; c.lastSeen = u.last_sign_in_at;
+      c.email = isGuestEmail(u.email) ? '' : u.email; c.joinedAt = u.joined_at; c.lastSeen = u.last_sign_in_at;
     }
     S.custLoaded = true;
   }
@@ -959,6 +959,38 @@
     <section class="sec">${buddy(...joyTip(t))}</section>`;
   }
   function thumb(m) { return m.photo ? `<img class="thumb" src="${esc(m.photo)}" alt="" decoding="sync">` : `<div class="thumb" aria-hidden="true">${initial(m.name)}</div>`; }
+  // ---------- the kitchen takes an order for a customer (phone, stall, WhatsApp) ----------
+  // Their number finds their Joy Card, or the server starts one, so the stamp is theirs, not the kitchen's.
+  const phoneKey = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
+  const forCustomer = () => kitchenOpen() && (S.form.forWho !== 'me' || S.authUser?.email === KITCHEN_EMAIL);
+  const isGuestEmail = (e) => /@members\.stirringupjoy\.app$/i.test(e || '');
+  function matchMember() {
+    const f = S.form, em = (f.cEmail || '').trim().toLowerCase(), ph = phoneKey(f.cPhone);
+    return (S.customers || []).find((c) => (em && (c.email || '').toLowerCase() === em) || (ph.length >= 8 && phoneKey(c.phone) === ph)) || null;
+  }
+  function memberMatch() {
+    const m = matchMember(), ph = phoneKey(S.form.cPhone);
+    if (m) {
+      const cc = card(m);
+      return `<div class="cust-hit"><b>Joy Card found: ${esc(m.name || m.email || 'member')}</b><span>${cc.onCard} of ${need()} stamps${cc.ready ? ' · reward ready' : ''}. This order’s stamp goes on their card.</span>
+        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
+    }
+    if (ph.length >= 8) return `<div class="cust-hit new"><b>New member</b><span>We’ll start a Joy Card for them. The stamp lands when they collect.</span></div>`;
+    return `<p class="hint" style="margin:0">Their number finds their Joy Card, or starts one.</p>`;
+  }
+  function custFields() {
+    const f = S.form;
+    return `<div class="grid2">
+        <label class="f">Customer name<input type="text" id="f-cname" data-f="cName" value="${esc(f.cName)}" autocomplete="off" maxlength="80"></label>
+        <label class="f">Their WhatsApp number<input type="tel" id="f-cphone" data-f="cPhone" value="${esc(f.cPhone)}" placeholder="+44 7…" autocomplete="off" maxlength="30"></label>
+      </div>
+      <label class="f">Their email <span class="h">Optional. Lets them sign in later with “Forgot PIN” and see their card.</span><input type="email" id="f-cemail" data-f="cEmail" value="${esc(f.cEmail)}" autocomplete="off" maxlength="120"></label>
+      <div id="cust-match">${memberMatch()}</div>
+      <div class="alg-warn"><b>Ask about allergies</b>
+        <label class="f" style="margin:0">Allergies <span class="h">Leave empty if none.</span><input type="text" id="f-calg" data-f="cAlg" value="${esc(f.cAlg)}" placeholder="e.g. peanuts, sesame" maxlength="120"></label>
+        <label class="check"><input type="checkbox" id="f-calgasked" data-f="cAlgAsked" ${f.cAlgAsked ? 'checked' : ''}><span>I asked them about allergies.</span></label></div>`;
+  }
+
   function orderPage() {
     const c = cfg(), open = isOpen();
     if (S.lastOrder) return confirmation(S.lastOrder);
@@ -1018,33 +1050,34 @@
       </section>`).join('')}
     </div>
     <aside class="sec checkout-col" id="checkout">
-      <div class="sec-h"><h3>Your order</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
+      <div class="sec-h"><h3>${forCustomer() ? 'Their order' : 'Your order'}</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
       ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your bag yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
+        ${kitchenOpen() && S.authUser?.email !== KITCHEN_EMAIL ? `<div class="seg mini" role="group" aria-label="Who is this order for?"><button data-act="forwho" data-v="customer" aria-pressed="${forCustomer()}">For a customer</button><button data-act="forwho" data-v="me" aria-pressed="${!forCustomer()}">For me</button></div>` : ''}
         ${dealMeter(t)}
         <div class="sum">
           ${lines.map((l) => `<div><span>${l.qty}× ${esc(l.name)}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${+d.minItems}+ items)</span><span>−${money(t.discount)}</span></div>` : (+d.off && +d.minItems && t.qty < +d.minItems ? `<div class="hint"><span>Add ${+d.minItems - t.qty} more item${+d.minItems - t.qty > 1 ? 's' : ''} to get ${money(d.off)} off</span></div>` : '')}
           <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
-        <div class="grid2">
+        ${forCustomer() ? custFields() : `<div class="grid2">
           <label class="f">Your name<input type="text" id="f-name" data-f="name" value="${esc(S.form.name)}" autocomplete="name" maxlength="80"></label>
           <label class="f">WhatsApp number<input type="tel" id="f-phone" data-f="phone" value="${esc(S.form.phone)}" placeholder="+44 7…" autocomplete="tel" maxlength="30"></label>
-        </div>
+        </div>`}
         <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px">
           <legend style="font-size:13px;font-weight:600;margin-bottom:6px">Pick-up point</legend>
           <div class="pickups">
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
           </div>
         </fieldset>
-        ${allergyNudge()}
-        ${dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
+        ${forCustomer() ? '' : allergyNudge()}
+        ${!forCustomer() && dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
           <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''}><span>I understand. Please tell the kitchen.</span></label></div>` : ''}
         <label class="f">Note for the kitchen <span class="h">Extra sambal, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
-        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
+        ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
         <div class="row" style="justify-content:space-between">
-          <span class="hint">You pay once we confirm on WhatsApp. No rush.</span>
-          <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : 'Place pre-order · ' + money(t.total)}</button>
+          <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
+          <button class="btn" data-act="place" ${!open || S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : (forCustomer() ? 'Place their order · ' : 'Place pre-order · ') + money(t.total)}</button>
         </div>
       </div>`}
     </aside>
@@ -1789,6 +1822,7 @@
   async function placeOrder() {
     const lines = cartLines(), t = totals(lines), f = S.form;
     if (!t.qty) return toast('Add at least one dish.');
+    if (forCustomer()) return placeKitchenOrder(lines);
     if (!f.name.trim()) { toast('Add your name so we know whose bag it is.'); return document.getElementById('f-name')?.focus(); }
     if (f.phone.replace(/\D/g, '').length < 8) { toast('Add a WhatsApp number we can confirm on.'); return document.getElementById('f-phone')?.focus(); }
     if (!(cfg().pickups || []).some((x) => x.id === f.pickup)) return toast('Choose a pick-up point.');
@@ -1805,6 +1839,28 @@
   }
 
 
+
+  async function placeKitchenOrder(lines) {
+    const f = S.form, name = f.cName.trim(), phone = f.cPhone.trim(), email = f.cEmail.trim();
+    const focus = (id) => document.getElementById(id)?.focus();
+    if (!name) { toast('Add their name so we know whose bag it is.'); return focus('f-cname'); }
+    if (phoneKey(phone).length < 8) { toast('Add their WhatsApp number. It’s how we find their Joy Card.'); return focus('f-cphone'); }
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast('That email doesn’t look right. Leave it empty if they’d rather not.'); return focus('f-cemail'); }
+    if (!(cfg().pickups || []).some((x) => x.id === f.pickup)) return toast('Choose a pick-up point.');
+    if (!f.cAlgAsked) { toast('Ask them about allergies, then tick the box.'); return focus('f-calgasked'); }
+    const m = matchMember();
+    await run(async () => {
+      const res = must(await S.sb.functions.invoke('kitchen-order', { body: {
+        name, phone, email, pickup_id: f.pickup, lines: lines.map((l) => ({ id: l.id, qty: l.qty })),
+        note: [f.cAlg.trim() ? 'ALLERGIES: ' + f.cAlg.trim() : '', f.note.trim()].filter(Boolean).join('\n').slice(0, 600),
+        use_reward: !!(f.cReward && m && card(m).ready),
+      } }));
+      if (res?.result !== 'ok') throw new Error(res?.message || 'Couldn’t save');
+      S.cart = {}; Object.assign(S.form, { note: '', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false });
+      await loadAdmin();
+      toast(`${res.order.code} in for ${name}. ${res.member.created ? 'New Joy Card started.' : 'Stamp goes on their card at pick-up.'}`);
+    });
+  }
 
   async function passwordSubmit() {
     const email = S.form.email.trim(), pw = S.form.pw || '';
@@ -1908,6 +1964,7 @@
     else if (a === 'goto-checkout' && S.tab !== 'order') { S.tab = 'order'; render(); setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0); }
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
+    else if (a === 'forwho') { S.form.forWho = b.dataset.v; render(); }
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
     else if (a === 'member-open') { S.member = b.dataset.id; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
@@ -1990,7 +2047,7 @@
   document.addEventListener('input', (e) => {
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
-    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); }
+    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (el.dataset.f === 'cPhone' || el.dataset.f === 'cEmail') { const mm = document.getElementById('cust-match'); if (mm) mm.innerHTML = memberMatch(); } }
     else if (el.dataset.mem) { S.memQ = val; render(); }
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintDirty(); }

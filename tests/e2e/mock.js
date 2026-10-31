@@ -69,6 +69,18 @@
       resetPasswordForEmail: async () => ({ data: {}, error: null }),
       updateUser: async ({ password, data }) => { window.__pw = password; return { data: { user: { id: UID, email: role + '@example.com', user_metadata: data } }, error: null }; },
     },
+    functions: { invoke: async (name, { body }) => {
+      if (name !== 'kitchen-order') return { data: null, error: { message: 'Function not found' } };
+      window.__korders = (window.__korders || []).concat(body);
+      const key = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
+      let m = db.profiles.find((p) => key(p.phone) === key(body.phone)), created = false;
+      if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 }; db.profiles.push(m); created = true; }
+      const cfg = db.menu_config[0].data, lines = body.lines.map((l) => { const x = cfg.menu.find((y) => y.id === l.id); return { id: x.id, name: x.name, price: x.price, qty: l.qty }; });
+      const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), p = cfg.pickups.find((x) => x.id === body.pickup_id);
+      const order = { id: 'o' + Date.now(), user_id: m.id, placed_by: 'admin-1', code: 'SUJ-KTCH1', batch: cfg.batchId, batch_title: cfg.title, lines, subtotal: sub, discount: 0, total: sub, pickup_id: body.pickup_id, pickup: p.label + ' · ' + p.when, name: body.name, note: body.note, use_reward: body.use_reward, status: 'new', created_at: new Date().toISOString() };
+      db.orders.push(order);
+      return { data: { result: 'ok', order, member: { id: m.id, created } }, error: null };
+    } },
     channel() { const c = { on() { return c; }, subscribe() { return c; } }; return c; },
     storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },
   }) };
