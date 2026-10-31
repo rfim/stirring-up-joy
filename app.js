@@ -21,7 +21,8 @@
     insights: svg('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 6"/>'),
     members: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/>'),
     menu: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
-    maheera: svg('<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/><path d="M4 20h16"/>'),
+    // Maheera's own mark (small size, from vendor/maheera-panel.js), filled, with a soft glow (.mh-glow in index.html).
+    maheera: `<svg class="ti mh-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path class="mh-mark-shape" fill="currentColor" fill-rule="evenodd" d="M49.31 95.46C49.11 95.31 46.80 93.02 44.19 90.39C41.58 87.76 38.77 84.95 37.95 84.14C35.94 82.18 35.94 82.18 35.14 81.23C33.41 79.19 33.11 78.65 32.51 76.56C32.04 74.94 32.03 73.52 32.47 71.82C32.88 70.23 33.46 69.22 34.98 67.43C35.94 66.29 35.94 66.15 34.89 65.10C33.85 64.06 33.71 64.06 32.57 65.02C30.78 66.54 29.77 67.12 28.18 67.53C26.48 67.97 25.06 67.96 23.44 67.49C21.35 66.89 20.81 66.59 18.77 64.86C17.82 64.06 17.82 64.05 15.86 62.05C15.06 61.23 12.22 58.40 9.56 55.75C4.50 50.72 4.25 50.44 4.25 50.00C4.25 49.56 4.50 49.28 9.56 44.25C12.22 41.60 15.06 38.77 15.86 37.95C17.82 35.95 17.82 35.94 18.77 35.14C20.81 33.41 21.35 33.11 23.44 32.51C25.06 32.04 26.48 32.03 28.18 32.47C29.77 32.88 30.78 33.46 32.57 34.98C33.71 35.94 33.85 35.94 34.90 34.89C35.94 33.85 35.94 33.71 34.98 32.57C33.46 30.78 32.88 29.77 32.47 28.18C32.03 26.48 32.04 25.06 32.51 23.44C33.11 21.35 33.41 20.81 35.14 18.77C35.94 17.82 35.95 17.82 37.95 15.86C38.77 15.06 41.60 12.22 44.25 9.56C49.28 4.50 49.56 4.25 50.00 4.25C50.44 4.25 50.72 4.50 55.75 9.56C58.40 12.22 61.23 15.06 62.05 15.86C64.05 17.82 64.06 17.82 64.86 18.77C66.59 20.81 66.89 21.35 67.49 23.44C67.96 25.06 67.97 26.48 67.53 28.18C67.12 29.77 66.54 30.78 65.02 32.57C64.06 33.71 64.06 33.85 65.10 34.89C66.15 35.94 66.29 35.94 67.43 34.98C69.22 33.46 70.23 32.88 71.82 32.47C73.52 32.03 74.94 32.04 76.56 32.51C78.65 33.11 79.19 33.41 81.23 35.14C82.18 35.94 82.18 35.95 84.14 37.95C84.94 38.77 87.78 41.60 90.44 44.25C95.50 49.28 95.75 49.56 95.75 50.00C95.75 50.44 95.50 50.72 90.44 55.75C87.78 58.40 84.94 61.23 84.14 62.05C82.18 64.05 82.18 64.06 81.23 64.86C79.19 66.59 78.65 66.89 76.56 67.49C74.94 67.96 73.52 67.97 71.82 67.53C70.23 67.12 69.22 66.54 67.43 65.02C66.29 64.06 66.15 64.06 65.11 65.10C64.06 66.15 64.06 66.29 65.02 67.43C66.54 69.22 67.12 70.23 67.53 71.82C67.97 73.52 67.96 74.94 67.49 76.56C66.89 78.65 66.59 79.19 64.86 81.23C64.06 82.18 64.05 82.18 62.05 84.14C61.23 84.94 58.40 87.78 55.75 90.44C53.10 93.10 50.79 95.38 50.61 95.51C50.17 95.82 49.78 95.80 49.31 95.46ZM16.82 82.80C17.08 82.32 17.43 81.77 17.59 81.56C17.76 81.36 18.22 80.74 18.62 80.19C19.71 78.68 21.30 76.91 23.54 74.70C26.59 71.69 27.12 71.38 27.85 72.16C28.58 72.95 28.31 73.41 25.30 76.46C23.09 78.70 21.32 80.29 19.81 81.38C19.26 81.78 18.64 82.24 18.44 82.41C18.23 82.57 17.68 82.92 17.20 83.18L16.35 83.65L16.82 82.80ZM82.74 83.15C82.29 82.90 81.76 82.56 81.55 82.40C81.35 82.24 80.74 81.79 80.19 81.38C78.68 80.28 76.90 78.69 74.70 76.46C71.69 73.41 71.38 72.88 72.16 72.15C72.95 71.42 73.41 71.69 76.46 74.70C78.70 76.91 80.29 78.68 81.38 80.19C81.78 80.74 82.24 81.36 82.41 81.56C82.69 81.91 83.68 83.63 83.60 83.62C83.58 83.62 83.19 83.41 82.74 83.15ZM53.50 63.96C58.82 62.56 62.85 58.41 64.08 53.06C64.41 51.65 64.41 48.35 64.08 46.94C62.82 41.46 58.54 37.18 53.06 35.92C51.65 35.59 48.35 35.59 46.94 35.92C41.46 37.18 37.18 41.46 35.92 46.94C35.59 48.35 35.59 51.65 35.92 53.06C36.76 56.71 39.00 59.95 42.11 62.01C43.87 63.18 45.61 63.84 48.12 64.30C48.30 64.33 49.31 64.34 50.38 64.32C51.96 64.28 52.53 64.22 53.50 63.96ZM48.29 59.62C46.44 59.29 44.12 58.02 42.90 56.69C41.98 55.68 41.20 54.35 40.73 53.00C40.34 51.87 40.32 51.72 40.32 50.00C40.32 48.28 40.34 48.13 40.73 47.00C41.77 43.97 43.97 41.76 46.96 40.74C48.13 40.34 48.27 40.32 50.00 40.32C51.73 40.32 51.87 40.34 53.04 40.74C56.03 41.76 58.23 43.97 59.27 47.00C59.66 48.13 59.68 48.28 59.68 50.00C59.68 51.72 59.66 51.87 59.27 53.00C57.89 57.00 54.47 59.57 50.38 59.69C49.58 59.72 48.65 59.69 48.29 59.62ZM26.18 27.76C24.49 26.46 20.10 21.85 18.62 19.81C18.22 19.26 17.76 18.64 17.59 18.44C17.43 18.23 17.08 17.68 16.82 17.20L16.35 16.35L17.20 16.82C17.68 17.08 18.23 17.43 18.44 17.59C18.64 17.76 19.26 18.22 19.81 18.62C21.32 19.71 23.09 21.30 25.30 23.54C28.31 26.60 28.62 27.12 27.83 27.86C27.33 28.33 26.89 28.31 26.18 27.76ZM72.62 28.16C72.28 28.03 71.89 27.60 71.81 27.24C71.70 26.74 72.29 25.99 74.70 23.54C76.91 21.30 78.68 19.71 80.19 18.62C80.74 18.22 81.36 17.76 81.56 17.59C81.77 17.43 82.32 17.08 82.80 16.82L83.65 16.35L83.18 17.20C82.92 17.68 82.57 18.23 82.41 18.44C82.24 18.64 81.78 19.26 81.38 19.81C79.36 22.60 73.69 28.28 72.97 28.24C72.89 28.23 72.73 28.20 72.62 28.16Z"/></svg>`,
   };
   const AREAS = ['Central London', 'North London', 'East London', 'South London', 'West London', 'Outside London'];
   const S = {
@@ -560,7 +561,7 @@
     const k = card(S.me), n = need();
     const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
     const name = S.me?.name || S.authUser.user_metadata?.name || '';
-    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift">FREE</span>` : `<span class="ds"></span>`).join('');
+    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift" title="Surprise">🎁</span>` : `<span class="ds"></span>`).join('');
     el.innerHTML = `<div class="dr-scrim" data-act="drawer-close"></div>
     <aside class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title">
       <div class="dr-head">
@@ -572,7 +573,7 @@
         <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
         <button class="dr-share" data-act="share" data-k="joy">Share my Joy Card</button>
         <div class="dr-stamps" style="--n:${n}">${stamps}</div>
-        <small>${k.ready ? `Reward ready: ${esc(cfg().reward?.label || 'a free item')}` : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}`}</small>
+        <small>${k.ready ? 'Surprise! 🎁 Your reward is ready.' : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a surprise')}`}</small>
       </section>
       <section class="dr-sec">
         <div class="dr-h"><b>My orders</b><button class="linkish" data-act="tab" data-v="mine">See all</button></div>
@@ -597,7 +598,7 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Customers'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
+      ? [['maheera', 'Maheera & insights'], ['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['members', 'Customers'], ['menu', 'Menu & batch']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
@@ -608,7 +609,7 @@
     const fab = `<span class="fab ${isOpen() ? 'live' : ''} ${bump ? 'bump' : ''}" aria-hidden="true"><svg viewBox="0 0 48 48" class="fab-bowl"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="currentColor"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg>${qty ? `<b class="fab-n">${qty}</b>` : ''}</span>`;
     $('#tabs').innerHTML = S.noConfig ? '' : tabs.map(([id, label, n]) => {
       const isFab = S.view !== 'kitchen' && id === 'order';
-      return `<button role="tab" class="${isFab ? 'tab-order' : ''}" data-act="tab" data-v="${id}" aria-selected="${S[key] === id}"${isFab && qty ? ` aria-label="Order, ${qty} in cart"` : ''}>${isFab ? `<span class="fab-wrap">${ICONS.order}${fab}</span>` : (S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${isFab ? 'Order' : short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`;
+      return `<button role="tab" class="${isFab ? 'tab-order' : ''}" data-act="tab" data-v="${id}" aria-selected="${S[key] === id || (id === 'maheera' && S[key] === 'insights')}"${isFab && qty ? ` aria-label="Order, ${qty} in cart"` : ''}>${isFab ? `<span class="fab-wrap">${ICONS.order}${fab}</span>` : (S.view === 'kitchen' ? KICONS : ICONS)[id] || ''}<span class="tl"><span class="long">${label}</span><span class="short">${isFab ? 'Order' : short[id] || label}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`;
     }).join('');
   }
   function renderWelcome() {
@@ -621,7 +622,7 @@
     const slides = [
       ['happy', 'Halo! I’m Joy.', `We cook Indonesian home food in London, in small batches. Pre-order before the batch closes and we’ll cook it fresh. No freezer, no fuss.`],
       ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` ${dealText()}.` : ''}`],
-      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
+      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a surprise')}.`],
     ];
     const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
     el.innerHTML = `<div class="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
@@ -1029,7 +1030,7 @@
     if (m) {
       const cc = card(m);
       return `<div class="cust-hit"><b>${S.form.cId ? 'Customer' : 'Joy Card found'}: ${esc(m.name || m.email || 'member')}</b>${S.form.cId ? '<button type="button" class="linkish" data-act="cust-clear">Not them? Change</button>' : ''}<span>${cc.onCard} of ${need()} stamps${cc.ready ? ' · reward ready' : ''}. This order’s stamp goes on their card.</span>
-        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
+        ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a surprise')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
     }
     if (ph.length >= 8) return `<div class="cust-hit new"><b>New member</b><span>We’ll start a Joy Card for them. The stamp lands when they collect.</span></div>`;
     return `<p class="hint" style="margin:0">Their number finds their Joy Card, or starts one.</p>`;
@@ -1235,7 +1236,7 @@
         ${!forCustomer() && dietWarn() ? `<div class="alg-warn" role="alert"><b>Please read</b><span>${dietHits().length ? `${esc(listText(dietHits()))} ${dietHits().length > 1 ? 'are' : 'is'} used in our kitchen and every dish may contain ${dietHits().length > 1 ? 'them' : 'it'}. We can’t promise any dish is free of ${dietHits().length > 1 ? 'them' : 'it'}.` : ''}${dietOther() ? ` We’ll check “${esc(dietOther())}” with the kitchen before confirming.` : ''}</span>
           <label class="check"><input type="checkbox" id="f-algok" data-f="algOk" ${S.form.algOk ? 'checked' : ''} aria-describedby="err-f-algok"><span>I understand. Please tell the kitchen.</span></label>${ferr('f-algok', probs)}</div>` : ''}
         <label class="f">Special requests <span class="h">Extra sambal, no chilli, a plea for more krupuk…</span><textarea id="f-note" data-f="note" maxlength="500">${esc(S.form.note)}</textarea></label>
-        ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a free item')}. We take it off when you pick up.</small></span></label>` : ''}
+        ${cc.ready && !forCustomer() ? `<label class="check"><input type="checkbox" id="f-reward" data-f="useReward" ${S.form.useReward ? 'checked' : ''}><span><b>Use my Joy Card reward</b><br><small class="hint">A surprise from the kitchen. We sort it when you pick up.</small></span></label>` : ''}
         ${S.orderErr && !forCustomer() ? `<div class="order-err" role="alert"><b>${esc(S.orderErr[0])}</b><span>${esc(S.orderErr[1])}</span></div>` : ''}
         <div class="row" style="justify-content:space-between">
           <span class="hint">${forCustomer() ? 'Goes straight into Orders as new. Confirm payment there.' : !open ? 'This batch has closed, so ordering is off. Your bag stays here.' : 'You pay once we confirm on WhatsApp. No rush.'}</span>
@@ -1403,8 +1404,8 @@
     const n = need();
     if (!S.authUser) return `
     <section class="joy" aria-label="Joy Card">
-      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a free item')}</div></div><div class="no">STIRRING UP JOY</div></div>
-      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
+      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a surprise')}</div></div><div class="no">STIRRING UP JOY</div></div>
+      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
     </section>
     <section class="sec">${signIn('Sign in to see your Joy Card')}</section>`;
     if (!S.meLoaded) return skeleton();
@@ -1418,12 +1419,12 @@
         <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
       </div>
       <div class="stamps" style="--n:${Math.min(n, 8)}">
-        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift">FREE</div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}
       </div>
       <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
-      ${c.ready ? `<div class="ready">Reward ready: ${esc(cfg().reward?.label || 'a free item')}. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
+      ${c.ready ? `<div class="ready">Surprise! 🎁 Your reward is ready. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
     </section>
-    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a free item')}.`) : c.ready ? buddy('cheer', `Your free portion is ready! Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a free item')}.`)}</section>
+    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a surprise')}.`) : c.ready ? buddy('cheer', `Surprise! Something from the kitchen is waiting for you. Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a surprise')}.`)}</section>
     <section class="sec" id="orders">
       <div class="sec-h"><h3>My orders</h3>${orders.length ? `<small>${orders.length} in total</small>` : ''}</div>
       ${myOrders()}
@@ -1431,7 +1432,7 @@
     <details class="sec panel how">
       <summary>How the Joy Card works</summary>
       <div>One collected pre-order, one stamp. It appears once we’ve handed your bag over.</div>
-      <div>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}.</div>
+      <div>${n} stamps = ${c.ready ? 'a surprise 🎁' : esc(cfg().reward?.label || 'a surprise')}.</div>
       <div>Rate your food after pick-up. Be honest; we can take it (just about).</div>
     </details>
     ${accountPanel()}`;
@@ -1514,11 +1515,14 @@
   function kitchen() {
     if (!S.custLoaded || !S.configLoaded) return skeleton();
     if (S.ktab === 'cook') return cookList();
-    if (S.ktab === 'insights') return insights();
+    if (S.ktab === 'insights' || S.ktab === 'maheera') {
+      const v = S.ktab;
+      const seg = `<div class="seg mh-seg" role="tablist" aria-label="Maheera or insights"><button role="tab" data-act="ktab-sub" data-v="maheera" aria-selected="${v === 'maheera'}">${KICONS.maheera}Maheera</button><button role="tab" data-act="ktab-sub" data-v="insights" aria-selected="${v === 'insights'}">${KICONS.insights}Insights</button></div>`;
+      return seg + (v === 'insights' ? insights() : maheera());
+    }
     if (S.ktab === 'members') return members();
     if (S.ktab === 'menu') return menuEditor();
     if (S.ktab === 'orders') return kOrders();
-    if (S.ktab === 'maheera') return maheera();
     return recap();
   }
   function allOrders() {
@@ -1944,7 +1948,7 @@
     const withOrders = S.customers.filter((c) => ordersOf(c).length).length;
     return `<div class="mem-top">
       <div class="tiles"><div class="tile"><small>Customers</small><b>${S.customers.length}</b><span>${withOrders} have ordered</span></div>
-        <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}</span></div></div>
+        <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a surprise')}</span></div></div>
       <div class="mem-tools">
         <button class="btn small" data-act="ce-new">Add customer</button>
         <label class="sr" for="mem-q">Search customers</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, Instagram, postcode…" autocomplete="off">
@@ -1999,8 +2003,8 @@
     </div>
     <section class="sec dr-joy mem-joy">
       <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
-      <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift">FREE</span>' : '<span class="ds"></span>').join('')}</div>
-      ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a free item')}</small>`}
+      <div class="dr-stamps" style="--n:${n}">${Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? '<span class="ds gift" title="Surprise">🎁</span>' : '<span class="ds"></span>').join('')}</div>
+      ${k.ready ? `<button class="btn" data-act="redeem" data-id="${esc(c.id)}" ${S.busy ? 'disabled' : ''}>Reward ready · mark used</button>` : `<small>${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a surprise')}</small>`}
     </section>
     <section class="sec panel mem-pin">
       <div><b>Forgot their PIN?</b><small>Give ${esc((c.name || 'this member').split(' ')[0])} a one-time PIN. They choose their own right after signing in.</small></div>
@@ -2749,6 +2753,7 @@
       keepPlace(b, render);
       if (d > 0) askAllergiesOnce();
     }
+    else if (a === 'ktab-sub') { S.ktab = b.dataset.v; render(); if (S.ktab === 'maheera') openMaheera(); }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
     else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
     else if (a === 'mh-refresh') loadMaheera();

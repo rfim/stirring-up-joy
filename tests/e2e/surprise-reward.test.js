@@ -1,0 +1,22 @@
+// A full Joy Card says "Surprise", never "free", wherever the customer sees it.
+const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+(async () => { const b = await chromium.launch(); const errs = []; let fails = 0;
+  const check = (ok, what) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', what); };
+  const ctx = await b.newContext({ ...devices['iPhone 13'] }); await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1')}catch(e){}");
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+  await p.route('**/fonts.googleapis.com/**', r => r.abort());
+  await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.goto('http://localhost:8765/?as=cust&orders=1&myreward=1'); await p.waitForTimeout(900);
+  await p.evaluate(() => document.querySelector('#tabs [data-v=card]').click()); await p.waitForTimeout(500);
+  const main = await p.textContent('#main');
+  check(/Surprise! 🎁 Your reward is ready/.test(main), 'Joy Card says Surprise when the reward is ready');
+  check(!/\bfree\b/i.test(main), 'Joy Card never says free');
+  await p.screenshot({ path: OUT + '/surprise-card.png', fullPage: true });
+  await p.click('.joybtn'); await p.waitForTimeout(400);
+  check(/Surprise! 🎁/.test(await p.textContent('.dr-joy')), 'Joy Card panel says Surprise');
+  await p.goto('http://localhost:8765/?as=cust&orders=1'); await p.waitForTimeout(900);
+  await p.evaluate(() => document.querySelector('#tabs [data-v=card]').click()); await p.waitForTimeout(500);
+  check(/Surprise/i.test(await p.textContent('.stamp.gift')) && !/FREE/.test(await p.textContent('.stamps')), 'last empty stamp reads Surprise, not FREE');
+  console.log('errors', errs); if (fails) process.exitCode = 1; await b.close(); })();
