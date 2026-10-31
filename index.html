@@ -1299,6 +1299,31 @@ input:disabled { opacity: .5; }
 .me-check li.mc-tip { color: var(--muted); }
 .me-check li .linkish { flex: none; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .me-body, .dish-ed { animation: none; } .me-chev, .me-switch .sw, .me-switch .sw::after { transition: none; } }
+/* ===== Smoothness, errors and polish (shared layer) ===== */
+/* Offline / couldn't-load strip above the page, and the error state that replaces placeholders. */
+.netbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--butter); color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1.35; }
+.netbar[hidden] { display: none; }
+.netbar .btn { flex: none; }
+.net-err .mascot { margin: 0 auto 6px; }
+.net-err .btn { margin-top: 10px; }
+/* Toast with an action (Retry). */
+#toast[hidden] { display: none; }
+#toast.has-act { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 22px; width: max-content; line-height: 1.3; }
+.toast-act { position: relative; flex: none; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--sambal); color: var(--sambal-ink); font: inherit; font-weight: 800; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .netbar.slide-in { animation: net-in .3s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes net-in { from { opacity: 0; transform: translateY(-6px); } }
+}
+/* Touch screens: every control gets at least a 44 px tap area. Small pills keep their look and grow an
+   invisible hit area instead (::before is free on all of these); position only applies where nothing else sets it. */
+@media (pointer: coarse) {
+  :where(.btn, .seg button, .chips button, .catnav button, .wish, .copy-btn, .ktimer, .joybtn, .pop-add, .ps-minus, .linkish, .alg, .me-switch, .step button, .toast-act, .switch button) { position: relative; }
+  :is(.btn, .seg button, .chips button, .catnav button, .wish, .copy-btn, .ktimer, .joybtn, .pop-add, .ps-minus, .linkish, .alg, .me-switch, .step button, .toast-act)::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  /* Rows that scroll sideways clip what sticks out, so give them room above and below without moving anything. */
+  .chips { padding-block: 5px; margin-top: -5px; margin-bottom: 9px; }
+  .switch button { min-height: 44px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select { min-height: 44px; }
+}
 </style>
 </head>
 <body>
@@ -1312,6 +1337,7 @@ input:disabled { opacity: .5; }
     <div class="acct" id="acct"></div>
   </header>
   <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="netbar" id="netbar" role="status" hidden></div>
   <main id="main"></main>
   <footer class="hint" style="margin-top:40px;text-align:center">Follow <a href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" style="color:inherit">@StirringUp_Joy</a> for the next batch · Halal · Made in London, best eaten on the nearest bench</footer>
 </div>

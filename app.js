@@ -370,7 +370,80 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tickKitchen(); });
   ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, (e) => { if (kitchenOpen() && !e.target.closest?.('[data-act="klock"]')) touchKitchen(); }, true));
 
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+  // One toast at a time. act = { label, fn } adds a button (Retry) and keeps the toast up longer.
+  function toast(msg, act) {
+    const t = $('#toast'); clearTimeout(toastT);
+    t.textContent = msg;
+    if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = act.label || 'Retry'; b.addEventListener('click', () => { t.hidden = true; act.fn(); }); t.append(b); }
+    t.classList.toggle('has-act', !!act);
+    t.hidden = false; placeToast();
+    toastT = setTimeout(() => (t.hidden = true), act ? 8000 : 3200);
+  }
+  // Wide screens show the toast at the bottom: keep it above the dock, the cart pill and the save bar.
+  function placeToast() {
+    const t = $('#toast'); if (!t || t.hidden) return;
+    t.style.bottom = '';
+    if (matchMedia('(max-width: 899px)').matches) return;
+    let top = innerHeight;
+    for (const el of [$('#tabs'), $('#cartbar'), $('#savebar')]) { if (!el || el.hidden) continue; const r = el.getBoundingClientRect(); if (r.height && r.top > innerHeight / 2) top = Math.min(top, r.top); }
+    if (top < innerHeight) t.style.bottom = Math.round(innerHeight - top + 12) + 'px';
+  }
+
+  // ---------- network ----------
+  // Every Supabase request gives up after a while, so nothing spins forever. Photo uploads get longer.
+  const NET_WAIT = +window.__sujNetWait || 20e3;
+  function netFetch(url, opts = {}) {
+    const ctl = new AbortController(), ms = /\/storage\/v1\/object\//.test(String(url)) ? NET_WAIT * 4 : NET_WAIT;
+    const t = setTimeout(() => { try { ctl.abort(new DOMException('No reply in time', 'TimeoutError')); } catch { ctl.abort(); } }, ms);
+    if (opts.signal) { if (opts.signal.aborted) ctl.abort(opts.signal.reason); else opts.signal.addEventListener('abort', () => ctl.abort(opts.signal.reason), { once: true }); }
+    return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+  }
+  // What kind of failure: 'offline', 'slow' (no reply in time), 'session' (signed out or expired), 'server', or '' (anything else).
+  function netKind(e) {
+    if (!e) return '';
+    const m = [e.message, e.name, e.context?.name, e.context?.message, e.code].filter(Boolean).join(' '), st = +(e.status || e.context?.status || 0);
+    if (/TimeoutError|AbortError|timed out|statement timeout/i.test(m) || e.code === '57014') return 'slow';
+    if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed|network request failed|FetchError|Failed to send a request/i.test(m)) return 'offline';
+    if (e.code === 'PGRST301' || e.code === 'PGRST303' || st === 401 || /JWT expired|invalid JWT|not_signed_in|session_not_found|Auth session missing/i.test(m)) return 'session';
+    if (st >= 500 || /FunctionsRelayError|Bad Gateway|Service Unavailable|upstream connect/i.test(m)) return 'server';
+    return '';
+  }
+  const NET_MSG = {
+    offline: 'You’re offline. Check your signal, then try again.',
+    slow: 'No reply in time. It may have gone through, so check before trying again.',
+    server: 'Our server’s having a moment. Try again in a minute.',
+  };
+  const sessionMsg = () => S.view === 'kitchen' ? 'The kitchen has logged out. Open it again with the PIN.' : 'You’ve been signed out. Sign in again to carry on.';
+  // Loads never throw: a failed read keeps what was on screen and remembers why, for the banner and Retry.
+  function loadOk(key, ...res) {
+    const bad = res.find((r) => r && r.error);
+    if (bad) { console.error(bad.error); S.loadErrs = { ...S.loadErrs, [key]: bad.error }; return false; }
+    if (S.loadErrs && S.loadErrs[key]) { const { [key]: _, ...rest } = S.loadErrs; S.loadErrs = rest; }
+    return true;
+  }
+  const loadErr = () => (S.loadErrs ? Object.values(S.loadErrs)[0] : null) || null;
+  async function retryLoads() {
+    if (S.retrying) return;
+    S.retrying = true; paintNet(); render();
+    try { await refresh(); } finally { S.retrying = false; render(); }
+    if (loadErr()) toast(navigator.onLine ? 'Still can’t reach the kitchen. Try again in a minute.' : NET_MSG.offline);
+  }
+  // A strip above the page while offline or when data couldn’t load. Painted in place, never animated on redraw.
+  function paintNet() {
+    const el = $('#netbar'); if (!el) return;
+    const err = loadErr(), off = !navigator.onLine, inPage = !!document.querySelector('#main .net-err');
+    // The page already says "Couldn’t load this" with Try again: no second message on top.
+    const msg = inPage && !off ? '' : off ? 'You’re offline. Showing what we had; we’ll catch up when you’re back.' : err ? (netKind(err) === 'session' ? sessionMsg() : 'Couldn’t reach the kitchen. Some of this may be out of date.') : '';
+    const key = msg + (S.retrying ? '1' : '0');
+    if (el.dataset.k === key) return;
+    el.dataset.k = key;
+    const was = !el.hidden; el.hidden = !msg;
+    if (!msg) { el.innerHTML = ''; return; }
+    el.innerHTML = `<span>${esc(msg)}</span>${!off && err && netKind(err) !== 'session' ? `<button type="button" class="btn small" data-act="net-retry" ${S.retrying ? 'disabled' : ''}>${S.retrying ? 'Trying…' : 'Retry'}</button>` : ''}`;
+    if (!was && !REDUCED) { el.classList.remove('slide-in'); void el.offsetWidth; el.classList.add('slide-in'); }
+  }
+  window.addEventListener('offline', () => paintNet());
+  window.addEventListener('online', () => { paintNet(); if (S.sb) refreshSoon(); });
 
   // ---------- derived data ----------
   const cfg = () => S.config || {};
@@ -448,7 +521,9 @@
 
   // ---------- loading ----------
   async function loadConfig() {
-    const { data } = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
+    const res = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
+    if (!loadOk('config', res)) return;
+    const { data } = res;
     S.config = data?.data || null; S.configLoaded = true;
     if (!S.form.pickup && S.config?.pickups?.[0]) S.form.pickup = S.config.pickups[0].id;
     if (!S.cartRestored) {
@@ -457,16 +532,20 @@
     }
   }
   async function loadSummary() {
-    const { data } = await S.sb.rpc('dish_rating_summary');
+    const res = await S.sb.rpc('dish_rating_summary');
+    if (!loadOk('summary', res)) return;
+    const { data } = res;
     S.summary = Object.fromEntries((data || []).map((r) => [r.dish_id, { avg: +r.avg_stars, n: r.ratings }]));
   }
   async function loadMe() {
-    if (!S.uid) { S.me = null; S.profile = null; S.meLoaded = true; return; }
+    if (!S.uid) { S.me = null; S.profile = null; S.meLoaded = true; loadOk('me'); return; }
     const [p, o, r] = await Promise.all([
       S.sb.from('profiles').select('*').eq('id', S.uid).maybeSingle(),
       S.sb.from('orders').select('*').eq('user_id', S.uid).order('created_at', { ascending: false }),
       S.sb.from('ratings').select('*').eq('user_id', S.uid),
     ]);
+    // A failed read must not look like "no profile, no orders" (that would ask them to start again).
+    if (!loadOk('me', p, o, r)) return;
     S.profile = p.data || null;
     const metaName = (S.authUser?.user_metadata?.name || '').trim();
     if (!S.profile && metaName) {
@@ -488,12 +567,13 @@
     if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; fillAddr(S.me.address); }
   }
   async function loadAdmin() {
-    if (!S.admin) return;
+    if (!S.admin) { loadOk('admin'); return; }
     const [p, o, r] = await Promise.all([
       S.sb.from('profiles').select('*'),
       S.sb.from('orders').select('*').order('created_at', { ascending: false }).limit(5000),
       S.sb.from('ratings').select('*'),
     ]);
+    if (!loadOk('admin', p, o, r)) return;
     const os = o.data || [], rs = r.data || [];
     S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
     // Emails and sign-up dates come from an admin-only function; people who signed up but never ordered get a stub.
@@ -726,6 +806,26 @@
     }
     S.enter = false;
     S.bumpId = null;
+    keepMotion();
+    paintNet(); placeToast();
+  }
+  // render() rebuilds the page, which restarts every CSS animation on it. Two fixes, so a redraw is invisible:
+  // looping ones (the bobbing Order button, hero blobs, pulses) run on one shared clock, so a rebuilt copy
+  // carries on from where the old one was; open-once ones (an editor section unfolding) finish at once
+  // when the same thing was already open before the redraw.
+  const ONCE = '#main .me-body, #main .dish-ed';
+  let onceSeen = new Set();
+  const onceKey = (el) => { const a = el.parentElement && el.parentElement.closest('[id], [data-i]'); return el.className.split(' ')[0] + '|' + (a ? a.id || 'i' + a.dataset.i : ''); };
+  function keepMotion() {
+    if (REDUCED || !document.getAnimations) return;
+    const now = new Set();
+    document.querySelectorAll(ONCE).forEach((el) => { const k = onceKey(el); now.add(k); if (onceSeen.has(k)) el.getAnimations().forEach((a) => { try { a.finish(); } catch {} }); });
+    onceSeen = now;
+    for (const a of document.getAnimations()) {
+      if (a.startTime === 0) continue;
+      const t = a.effect && a.effect.getTiming && a.effect.getTiming();
+      if (t && t.iterations === Infinity) try { a.startTime = 0; } catch {}
+    }
   }
   function countUp(root) {
     root.querySelectorAll('[data-count]').forEach((el) => {
@@ -835,7 +935,10 @@
     const left = dealLeft(t.qty);
     bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : ''}${+deal().off && left > 0 && !t.discount ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
   }
-  const skeleton = () => `<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  // While loading: placeholders. If the load failed: say so, with Retry, instead of placeholders forever.
+  const skeleton = () => loadErr() && !S.retrying
+    ? `<div class="empty net-err">${mascot('sleepy', 64)}<p><b>Couldn’t load this.</b><br>${navigator.onLine ? 'The connection’s having a moment.' : 'You’re offline.'} Check your signal and try again.</p><button class="btn small" data-act="net-retry">Try again</button></div>`
+    : `<div class="list" aria-busy="true"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
 
   // Joy, the sambal-bowl mascot. Moods: happy, wow, cheer, sleepy.
   function mascot(mood = 'happy', size = 56) {
@@ -2441,7 +2544,9 @@
 
   // ---------- actions ----------
   function explain(e) {
-    const m = (e && e.message) || '';
+    const m = (e && e.message) || '', k = netKind(e);
+    if (k === 'session') return sessionMsg();
+    if (k) return NET_MSG[k];
     if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
     if (/rate limit|too many/i.test(m)) return 'Too many tries. Give it a minute.';
@@ -2456,7 +2561,14 @@
     if (S.busy) return;
     S.busy = true; render();
     try { await fn(); if (okMsg) toast(okMsg); }
-    catch (e) { console.error(e); toast(explain(e)); }
+    catch (e) {
+      console.error(e);
+      const k = netKind(e);
+      // Offline or a server hiccup: nothing went through, so offer Retry. No reply in time: it may have,
+      // so refresh what's on screen instead and let them check.
+      toast(explain(e), k === 'offline' || k === 'server' ? { label: 'Retry', fn: () => run(fn, okMsg) } : null);
+      if (k === 'slow') refreshSoon();
+    }
     finally { S.busy = false; render(); }
   }
   async function saveProfile(fields) {
@@ -2571,6 +2683,7 @@
         return;
       }
     }
+    if (a === 'net-retry') { retryLoads(); return; }
     if (a === 'pin-emergency') { emergencyPin(b.dataset.id); return; }
     if (a === 'share') { openShare(b.dataset.k, b.dataset.id); return; }
     if (a === 'allergy-open') { openAllergies(); return; }
@@ -2790,7 +2903,7 @@
   S.form.phone = store.get('suj.phone') || '';
   const conf = window.SUJ_CONFIG || {};
   if (!conf.supabaseUrl || !conf.supabaseAnonKey || !window.supabase) { S.noConfig = true; render(); return; }
-  S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
+  S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey, { global: { fetch: netFetch } });
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => {
     S.enter = true; if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
@@ -2871,7 +2984,7 @@
         } else if (p.get('code')) {
           const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re in.');
-        } else if (p.get('error_description')) toast(p.get('error_description'));
+        } else if (p.get('error_description')) toast('That sign-in link has expired or was already used. Ask for a new one.');
       } catch (e) { console.error(e); }
     });
   }
