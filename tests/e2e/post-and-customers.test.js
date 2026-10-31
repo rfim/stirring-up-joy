@@ -3,8 +3,9 @@ const { chromium, devices } = require('playwright'); const fs = require('fs');
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 // Siomay is frozen with a note; Tom has a saved address.
-const extra = `;(() => { const m = window.__db.menu_config[0].data.menu.find((x) => x.id === 'siomay'); m.frozen = true; m.note = 'Keep frozen. Steam 10 min.';
-  const t = window.__db.profiles.find((p) => p.id === 'cust-2'); if (t) t.address = { line1: '12 Fournier St', line2: '', city: 'London', postcode: 'E1 6QE' }; })();`;
+const extra = `;(() => { const m = window.__db.menu_config[0].data.menu.find((x) => x.id === 'siomay'); m.prep = 'Steamed'; m.note = 'Keep frozen. Steam 10 min.'; window.__db.menu_config[0].data.menu.find((x) => x.id === 'martabak-manis' || /martabak/i.test(x.name)).freeze = false;
+  const t = window.__db.profiles.find((p) => p.id === 'cust-2'); if (t) t.address = { line1: '12 Fournier St', line2: '', city: 'London', postcode: 'E1 6QE' };
+  const o = /as=admin/.test(location.search) && window.__db.orders[0]; if (o) Object.assign(o, { fulfilment: 'post', post_size: 'normal', post_fee: 3, total: o.subtotal - o.discount + 3, address: { line1: '1 Brick Lane', line2: '', city: 'London', postcode: 'E1 6PU', phone: '07700 900999', safe: 'Porch' }, pickup: 'Post · E1 6PU' }); })();`;
 const mock = base + extra;
 const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1');sessionStorage.setItem('suj.algAsked','1')}catch(e){}`;
 (async () => { const b = await chromium.launch(); const errs = [];
@@ -19,8 +20,10 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   // 1) A customer orders by post.
   { const { ctx, p } = await page({ ...devices['iPhone 13'] }, "try{localStorage.setItem('suj.welcomed','1');sessionStorage.setItem('suj.algAsked','1')}catch(e){}", 'http://localhost:8765/?as=cust');
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
-    console.log('frozen dish tagged:', await p.locator('.dish .frz').count() >= 1, '| note shown:', (await p.locator('.dish-note').first().innerText()).trim());
+    console.log('dish shows its preparation:', (await p.locator('.dish .frz').first().innerText()).trim(), '| a no-freeze dish:', await p.evaluate(() => [...document.querySelectorAll('.dish')].filter((d) => /martabak/i.test(d.innerText)).map((d) => d.querySelector('.frz')?.innerText)[0]), '| note shown:', (await p.locator('.dish-note').first().innerText()).trim());
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=qty][data-id=pempek][data-d="1"]'); await p.waitForTimeout(300);
+    await p.click('[data-act=frz][data-id=siomay]'); await p.waitForTimeout(200);
+    console.log('siomay switched to:', (await p.locator('[data-act=frz][data-id=siomay]').innerText()).trim());
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);
     console.log('postage line:', (await p.locator('#checkout .sum').innerText()).replace(/\s+/g, ' '));
     await p.click('[data-act=place]'); await p.waitForTimeout(300);
@@ -29,7 +32,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.locator('#checkout').screenshot({ path: `${OUT}/post-checkout.png` });
     await p.click('[data-act=place]'); await p.waitForTimeout(600);
     const o = await p.evaluate(() => window.__db.orders.find((x) => x.fulfilment === 'post'));
-    console.log('post order:', o && o.pickup, '| fee', o && o.post_fee, '| total', o && o.total, '| frozen line', o && o.lines.find((l) => l.id === 'siomay').frozen);
+    console.log('post order:', o && o.pickup, '| fee', o && o.post_fee, '| total', o && o.total, '| siomay', JSON.stringify(o && o.lines.find((l) => l.id === 'siomay')), '| sent frozen flag', JSON.stringify(o && o.lines.map((l) => l.frozen)));
     console.log('address saved on profile:', await p.evaluate(() => JSON.stringify(window.__db.profiles.find((x) => x.id === 'cust-1').address)));
     await ctx.close(); }
 
@@ -45,9 +48,16 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     console.log('picked -> phone', await p.inputValue('#f-cphone'), '| line:', (await p.locator('#cust-match b').first().innerText()));
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);
     console.log('address prefilled:', await p.inputValue('#f-a1'), await p.inputValue('#f-apc'));
+    await p.fill('#f-asafe', 'Leave with neighbour at 14'); await p.fill('#f-cnote', 'Evri');
     await p.check('#f-calgasked'); await p.click('[data-act=place]'); await p.waitForTimeout(600);
     const sent = await p.evaluate(() => window.__korders.at(-1));
-    console.log('sent member_id', sent.member_id, '| fulfilment', sent.fulfilment, '| postcode', sent.address && sent.address.postcode);
+    console.log('sent member_id', sent.member_id, '| fulfilment', sent.fulfilment, '| postcode', sent.address && sent.address.postcode, '| safe', sent.address && sent.address.safe, '| kitchen note', sent.kitchen_note);
+    // A customer reached only by Instagram.
+    await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
+    await p.fill('#f-cname', 'Rara'); await p.fill('#f-csocial', '@rara.eats'); await p.check('#f-calgasked');
+    await p.click('[data-act=ship][data-v=pickup]'); await p.waitForTimeout(200);
+    await p.click('[data-act=place]'); await p.waitForTimeout(600);
+    console.log('Instagram-only customer accepted:', await p.evaluate(() => window.__korders.at(-1).social), '| new profile', await p.evaluate(() => window.__db.profiles.some((x) => x.name === 'Rara')));
     await ctx.close(); }
 
   // 3) Customers tab: add a customer, then edit them; menu editor has Frozen, note and postage settings.
@@ -67,10 +77,17 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.fill('#ce-phone', '07700 900334'); await p.click('[data-act=ce-save]'); await p.waitForTimeout(700);
     console.log('edited phone:', await p.evaluate(() => window.__db.profiles.find((x) => x.name === 'Ayu Lestari').phone));
     await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500);
-    console.log('menu editor: frozen boxes', await p.locator('[data-k=frozen]').count(), '| note inputs', await p.locator('[data-k=note]').count(), '| postage fee', await p.inputValue('#d-pfee'));
-    await p.fill('#d-pfee', '7.5'); await p.check('#m-fr-1'); await p.waitForTimeout(200);
+    console.log('menu editor: can-freeze boxes', await p.locator('[data-k=freeze]').count(), '| prep inputs', await p.locator('[data-k=prep]').count(), '| box sizes', await p.inputValue('#d-pnormal'), await p.inputValue('#d-pmedium'), await p.inputValue('#d-plarge'));
+    await p.fill('#d-pmedium', '5.5'); await p.uncheck('#m-fr-1'); await p.fill('#m-prep-1', 'Fried'); await p.waitForTimeout(200);
     await p.click('[data-act=form-save]'); await p.waitForTimeout(700);
     const cfg = await p.evaluate(() => window.__db.menu_config[0].data);
-    console.log('saved postage', JSON.stringify(cfg.postage), '| dish 2 frozen', cfg.menu[1].frozen);
+    console.log('saved postage', JSON.stringify(cfg.postage), '| dish 2', JSON.stringify({ freeze: cfg.menu[1].freeze, prep: cfg.menu[1].prep }));
+    // The kitchen changes a posted order's box size, and adds a kitchen note.
+    await p.click('#tabs [data-v=orders]'); await p.waitForTimeout(500);
+    await p.selectOption('[data-act-change=postsize]', 'large'); await p.waitForTimeout(600);
+    console.log('box -> large:', await p.evaluate(() => { const o = window.__db.orders[0]; return o.post_size + ' fee ' + o.post_fee + ' total ' + o.total; }));
+    await p.click('[data-act=kn-open]'); await p.waitForTimeout(200); await p.fill('[data-kn]', 'Evri, atas nama Deden'); await p.click('[data-act=kn-save]'); await p.waitForTimeout(500);
+    console.log('kitchen note saved:', await p.evaluate(() => window.__db.orders[0].kitchen_note), '| shown', (await p.locator('.kn').first().innerText()).replace(/\s+/g, ' '));
+    await p.locator('.order').first().screenshot({ path: `${OUT}/kitchen-post-order.png` });
     await ctx.close(); }
   console.log('errors', errs); await b.close(); })();

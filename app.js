@@ -28,8 +28,8 @@
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'recap', kStatus: '', batchFilter: 'current', pin: null, mh: null,
-    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '' }, prefilled: false, linkSent: '',
-    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', custEdit: null, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
+    cart: {}, form: { name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
+    busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', custEdit: null, kn: null, frozen: {}, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
   // Inside the Capacitor app, sign-in links come back through the app's own URL scheme.
@@ -89,7 +89,7 @@
     const lines = [
       `Pre-order’s open: ${c.title || 'this batch'}. 🍲`,
       [by && by + '.', where].filter(Boolean).join(' '),
-      +d.off && +d.minItems ? `${money(d.off)} off when you order ${+d.minItems} or more. Very civilised.` : '',
+      +d.off && +d.minItems ? `${dealText()}. Very civilised.` : '',
       'Rain or shine (mostly rain), it’s home cooking, minus the 14-hour flight.',
       'Link in bio. Collect a Joy Card stamp with every order.',
       '',
@@ -265,10 +265,10 @@
   }
   async function shareData(kind, id) {
     const k = SUJReel.kit, c = cfg(), dl = deal();
-    const dealText = +dl.off && +dl.minItems ? `${money(dl.off)} off ${+dl.minItems}+ dishes` : '';
+    const dealLine = +dl.off && +dl.minItems ? `${money(dl.off)} off every ${+dl.minItems} dishes` : '';
     if (kind === 'menu') {
       const link = shareLink('order', 'menu');
-      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), open: isOpen(), title: c.title || '', closes: closesShort(), deal: dealText, places: placeList() },
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), open: isOpen(), title: c.title || '', closes: closesShort(), deal: dealLine, places: placeList() },
         text: isOpen() ? `Stirring Up Joy has a pre-order on: ${c.title || 'home-cooked Indonesian food'}. Order by ${closesShort()}, pick up at ${placeList()}. 🍲 ${link}` : `Stirring Up Joy cooks Indonesian food in London in small batches. Next one soon: ${link}` };
     }
     if (kind === 'joy') {
@@ -374,6 +374,9 @@
   const cfg = () => S.config || {};
   const menu = () => (cfg().menu || []);
   const deal = () => cfg().deal || { minItems: 3, off: 1 };
+  // Items still to add for the next deal.off (the deal repeats: £1 off every 3, £2 off every 6...).
+  const dealLeft = (qty) => { const m = +deal().minItems || 0; return m ? m - (qty % m) : 0; };
+  const dealText = () => { const d = deal(); return +d.off && +d.minItems ? `${money(d.off)} off every ${+d.minItems} items` : ''; };
   const need = () => Math.max(2, +(cfg().reward?.stamps) || 6);
   const ordersOf = (c) => Object.entries((c && c.orders) || {}).map(([id, o]) => ({ id, ...o })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const stampsOf = (c) => ordersOf(c).filter((o) => o.status === 'collected').length;
@@ -382,7 +385,7 @@
     if (!a) return;
     const f = S.form;
     if (!force && (f.a1 || f.aCity || f.aPc)) return;
-    Object.assign(f, { a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '' });
+    Object.assign(f, { a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '' });
   }
   function card(c) {
     const stamps = stampsOf(c), redeemed = +(c?.redeemed) || 0, n = need();
@@ -397,21 +400,22 @@
     return true;
   }
   function cartLines() {
-    return menu().filter((m) => S.cart[m.id] > 0).map((m) => ({ id: m.id, name: m.name, price: +m.price, qty: S.cart[m.id] }));
+    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false }; });
   }
   // Postage: settings in Menu & batch (menu_config.data.postage); on at £6 until the kitchen changes it.
   // The server works out the same fee (price_order); this is only what the customer sees first.
-  const postage = () => ({ enabled: true, fee: 6, freeOver: 0, note: '', ...(cfg().postage || {}) });
+  const SIZES = [['normal', 'Normal'], ['medium', 'Medium'], ['large', 'Large']];
+  const postage = () => { const p = cfg().postage || {}; return { enabled: p.enabled !== false, sizes: { normal: 3, medium: 5, large: 8, ...(p.sizes || {}) }, note: p.note || '' }; };
   const postOn = () => postage().enabled !== false;
   const shipping = () => (S.form.ship === 'post' && postOn() ? 'post' : 'pickup');
-  const addrOf = (f) => ({ line1: (f.a1 || '').trim(), line2: (f.a2 || '').trim(), city: (f.aCity || '').trim(), postcode: (f.aPc || '').trim().toUpperCase() });
+  const addrOf = (f) => ({ line1: (f.a1 || '').trim(), line2: (f.a2 || '').trim(), city: (f.aCity || '').trim(), postcode: (f.aPc || '').trim().toUpperCase(), phone: (f.aPhone || '').trim(), safe: (f.aSafe || '').trim() });
   const addrText = (a) => (a ? [a.line1, a.line2, a.city, a.postcode].filter(Boolean).join(', ') : '');
   function totals(lines) {
     const qty = lines.reduce((a, l) => a + l.qty, 0);
     const subtotal = lines.reduce((a, l) => a + l.qty * l.price, 0);
     const d = deal();
-    const discount = +d.minItems > 0 && qty >= +d.minItems ? Math.min(+d.off || 0, subtotal) : 0;
-    const p = postage(), post = shipping() === 'post' && qty ? (+p.freeOver > 0 && subtotal - discount >= +p.freeOver ? 0 : Math.max(0, +p.fee || 0)) : 0;
+    const discount = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), subtotal) : 0;
+    const post = shipping() === 'post' && qty ? Math.max(0, +postage().sizes.normal || 0) : 0;
     return { qty, subtotal, discount, post, total: subtotal - discount + post };
   }
   function closesText() {
@@ -425,11 +429,11 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, address: o.address || null, note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
-      id: p.id, name: p.name, phone: p.phone, hometown: p.hometown, area: p.area, redeemed: p.redeemed, address: p.address || {},
+      id: p.id, name: p.name, phone: p.phone, hometown: p.hometown, area: p.area, redeemed: p.redeemed, address: p.address || {}, social: p.social || '',
       wishes: Object.fromEntries((p.wishes || []).map((w) => [w, true])), wishOther: p.wish_other,
       orders: Object.fromEntries(os.map((o) => [o.id, toOrder(o)])),
       ratings: Object.fromEntries(rs.map((r) => [r.order_id, { stars: r.stars, dishes: r.dishes || {}, comment: r.comment, at: r.created_at }])),
@@ -444,7 +448,7 @@
     if (!S.form.pickup && S.config?.pickups?.[0]) S.form.pickup = S.config.pickups[0].id;
     if (!S.cartRestored) {
       S.cartRestored = true;
-      try { const c = JSON.parse(store.get('suj.cart') || 'null'); if (c && c.batch === S.config?.batchId && !Object.keys(S.cart).length) { S.cart = c.cart || {}; if (c.note && !S.form.note) S.form.note = c.note; } } catch {}
+      try { const c = JSON.parse(store.get('suj.cart') || 'null'); if (c && c.batch === S.config?.batchId && !Object.keys(S.cart).length) { S.cart = c.cart || {}; S.frozen = c.frozen || {}; if (c.note && !S.form.note) S.form.note = c.note; } } catch {}
     }
   }
   async function loadSummary() {
@@ -515,7 +519,7 @@
     $('#main').innerHTML = S.view === 'kitchen' ? kitchen() : customer();
     renderCartbar();
     paintDirty();
-    if (S.cartRestored) { const c = JSON.stringify({ batch: cfg().batchId, cart: S.cart, note: S.form.note || '' }); if (c !== S.cartSaved) { S.cartSaved = c; store.set('suj.cart', Object.values(S.cart).some((q) => q > 0) || S.form.note ? c : ''); } }
+    if (S.cartRestored) { const c = JSON.stringify({ batch: cfg().batchId, cart: S.cart, frozen: S.frozen, note: S.form.note || '' }); if (c !== S.cartSaved) { S.cartSaved = c; store.set('suj.cart', Object.values(S.cart).some((q) => q > 0) || S.form.note ? c : ''); } }
     renderWelcome();
     renderPin();
     renderPw();
@@ -587,7 +591,7 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new').length], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Customers'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new' && o.batch === cfg().batchId).length], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Customers'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
@@ -610,7 +614,7 @@
     const picks = (c.pickups || []).map((p) => esc(p.label.replace(/\s*\(.*\)/, ''))).join(', ').replace(/, ([^,]*)$/, ' or $1');
     const slides = [
       ['happy', 'Halo! I’m Joy.', `We cook Indonesian home food in London, in small batches. Pre-order before the batch closes and we’ll cook it fresh. No freezer, no fuss.`],
-      ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` Order ${+d.minItems} or more dishes and get ${money(d.off)} off.` : ''}`],
+      ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` ${dealText()}.` : ''}`],
       ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a free item')}.`],
     ];
     const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
@@ -797,8 +801,8 @@
           ${o.fulfilment === 'post' ? `<div><small>Post to</small><b>${esc(o.address?.line1 || '')}</b><span>${esc([o.address?.line2, o.address?.city, o.address?.postcode].filter(Boolean).join(', '))}</span></div>` : `<div><small>Pick-up</small><b>${esc(String(o.pickup || '').split(' · ')[0])}</b><span>${esc(String(o.pickup || '').split(' · ').slice(1).join(' · '))}</span></div>`}
         </div>
         <table class="inv-t"><thead><tr><th>Dish</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
-          <tbody>${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td><td class="num">${money(l.price)}</td><td class="num">${money(l.qty * l.price)}</td></tr>`).join('')}</tbody>
-          <tfoot>${o.discount || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
+          <tbody>${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.frozen ? ' (Frozen)' : ''}</td><td class="num">${l.qty}</td><td class="num">${money(l.price)}</td><td class="num">${money(l.qty * l.price)}</td></tr>`).join('')}</tbody>
+          <tfoot>${o.discount || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize} box)` : ''}</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
         </table>
         <div class="inv-pay">
           <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
@@ -823,8 +827,8 @@
     if (!show) return;
     bar.classList.toggle('on-order', S.tab === 'order'); // wide screens show the order panel there instead
     if (!was && !REDUCED) { bar.classList.remove('slide-in'); void bar.offsetWidth; bar.classList.add('slide-in'); }
-    const left = (+deal().minItems || 0) - t.qty;
-    bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : +deal().off && left > 0 ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
+    const left = dealLeft(t.qty);
+    bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : ''}${+deal().off && left > 0 && !t.discount ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
   }
   const skeleton = () => `<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
 
@@ -857,20 +861,20 @@
     const c = cfg(), d = deal(), first = (S.me?.name || '').trim().split(/\s+/)[0];
     const hi = first ? `Hi ${esc(first)}!` : 'Halo, I’m Joy!';
     if (!isOpen()) return ['sleepy', `${hi} This batch has closed, sadly. Tell us <button class="linkish" data-act="tab" data-v="vote">what to cook next</button> and we’ll open a new pre-order soon.`];
-    const left = (+d.minItems || 0) - t.qty;
+    const left = dealLeft(t.qty);
     const by = c.closesAt ? ` before <b>${esc(fmtDate(c.closesAt, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>` : '';
     if (!t.qty) return ['happy', `${hi} Pick your dishes${by}. New to Indonesian food? Every dish says what’s in it, so no nasty surprises (only nice ones).`];
-    if (+d.off && left > 0) return ['wow', `Add <b>${left} more dish${left > 1 ? 'es' : ''}</b> and get ${money(d.off)} off. Just saying.`];
-    if (t.discount) return ['cheer', `<b>${money(t.discount)} off</b>, unlocked. Very civilised. Check out when you’re ready.`];
+    if (+d.off && !t.discount && left > 0) return ['wow', `Add <b>${left} more dish${left > 1 ? 'es' : ''}</b> and get ${money(d.off)} off. Just saying.`];
+    if (t.discount) return ['cheer', `<b>${money(t.discount)} off</b> so far. ${left} more and it’s another ${money(d.off)}. Very civilised.`];
     return ['happy', 'Looking good. Check out whenever you’re ready.'];
   }
   function dealMeter(t) {
     const d = deal(), min = +d.minItems || 0, off = +d.off || 0;
     if (!min || !off) return '';
-    const done = t.qty >= min, filled = Math.min(t.qty, min);
-    return `<div class="deal-meter ${done ? 'done' : ''}">
-      <div class="dm-h"><b>${done ? `${money(off)} off unlocked` : `${filled} of ${min} items for ${money(off)} off`}</b><small>${done ? 'Pre-order deal' : `${min - filled} to go`}</small></div>
-      <div class="dm-bar" aria-hidden="true">${Array.from({ length: min }, (_, i) => `<span class="${i < filled ? 'on' : ''}"></span>`).join('')}</div>
+    const times = Math.floor(t.qty / min), filled = t.qty % min, done = times > 0 && !filled;
+    return `<div class="deal-meter ${times ? 'done' : ''}">
+      <div class="dm-h"><b>${times ? `${money(Math.min(times * off, t.subtotal))} off unlocked` : `${filled} of ${min} items for ${money(off)} off`}</b><small>${times ? `${min - filled} more for another ${money(off)}` : `${min - filled} to go`}</small></div>
+      <div class="dm-bar" aria-hidden="true">${Array.from({ length: min }, (_, i) => `<span class="${i < (done ? min : filled) ? 'on' : ''}"></span>`).join('')}</div>
     </div>`;
   }
   const STEPS = [['new', 'Received', 'We’ve got your order'], ['confirmed', 'Confirmed', 'Paid, and on the cooking list'], ['ready', 'Ready', 'Ready. Come and grab it'], ['collected', 'Collected', 'Selamat makan! Stamp added']];
@@ -987,6 +991,7 @@
   // Their number finds their Joy Card, or the server starts one, so the stamp is theirs, not the kitchen's.
   const phoneKey = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
   const forCustomer = () => kitchenOpen() && (S.form.forWho !== 'me' || S.authUser?.email === KITCHEN_EMAIL);
+  const socialKey = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
   const isGuestEmail = (e) => /@members\.stirringupjoy\.app$/i.test(e || '');
   function matchMember() {
     if (S.form.cId) return (S.customers || []).find((c) => c.id === S.form.cId) || null;
@@ -997,19 +1002,19 @@
   function suggestions() {
     const f = S.form;
     if (f.cId) return [];
-    const q = (f.cName || '').trim().toLowerCase(), d = (f.cPhone || '').replace(/\D/g, ''), em = (f.cEmail || '').trim().toLowerCase();
-    if (q.length < 2 && d.length < 4 && em.length < 3) return [];
+    const q = (f.cName || '').trim().toLowerCase(), d = (f.cPhone || '').replace(/\D/g, ''), em = (f.cEmail || '').trim().toLowerCase(), so = socialKey(f.cSocial);
+    if (q.length < 2 && d.length < 4 && em.length < 3 && so.length < 3) return [];
     const dk = d.length >= 4 ? phoneKey(f.cPhone).slice(-Math.min(d.length, 9)) : '';
-    return (S.customers || []).filter((c) => (q.length >= 2 && String(c.name || '').toLowerCase().includes(q)) || (dk && phoneKey(c.phone).includes(dk)) || (em.length >= 3 && String(c.email || '').toLowerCase().includes(em))).slice(0, 5);
+    return (S.customers || []).filter((c) => (q.length >= 2 && String(c.name || '').toLowerCase().includes(q)) || (dk && phoneKey(c.phone).includes(dk)) || (em.length >= 3 && String(c.email || '').toLowerCase().includes(em)) || (so.length >= 3 && socialKey(c.social).includes(so))).slice(0, 5);
   }
   function suggestList() {
     const rows = suggestions();
     if (!rows.length) return '';
-    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer?</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || c.email || 'Customer')}</b><span>${esc([c.phone, addrText(c.address)].filter(Boolean).join(' · ') || c.email || '')}</span></button>`).join('')}</div>`;
+    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer?</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || c.email || 'Customer')}</b><span>${esc([c.phone, c.social, addrText(c.address)].filter(Boolean).join(' · ') || c.email || '')}</span></button>`).join('')}</div>`;
   }
   function pickCustomer(id) {
     const c = (S.customers || []).find((x) => x.id === id); if (!c) return;
-    Object.assign(S.form, { cId: c.id, cName: c.name || '', cPhone: c.phone || '', cEmail: c.email || '', cReward: false });
+    Object.assign(S.form, { cId: c.id, cName: c.name || '', cPhone: c.phone || '', cEmail: c.email || '', cSocial: c.social || '', cReward: false });
     fillAddr(c.address, true);
     if (addrText(c.address) && postOn() && S.form.ship !== 'post' && !(cfg().pickups || []).length) S.form.ship = 'post';
   }
@@ -1029,24 +1034,30 @@
         <label class="f">Customer name <span class="h">Start typing: existing customers show up</span><input type="text" id="f-cname" data-f="cName" value="${esc(f.cName)}" autocomplete="off" maxlength="80"></label>
         <label class="f">Their WhatsApp number<input type="tel" id="f-cphone" data-f="cPhone" value="${esc(f.cPhone)}" placeholder="+44 7…" autocomplete="off" maxlength="30"></label>
       </div>
+      <label class="f">Instagram or other social <span class="h">Optional if they gave a WhatsApp number</span><input type="text" id="f-csocial" data-f="cSocial" value="${esc(f.cSocial)}" autocomplete="off" maxlength="60" placeholder="@handle"></label>
       <div id="cust-sugg">${suggestList()}</div>
       <label class="f">Their email <span class="h">Optional. Lets them sign in later with “Forgot PIN” and see their card.</span><input type="email" id="f-cemail" data-f="cEmail" value="${esc(f.cEmail)}" autocomplete="off" maxlength="120"></label>
       <div id="cust-match">${memberMatch()}</div>
       <div class="alg-warn"><b>Ask about allergies</b>
         <label class="f" style="margin:0">Allergies <span class="h">Leave empty if none.</span><input type="text" id="f-calg" data-f="cAlg" value="${esc(f.cAlg)}" placeholder="e.g. peanuts, sesame" maxlength="120"></label>
-        <label class="check"><input type="checkbox" id="f-calgasked" data-f="cAlgAsked" ${f.cAlgAsked ? 'checked' : ''}><span>I asked them about allergies.</span></label></div>`;
+        <label class="check"><input type="checkbox" id="f-calgasked" data-f="cAlgAsked" ${f.cAlgAsked ? 'checked' : ''}><span>I asked them about allergies.</span></label></div>
+      <label class="f">Kitchen note <span class="h">Only the kitchen sees this: courier, “atas nama…”, when they’ll collect</span><input type="text" id="f-cnote" data-f="cNote" value="${esc(f.cNote)}" autocomplete="off" maxlength="500"></label>`;
   }
 
   function addrFields() {
     const f = S.form, ac = forCustomer() ? 'off' : '', p = postage();
-    const fr = cartLines().some((l) => menu().find((m) => m.id === l.id)?.frozen);
+    const fr = cartLines().some((l) => l.frozen);
     return `<div class="grid2">
         <label class="f">Address<input type="text" id="f-a1" data-f="a1" value="${esc(f.a1)}" autocomplete="${ac || 'address-line1'}" maxlength="120"></label>
         <label class="f">Flat or building <span class="h">Optional</span><input type="text" id="f-a2" data-f="a2" value="${esc(f.a2)}" autocomplete="${ac || 'address-line2'}" maxlength="120"></label>
         <label class="f">Town or city<input type="text" id="f-acity" data-f="aCity" value="${esc(f.aCity)}" autocomplete="${ac || 'address-level2'}" maxlength="60"></label>
         <label class="f">Postcode<input type="text" id="f-apc" data-f="aPc" value="${esc(f.aPc)}" autocomplete="${ac || 'postal-code'}" maxlength="12" style="text-transform:uppercase"></label>
       </div>
-      <p class="hint" style="margin:0">${esc(p.note || 'We post it in an insulated box. Someone should be in to take it.')}${+p.freeOver > 0 ? ` Free postage over ${money(p.freeOver)}.` : ''}${fr ? ' Frozen dishes go in the freezer as soon as they land.' : ''}</p>`;
+      <div class="grid2">
+        <label class="f">Phone for the courier <span class="h">Optional, if not your WhatsApp</span><input type="tel" id="f-aphone" data-f="aPhone" value="${esc(f.aPhone)}" autocomplete="${ac || 'tel'}" maxlength="30"></label>
+        <label class="f">Safe place <span class="h">Optional</span><input type="text" id="f-asafe" data-f="aSafe" value="${esc(f.aSafe)}" placeholder="e.g. with the concierge" maxlength="120"></label>
+      </div>
+      <p class="hint" style="margin:0">${esc(p.note || 'We post it in an insulated box.')} A bigger order may need a bigger box (${SIZES.slice(1).map(([k, l]) => `${l.toLowerCase()} ${money(p.sizes[k])}`).join(', ')}); we’ll confirm on WhatsApp before you pay.${fr ? ' Frozen dishes go in the freezer as soon as they land.' : ''}</p>`;
   }
 
   function orderPage() {
@@ -1066,7 +1077,7 @@
       <div class="batch">${esc(c.title || '')}</div>
       <div class="meta">
         ${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}
-        ${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off when you order ${+d.minItems}+ items</span>` : ''}
+        ${+d.off && +d.minItems ? `<span class="chip ok">${dealText()}</span>` : ''}
       </div>
     </section>
     <section class="menu-head">
@@ -1074,7 +1085,7 @@
       <p class="hb-kick">${open ? 'Open pre-order' : 'Pre-order closed'}</p>
       <h2>Menu</h2>
       <p>${esc(c.title || '')}</p>
-      <div class="meta">${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}${+d.off && +d.minItems ? `<span class="chip ok">${money(d.off)} off ${+d.minItems}+ items</span>` : ''}</div>
+      <div class="meta">${c.closesAt ? `<span class="chip ${open ? 'hot' : ''}">${esc(closesText())}</span>` : ''}${+d.off && +d.minItems ? `<span class="chip ok">${dealText()}</span>` : ''}</div>
     </section>
     ${buddy(...joyTip(t), 'sec')}
     <div class="sec">${allergyNudge()}</div>
@@ -1093,7 +1104,7 @@
               <div style="min-width:0">
                 <h4>${esc(m.name)} <span class="price">${money(m.price)}</span>${m.unit ? `<span class="unit">${esc(m.unit)}</span>` : ''}</h4>
                 <p>${esc(m.desc || '')}</p>
-                ${m.frozen || m.note ? `<p class="dish-tags">${m.frozen ? '<span class="frz">❄ Frozen</span>' : ''}${m.note ? `<span class="dish-note">${esc(m.note)}</span>` : ''}</p>` : ''}
+                <p class="dish-tags"><span class="frz">${esc(m.prep || 'Fresh')}${m.freeze !== false ? ' or ❄ Frozen' : ''}</span>${m.note ? `<span class="dish-note">${esc(m.note)}</span>` : ''}</p>
                 ${!m.available ? '<p><b>Sold out. It went quickly, sorry.</b></p>' : ''}
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
                 ${dishAllergen()}
@@ -1110,14 +1121,15 @@
     </div>
     <aside class="sec checkout-col" id="checkout">
       <div class="sec-h"><h3>${forCustomer() ? 'Their order' : 'Your order'}</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
-      ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your bag yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `Order ${+d.minItems} or more items and you get ${money(d.off)} off.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
+      ${!t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your bag yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `${dealText()}.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
         ${kitchenOpen() && S.authUser?.email !== KITCHEN_EMAIL ? `<div class="seg mini" role="group" aria-label="Who is this order for?"><button data-act="forwho" data-v="customer" aria-pressed="${forCustomer()}">For a customer</button><button data-act="forwho" data-v="me" aria-pressed="${!forCustomer()}">For me</button></div>` : ''}
         ${dealMeter(t)}
         <div class="sum">
-          ${lines.map((l) => `<div><span>${l.qty}× ${esc(l.name)}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
-          ${t.discount ? `<div class="deal"><span>Pre-order deal (${+d.minItems}+ items)</span><span>−${money(t.discount)}</span></div>` : (+d.off && +d.minItems && t.qty < +d.minItems ? `<div class="hint"><span>Add ${+d.minItems - t.qty} more item${+d.minItems - t.qty > 1 ? 's' : ''} to get ${money(d.off)} off</span></div>` : '')}
-          ${shipping() === 'post' ? `<div><span>Postage</span><span>${t.post ? money(t.post) : 'Free'}</span></div>` : ''}
+          ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap Fresh to switch a dish to ❄ Frozen.</span></div>' : ''}
+          ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
+          ${shipping() === 'post' ? `<div><span>Postage (normal box)</span><span>${t.post ? money(t.post) : 'Free'}</span></div>` : ''}
           <div class="tot"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
         ${forCustomer() ? custFields() : `<div class="grid2">
@@ -1126,7 +1138,7 @@
         </div>`}
         <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px">
           <legend style="font-size:13px;font-weight:600;margin-bottom:6px">${postOn() ? 'Pick up or post?' : 'Pick-up point'}</legend>
-          ${postOn() ? `<div class="seg mini" role="group" aria-label="Pick up or post"><button data-act="ship" data-v="pickup" aria-pressed="${shipping() === 'pickup'}">Pick up</button><button data-act="ship" data-v="post" aria-pressed="${shipping() === 'post'}">Post · ${postage().fee > 0 ? money(postage().fee) : 'free'}</button></div>` : ''}
+          ${postOn() ? `<div class="seg mini" role="group" aria-label="Pick up or post"><button data-act="ship" data-v="pickup" aria-pressed="${shipping() === 'pickup'}">Pick up</button><button data-act="ship" data-v="post" aria-pressed="${shipping() === 'post'}">Post · from ${money(postage().sizes.normal)}</button></div>` : ''}
           ${shipping() === 'post' ? addrFields() : `<div class="pickups">
             ${(c.pickups || []).map((p) => `<label class="pick"><input type="radio" name="pickup" id="pk-${esc(p.id)}" data-f="pickup" value="${esc(p.id)}" ${S.form.pickup === p.id ? 'checked' : ''}><span><b>${esc(p.label)}</b><small>${esc(p.when || '')}</small></span></label>`).join('')}
           </div>`}
@@ -1313,7 +1325,7 @@
   }
   function allOrders() {
     const out = [];
-    for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) for (const o of ordersOf(c)) out.push({ ...o, cid: c.id, name: o.name || c.name, phone: c.phone, customer: c });
+    for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) for (const o of ordersOf(c)) out.push({ ...o, cid: c.id, name: o.name || c.name, phone: c.phone, social: c.social, customer: c });
     return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
   function batchOrders() {
@@ -1399,9 +1411,10 @@
         const wa = (o.phone || '').replace(/[^\d]/g, '');
         return `<article class="order">
           <div class="h"><span><span class="code">${esc(o.code)}</span> · <b>${esc(o.name)}</b> ${wa ? `<a class="hint" href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(o.phone)}</a>` : ''}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
-          <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}${l.frozen ? ' <span class="frz">❄</span>' : ''}`).join(' · ')}</div>
-          ${o.fulfilment === 'post' ? `<div class="post-to"><b>Post to</b> ${esc(o.name)}, ${esc(addrText(o.address))} <button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, o.address?.line1, o.address?.line2, o.address?.city, o.address?.postcode].filter(Boolean).join('\n'))}">Copy</button></div>` : ''}
-          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.postFee ? `<span>(incl. ${money(o.postFee)} postage)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
+          <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}`).join(' · ')}</div>
+          ${o.fulfilment === 'post' ? postBlock(o) : ''}
+          ${kitchenNote(o)}
+          <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
           ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
@@ -1410,6 +1423,7 @@
           <div class="row">
             ${o.status === 'new' ? `<button class="btn small" data-act="pay-open" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Record payment</button>` : ''}
             <button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button>
+            ${!o.kitchenNote && !(S.kn && S.kn.id === o.id) ? `<button class="btn small ghost" data-act="kn-open" data-o="${esc(o.id)}">Kitchen note</button>` : ''}
             ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Packed, ready to post' : 'Ready for pick-up'}</button>` : ''}
             ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Posted · give stamp' : 'Collected · give stamp'}</button>` : ''}
             ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
@@ -1419,13 +1433,36 @@
       }).join('')}
     </div></section>`;
   }
+  function postBlock(o) {
+    const a = o.address || {}, p = postage(), sizeOpts = [...SIZES.map(([k, l]) => [k, `${l} · ${money(p.sizes[k])}`]), ['custom', o.postSize === 'custom' ? `Custom · ${money(o.postFee)}` : 'Custom amount…']];
+    return `<div class="post-to"><div><b>Post to</b> ${esc(o.name)}, ${esc(addrText(a))}${a.phone ? ` · ☎ ${esc(a.phone)}` : ''}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}</div>
+      <div class="row"><button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy address</button>
+      ${o.status !== 'cancelled' ? `<label class="post-size">Box <select data-act-change="postsize" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>${sizeOpts.map(([k, l]) => `<option value="${k}" ${o.postSize === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}</div></div>`;
+  }
+  function kitchenNote(o) {
+    if (S.kn && S.kn.id === o.id) return `<div class="kn-edit"><label class="f" style="margin:0">Kitchen note <span class="h">Only the kitchen sees this</span><input type="text" id="kn-${esc(o.id)}" data-kn="1" value="${esc(S.kn.v)}" maxlength="500" placeholder="Evri, atas nama…, ambil Kamis"></label><div class="row"><button class="btn small ghost" data-act="kn-cancel">Cancel</button><button class="btn small" data-act="kn-save" ${S.busy ? 'disabled' : ''}>Save note</button></div></div>`;
+    return o.kitchenNote ? `<div class="kn"><b>Kitchen</b> ${esc(o.kitchenNote)} <button type="button" class="linkish" data-act="kn-open" data-o="${esc(o.id)}">Edit</button></div>` : '';
+  }
+  async function setPostSize(id, size) {
+    let custom = null;
+    if (size === 'custom') {
+      const v = prompt('Postage for this order (£)', String(findOrder(id)?.postFee ?? ''));
+      if (v === null) { render(); return; }
+      custom = Math.round(parseFloat(v) * 100) / 100;
+      if (!(custom >= 0)) { toast('Enter an amount in pounds.'); render(); return; }
+    }
+    await run(async () => { must(await S.sb.rpc('set_postage', { target: id, size, custom })); await loadAdmin(); }, 'Postage updated. Total adjusted.');
+  }
+
   function cookList() {
     const os = batchOrders().filter((o) => o.status !== 'cancelled');
-    const pickups = cfg().pickups || [];
+    const pickups = [...(cfg().pickups || []), ...(os.some((o) => o.fulfilment === 'post') ? [{ id: 'post', label: 'Post', when: 'by courier' }] : [])];
     const byItem = new Map();
+    // One row per dish and preparation, so the cook sees how many to freeze.
     for (const o of os) for (const l of o.lines || []) {
-      const row = byItem.get(l.id) || { name: l.name, total: 0, by: {} };
-      row.total += l.qty; row.by[o.pickupId] = (row.by[o.pickupId] || 0) + l.qty; byItem.set(l.id, row);
+      const key = l.id + '|' + (l.prep || ''), row = byItem.get(key) || { name: l.name + (l.prep && l.prep !== 'Fresh' ? ` · ${l.frozen ? '❄ ' : ''}${l.prep}` : ''), total: 0, by: {} };
+      const at = o.fulfilment === 'post' ? 'post' : o.pickupId;
+      row.total += l.qty; row.by[at] = (row.by[at] || 0) + l.qty; byItem.set(key, row);
     }
     const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${os.length} orders, cancelled excluded</span></div>
@@ -1436,10 +1473,10 @@
     </table></div>
     <section class="sec"><div class="sec-h"><h3>Bags per pick-up point</h3></div>
       <div class="cols">${pickups.map((p) => {
-        const list = os.filter((o) => o.pickupId === p.id);
+        const list = os.filter((o) => (o.fulfilment === 'post' ? 'post' : o.pickupId) === p.id);
         const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
         return `<div class="panel"><div class="row" style="justify-content:space-between"><span><b>${esc(p.label)}</b> <span class="hint">${esc(p.when || '')} · ${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ready</button>` : ''}</div>
-          <div class="list" style="margin-top:8px">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''); return `<div class="lines bag"><span><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ')}</span>${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')}</a>` : ''}</div>`; }).join('') || '<span class="hint">No orders</span>'}</div></div>`;
+          <div class="list" style="margin-top:8px">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''); return `<div class="lines bag"><span><span class="code" style="color:var(--ink)">${esc(o.code)}</span> ${esc(o.name)}: ${(o.lines || []).map((l) => `${l.qty}× ${esc(l.name)}${l.frozen ? ' ❄' : ''}`).join(', ')}${o.fulfilment === 'post' ? ` · ${esc(addrText(o.address))}` : ''}</span>${o.status === 'ready' && wa ? `<a class="btn small ok" href="https://wa.me/${wa}?text=${encodeURIComponent(readyText(o))}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(o.name)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')}</a>` : ''}</div>`; }).join('') || '<span class="hint">No orders</span>'}</div></div>`;
       }).join('')}</div>
     </section>`}`;
   }
@@ -1594,10 +1631,10 @@
     return { os, live, spent, k: card(c), last: os[0]?.createdAt || null };
   }
   // Add or edit a customer by hand (the kitchen-order function saves it; it finds an existing one by email or number).
-  const CE_KEYS = ['name', 'phone', 'email', 'a1', 'a2', 'aCity', 'aPc'];
+  const CE_KEYS = ['name', 'phone', 'social', 'email', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe'];
   function openCustEdit(id) {
     const c = id ? S.customers.find((x) => x.id === id) : null, a = c?.address || {};
-    const f = { name: c?.name || '', phone: c?.phone || '', email: c?.email || '', a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '' };
+    const f = { name: c?.name || '', phone: c?.phone || '', social: c?.social || '', email: c?.email || '', a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '' };
     S.custEdit = { id: c?.id || '', base: { ...f }, f };
   }
   const custEditCount = () => (S.custEdit ? CE_KEYS.filter((k) => String(S.custEdit.f[k] || '').trim() !== String(S.custEdit.base[k] || '').trim()).length : 0);
@@ -1608,8 +1645,9 @@
     <section class="panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>${isNew ? 'Add a customer' : 'Edit customer'}</h3><small>${isNew ? 'Starts their Joy Card' : ''}</small></div>
       <div class="grid2">${inp('name', 'Name', 'maxlength="80"')}${inp('phone', 'WhatsApp number', 'type="tel" maxlength="30" placeholder="+44 7…"')}</div>
+      ${inp('social', 'Instagram or other social', 'maxlength="60" placeholder="@handle"', 'Optional if they gave a WhatsApp number')}
       ${isNew ? inp('email', 'Email', 'type="email" maxlength="120"', 'Optional. Lets them sign in later with “Forgot PIN”.') : ''}
-      <div class="grid2">${inp('a1', 'Address', 'maxlength="120"', 'For posting. Optional')}${inp('a2', 'Flat or building', 'maxlength="120"', 'Optional')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12" style="text-transform:uppercase"')}</div>
+      <div class="grid2">${inp('a1', 'Address', 'maxlength="120"', 'For posting. Optional')}${inp('a2', 'Flat or building', 'maxlength="120"', 'Optional')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12" style="text-transform:uppercase"')}${inp('aPhone', 'Phone for the courier', 'type="tel" maxlength="30"', 'Optional')}${inp('aSafe', 'Safe place', 'maxlength="120"', 'Optional')}</div>
       <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="ce-cancel">Cancel</button><button class="btn" data-act="ce-save" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : isNew ? 'Add customer' : 'Save'}</button></div>
     </section>`;
   }
@@ -1618,13 +1656,13 @@
     const f = e.f, name = f.name.trim(), phone = f.phone.trim(), email = (f.email || '').trim();
     const focus = (k) => document.getElementById('ce-' + k)?.focus();
     if (!name) { toast('Add their name.'); focus('name'); return false; }
-    if (phoneKey(phone).length < 8) { toast('Add their WhatsApp number.'); focus('phone'); return false; }
+    if (phoneKey(phone).length < 8 && !f.social.trim()) { toast('Add their WhatsApp number or Instagram.'); focus('phone'); return false; }
     if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast('That email doesn’t look right. Leave it empty if they’d rather not.'); focus('email'); return false; }
     const addr = addrOf(f), some = addr.line1 || addr.line2 || addr.city || addr.postcode;
     if (some && !(addr.line1 && addr.city && addr.postcode)) { toast('Finish the address (address, town, postcode) or leave it all empty.'); focus(!addr.line1 ? 'a1' : !addr.city ? 'aCity' : 'aPc'); return false; }
     let ok = false;
     await run(async () => {
-      const res = must(await S.sb.functions.invoke('kitchen-order', { body: { action: 'save-customer', member_id: e.id || undefined, name, phone, email: e.id ? '' : email, address: addr } }));
+      const res = must(await S.sb.functions.invoke('kitchen-order', { body: { action: 'save-customer', member_id: e.id || undefined, name, phone, social: f.social.trim(), email: e.id ? '' : email, address: addr } }));
       if (res?.result !== 'ok') throw new Error(res?.message || 'Couldn’t save');
       S.custEdit = null; await loadAdmin(); S.member = res.member.id; ok = true;
       toast(e.id ? 'Saved.' : res.member.created ? `${name} added. Joy Card started.` : `${name} was already a customer. Details updated.`);
@@ -1636,7 +1674,7 @@
     if (S.member) return memberDetail(S.member);
     const n = need(), q = S.memQ.trim().toLowerCase();
     let rows = S.customers.map((c) => ({ c, ...memberStats(c) }));
-    if (q) rows = rows.filter(({ c }) => [c.name, c.phone, c.email, c.hometown, c.area, addrText(c.address)].some((v) => String(v || '').toLowerCase().includes(q)));
+    if (q) rows = rows.filter(({ c }) => [c.name, c.phone, c.social, c.email, c.hometown, c.area, addrText(c.address)].some((v) => String(v || '').toLowerCase().includes(q)));
     const sorts = { reward: (a, b) => b.k.ready - a.k.ready || b.k.stamps - a.k.stamps, orders: (a, b) => b.live.length - a.live.length, spent: (a, b) => b.spent - a.spent, newest: (a, b) => String(b.c.joinedAt || '').localeCompare(String(a.c.joinedAt || '')) };
     rows.sort(sorts[S.memSort] || sorts.reward);
     const withOrders = S.customers.filter((c) => ordersOf(c).length).length;
@@ -1645,7 +1683,7 @@
         <div class="tile"><small>Rewards ready</small><b>${S.customers.filter((c) => card(c).ready).length}</b><span>${n} stamps = ${esc(cfg().reward?.label || 'a free item')}</span></div></div>
       <div class="mem-tools">
         <button class="btn small" data-act="ce-new">Add customer</button>
-        <label class="sr" for="mem-q">Search customers</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, email, postcode…" autocomplete="off">
+        <label class="sr" for="mem-q">Search customers</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, Instagram, postcode…" autocomplete="off">
         <label class="sr" for="mem-sort">Sort</label><select id="mem-sort" data-act-change="memsort">${[['reward', 'Reward ready first'], ['orders', 'Most orders'], ['spent', 'Most spent'], ['newest', 'Newest']].map(([k, l]) => `<option value="${k}" ${S.memSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
     </div>
@@ -1681,6 +1719,7 @@
       <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
         <span>${esc(c.email || '')}</span>
         <span>${esc(c.phone || 'No WhatsApp number yet')}</span>
+        ${c.social ? `<span>${esc(c.social)}</span>` : ''}
         ${addrText(c.address) ? `<span>${esc(addrText(c.address))}</span>` : ''}
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
         <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
@@ -1727,9 +1766,9 @@
   // The draft is compared with what is published, field by field, so the kitchen sees what changed,
   // gets a save bar that is always in reach, and is asked before leaving with unsaved changes.
   // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
-  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postFee', 'postFree', 'postNote'];
-  const norm = (k, v) => (k === 'open' || k === 'postOn' ? !!v : ['minItems', 'off', 'stamps', 'postFee', 'postFree'].includes(k) ? +v || 0 : String(v ?? '').trim());
-  const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', !!m.frozen, String(m.note || '').trim()]);
+  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote'];
+  const norm = (k, v) => (k === 'open' || k === 'postOn' ? !!v : ['minItems', 'off', 'stamps', 'postNormal', 'postMedium', 'postLarge'].includes(k) ? +v || 0 : String(v ?? '').trim());
+  const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', m.freeze !== false, String(m.prep || '').trim() || 'Fresh', String(m.note || '').trim()]);
   function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
   function draftDiff() {
     const d = S.draft, b = S.draftBase;
@@ -1923,7 +1962,7 @@
       wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
       payName: c.payment?.accountName || '', paySort: c.payment?.sortCode || '', payAcc: c.payment?.accountNumber || '',
       payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '',
-      postOn: c.postage?.enabled !== false, postFee: c.postage?.fee ?? 6, postFree: c.postage?.freeOver ?? 0, postNote: c.postage?.note || '',
+      postOn: c.postage?.enabled !== false, postNormal: c.postage?.sizes?.normal ?? 3, postMedium: c.postage?.sizes?.medium ?? 5, postLarge: c.postage?.sizes?.large ?? 8, postNote: c.postage?.note || '',
     };
   }
   function toLocalInput(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
@@ -1936,7 +1975,7 @@
         <label class="f">Orders close (your local time)<input type="datetime-local" id="d-close" data-d="closesAt" value="${esc(d.closesAt)}"></label>
         <label class="f">WhatsApp number shown to customers <span class="h">With country code, e.g. +44 7…</span><input type="tel" id="d-wa" data-d="whatsapp" value="${esc(d.whatsapp)}"></label>
         <div class="grid2">
-          <label class="f">Deal: min items<input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
+          <label class="f">Deal: every N items<input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
           <label class="f">Deal: £ off<input type="number" min="0" step="0.5" id="d-off" data-d="off" value="${esc(d.off)}"></label>
         </div>
       </div>
@@ -1963,11 +2002,13 @@
     </section>
     <section class="sec panel" style="display:grid;gap:12px">
       <div class="sec-h" style="margin:0"><h3>Postage</h3><label class="check"><input type="checkbox" id="d-post" data-d="postOn" ${d.postOn ? 'checked' : ''}><span><b>Offer postage</b></span></label></div>
-      <div class="grid2">
-        <label class="f">Postage fee (£) <span class="h">Per order. 0 for free</span><input type="number" min="0" step="0.5" id="d-pfee" data-d="postFee" value="${esc(d.postFee)}"></label>
-        <label class="f">Free postage over (£) <span class="h">After the deal. 0 = never free</span><input type="number" min="0" step="1" id="d-pfree" data-d="postFree" value="${esc(d.postFree)}"></label>
+      <p class="hint" style="margin:0">Customers pay the normal box at checkout. On a posted order you can switch it to medium, large or a custom amount; the total follows.</p>
+      <div class="grid3">
+        <label class="f">Normal box (£)<input type="number" min="0" step="0.5" id="d-pnormal" data-d="postNormal" value="${esc(d.postNormal)}"></label>
+        <label class="f">Medium box (£)<input type="number" min="0" step="0.5" id="d-pmedium" data-d="postMedium" value="${esc(d.postMedium)}"></label>
+        <label class="f">Large box (£)<input type="number" min="0" step="0.5" id="d-plarge" data-d="postLarge" value="${esc(d.postLarge)}"></label>
       </div>
-      <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Royal Mail Tracked 24 in an insulated box, sent on pick-up day." maxlength="200"></label>
+      <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Evri, insulated box, sent on pick-up day." maxlength="200"></label>
     </section>
     <section class="sec panel">
       <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
@@ -1984,7 +2025,8 @@
             <input type="text" id="m-cat-${i}" data-m="${i}" data-k="category" value="${esc(m.category || '')}" placeholder="Category" aria-label="Category">
           </div>
           <input type="text" id="m-note-${i}" data-m="${i}" data-k="note" value="${esc(m.note || '')}" placeholder="Special note, e.g. Keep frozen. Steam 10 min." aria-label="Special note" maxlength="140">
-          <div class="row"><label class="check"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span>On sale this batch</span></label><label class="check"><input type="checkbox" id="m-fr-${i}" data-m="${i}" data-k="frozen" ${m.frozen ? 'checked' : ''}><span>❄ Frozen</span></label><button class="btn small ghost" data-act="del-item" data-i="${i}">Remove</button></div>
+          <input type="text" id="m-prep-${i}" data-m="${i}" data-k="prep" value="${esc(m.prep || '')}" placeholder="Usual preparation: Fresh, Fried, Ready to eat…" aria-label="Usual preparation" maxlength="40">
+          <div class="row"><label class="check"><input type="checkbox" id="m-av-${i}" data-m="${i}" data-k="available" ${m.available ? 'checked' : ''}><span>On sale this batch</span></label><label class="check"><input type="checkbox" id="m-fr-${i}" data-m="${i}" data-k="freeze" ${m.freeze !== false ? 'checked' : ''}><span>Can be ordered ❄ frozen</span></label><button class="btn small ghost" data-act="del-item" data-i="${i}">Remove</button></div>
         </div>
       </div>`).join('')}
     </section>
@@ -2003,9 +2045,9 @@
       pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
-      postage: { enabled: !!d.postOn, fee: Math.max(0, +d.postFee || 0), freeOver: Math.max(0, +d.postFree || 0), note: String(d.postNote || '').trim() },
+      postage: { enabled: !!d.postOn, sizes: { normal: Math.max(0, +d.postNormal || 0), medium: Math.max(0, +d.postMedium || 0), large: Math.max(0, +d.postLarge || 0) }, note: String(d.postNote || '').trim() },
       payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
-      menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, frozen: !!m.frozen, note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
+      menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, freeze: m.freeze !== false, prep: String(m.prep || '').trim().slice(0, 40) || 'Fresh', note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
     };
   }
 
@@ -2047,7 +2089,7 @@
     await run(async () => {
       await saveProfile({ name: f.name.trim(), phone: f.phone.trim(), ...(post ? { address: addr } : {}) });
       const row = must(await S.sb.from('orders').insert({
-        lines: lines.map((l) => ({ id: l.id, qty: l.qty })), pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, name: f.name.trim(), note: [allergyLine(), f.note.trim()].filter(Boolean).join('\n').slice(0, 600), use_reward: !!(f.useReward && card(S.me).ready),
+        lines: lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })), pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, name: f.name.trim(), note: [allergyLine(), f.note.trim()].filter(Boolean).join('\n').slice(0, 600), use_reward: !!(f.useReward && card(S.me).ready),
       }).select().single());
       S.lastOrder = toOrder(row); S.cart = {}; S.form.note = ''; S.form.useReward = false; S.form.algOk = false;
       window.scrollTo({ top: 0 });
@@ -2061,7 +2103,7 @@
     const f = S.form, name = f.cName.trim(), phone = f.cPhone.trim(), email = f.cEmail.trim();
     const focus = (id) => document.getElementById(id)?.focus();
     if (!name) { toast('Add their name so we know whose bag it is.'); return focus('f-cname'); }
-    if (phoneKey(phone).length < 8) { toast('Add their WhatsApp number. It’s how we find their Joy Card.'); return focus('f-cphone'); }
+    if (phoneKey(phone).length < 8 && !f.cSocial.trim()) { toast('Add their WhatsApp number or Instagram, so we can reach them.'); return focus('f-cphone'); }
     if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast('That email doesn’t look right. Leave it empty if they’d rather not.'); return focus('f-cemail'); }
     const post = shipping() === 'post', addr = addrOf(f);
     if (post && !(addr.line1 && addr.city && addr.postcode)) { toast('Add the address to post it to.'); return focus(!addr.line1 ? 'f-a1' : !addr.city ? 'f-acity' : 'f-apc'); }
@@ -2070,12 +2112,12 @@
     const m = matchMember();
     await run(async () => {
       const res = must(await S.sb.functions.invoke('kitchen-order', { body: {
-        action: 'order', member_id: f.cId || undefined, name, phone, email, pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : undefined, lines: lines.map((l) => ({ id: l.id, qty: l.qty })),
+        action: 'order', member_id: f.cId || undefined, name, phone, email, pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : undefined, lines: lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })), social: f.cSocial.trim(), kitchen_note: f.cNote.trim(),
         note: [f.cAlg.trim() ? 'ALLERGIES: ' + f.cAlg.trim() : '', f.note.trim()].filter(Boolean).join('\n').slice(0, 600),
         use_reward: !!(f.cReward && m && card(m).ready),
       } }));
       if (res?.result !== 'ok') throw new Error(res?.message || 'Couldn’t save');
-      S.cart = {}; Object.assign(S.form, { note: '', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '' });
+      S.cart = {}; S.frozen = {}; Object.assign(S.form, { note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
       await loadAdmin();
       toast(`${res.order.code} in for ${name}. ${res.member.created ? 'New Joy Card started.' : 'Stamp goes on their card at pick-up.'}`);
     });
@@ -2186,9 +2228,13 @@
     else if (a === 'goto-checkout') document.getElementById('checkout')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (a === 'place') placeOrder();
     else if (a === 'forwho') { S.form.forWho = b.dataset.v; render(); }
+    else if (a === 'kn-open') { const o = findOrder(b.dataset.o); S.kn = { id: b.dataset.o, v: o?.kitchenNote || '' }; render(); setTimeout(() => document.getElementById('kn-' + b.dataset.o)?.focus(), 30); }
+    else if (a === 'kn-cancel') { S.kn = null; render(); }
+    else if (a === 'kn-save') { const kn = S.kn; if (kn) run(async () => { must(await S.sb.from('orders').update({ kitchen_note: kn.v.trim().slice(0, 500) }).eq('id', kn.id)); S.kn = null; await loadAdmin(); }, 'Note saved.'); }
+    else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
     else if (a === 'cust-pick') { pickCustomer(b.dataset.id); render(); document.getElementById('f-calg')?.focus({ preventScroll: true }); }
-    else if (a === 'cust-clear') { Object.assign(S.form, { cId: '', cName: '', cPhone: '', cEmail: '', cReward: false, a1: '', a2: '', aCity: '', aPc: '' }); render(); document.getElementById('f-cname')?.focus(); }
+    else if (a === 'cust-clear') { Object.assign(S.form, { cId: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cReward: false, a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); render(); document.getElementById('f-cname')?.focus(); }
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
     else if (a === 'member-open') { S.member = b.dataset.id; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
@@ -2275,6 +2321,7 @@
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail'].includes(el.dataset.f)) { const mm = document.getElementById('cust-match'), sg = document.getElementById('cust-sugg'); if (mm) mm.innerHTML = memberMatch(); if (sg) sg.innerHTML = suggestList(); } }
+    else if (el.dataset.kn && S.kn) { S.kn.v = val; }
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; paintDirty(); }
     else if (el.dataset.mem) { S.memQ = val; render(); }
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
@@ -2287,6 +2334,7 @@
     const el = e.target;
     if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
     if (el.dataset.actChange === 'memsort') { S.memSort = el.value; render(); }
+    if (el.dataset.actChange === 'postsize') setPostSize(el.dataset.o, el.value);
     if (el.dataset.photo != null && el.files?.[0]) {
       const i = +el.dataset.photo, file = el.files[0];
       if (file.size > 5 * 1024 * 1024) return toast('Photo is over 5 MB. Pick a smaller one.');

@@ -989,3 +989,161 @@ begin
   new.created_at := now();
   return new;
 end $$;
+
+-- ---------- the way Stir already works (from the kitchen's own order app) ----------
+-- * Deal: deal.off (£) for every deal.minItems portions (3 portions £1, 6 portions £2 ...).
+-- * Postage by package size: menu_config.data.postage.sizes = { normal, medium, large } (default 3/5/8).
+--   A customer's posted order starts as 'normal'; the kitchen changes the size (or a custom amount)
+--   with set_postage(), and the total follows.
+-- * Each line is 'Frozen' or the dish's usual preparation (menu item "prep", default 'Fresh');
+--   a dish with "freeze": false can't be ordered frozen.
+-- * Customers can be reached by WhatsApp or by a social handle (profiles.social).
+-- * kitchen_note: the kitchen's own note on an order (courier, "atas nama ..."); only admins change it.
+alter table public.orders add column if not exists post_size text not null default 'normal';
+alter table public.orders drop constraint if exists orders_post_size_check;
+alter table public.orders add constraint orders_post_size_check check (post_size in ('normal', 'medium', 'large', 'custom'));
+alter table public.orders add column if not exists kitchen_note text not null default '';
+alter table public.orders drop constraint if exists orders_kitchen_note_len;
+alter table public.orders add constraint orders_kitchen_note_len check (char_length(kitchen_note) <= 500);
+grant update (kitchen_note) on public.orders to authenticated;
+
+alter table public.profiles add column if not exists social text not null default '';
+alter table public.profiles drop constraint if exists profiles_social_len;
+alter table public.profiles add constraint profiles_social_len check (char_length(social) <= 60);
+grant insert (social) on public.profiles to authenticated;
+grant update (social) on public.profiles to authenticated;
+
+create or replace function public.guard_payment_fields() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (new.paid_at is distinct from old.paid_at or new.paid_method is distinct from old.paid_method or new.paid_amount is distinct from old.paid_amount)
+     and not public.is_admin() then
+    raise exception 'Only the kitchen can record payments';
+  end if;
+  if new.kitchen_note is distinct from old.kitchen_note and not public.is_admin() then
+    raise exception 'Only the kitchen can change its note';
+  end if;
+  return new;
+end $$;
+
+create or replace function public.postage_fee(size text, custom numeric default null) returns numeric
+language sql stable security definer set search_path = public as $$
+  select case when size = 'custom' then greatest(0, coalesce(custom, 0))
+              else greatest(0, coalesce(nullif((select data -> 'postage' -> 'sizes' ->> size from public.menu_config where id = 1), '')::numeric,
+                                        case size when 'medium' then 5 when 'large' then 8 else 3 end)) end;
+$$;
+revoke all on function public.postage_fee(text, numeric) from public, anon, authenticated;
+
+-- The kitchen sets a posted order's package size (or a custom amount); the total follows.
+create or replace function public.set_postage(target uuid, size text, custom numeric default null) returns numeric
+language plpgsql security definer set search_path = public as $$
+declare o public.orders; fee numeric;
+begin
+  if not public.is_admin() then raise exception 'Only the kitchen can do that' using errcode = '42501'; end if;
+  if size not in ('normal', 'medium', 'large', 'custom') then raise exception 'Unknown package size'; end if;
+  select * into o from public.orders where id = target for update;
+  if o.id is null then raise exception 'Order not found'; end if;
+  if o.fulfilment <> 'post' then raise exception 'That order isn''t posted'; end if;
+  fee := public.postage_fee(size, custom);
+  update public.orders set post_size = size, post_fee = fee, total = subtotal - discount + fee where id = target;
+  return (select total from public.orders where id = target);
+end $$;
+revoke all on function public.set_postage(uuid, text, numeric) from public, anon;
+grant execute on function public.set_postage(uuid, text, numeric) to authenticated;
+
+create or replace function public.price_order() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  cfg jsonb;
+  ln jsonb;
+  item jsonb;
+  pk jsonb;
+  post jsonb;
+  q int;
+  min_items int;
+  frozen boolean;
+  priced jsonb := '[]'::jsonb;
+  sub numeric := 0;
+  n int := 0;
+begin
+  select data into cfg from public.menu_config where id = 1;
+  if cfg is null or not coalesce((cfg ->> 'open')::boolean, false)
+     or (coalesce(cfg ->> 'closesAt', '') <> '' and now() > (cfg ->> 'closesAt')::timestamptz) then
+    raise exception 'Pre-order is closed';
+  end if;
+  if jsonb_typeof(new.lines) is distinct from 'array'
+     or jsonb_array_length(new.lines) = 0 or jsonb_array_length(new.lines) > 40 then
+    raise exception 'Order has no dishes';
+  end if;
+
+  for ln in select value from jsonb_array_elements(new.lines) loop
+    q := nullif(ln ->> 'qty', '')::int;
+    if q is null or q < 1 or q > 20 then
+      raise exception 'Quantity must be between 1 and 20';
+    end if;
+    select m into item from jsonb_array_elements(cfg -> 'menu') m
+      where m ->> 'id' = ln ->> 'id' and coalesce((m ->> 'available')::boolean, false);
+    if item is null then
+      raise exception 'Dish is not available: %', ln ->> 'id';
+    end if;
+    frozen := coalesce((ln ->> 'frozen')::boolean, false) and coalesce((item ->> 'freeze')::boolean, true);
+    priced := priced || jsonb_build_array(jsonb_build_object(
+      'id', item ->> 'id', 'name', item ->> 'name', 'price', (item ->> 'price')::numeric, 'qty', q, 'frozen', frozen,
+      'prep', case when frozen then 'Frozen' else coalesce(nullif(item ->> 'prep', ''), 'Fresh') end));
+    sub := sub + q * (item ->> 'price')::numeric;
+    n := n + q;
+  end loop;
+
+  -- deal.off for every deal.minItems portions
+  min_items := coalesce((cfg -> 'deal' ->> 'minItems')::int, 0);
+  new.discount := case when min_items > 0
+                       then least(floor(n::numeric / min_items) * coalesce((cfg -> 'deal' ->> 'off')::numeric, 0), sub) else 0 end;
+
+  if coalesce(new.fulfilment, 'pickup') = 'post' then
+    post := coalesce(cfg -> 'postage', '{"enabled": true}'::jsonb);
+    if not coalesce((post ->> 'enabled')::boolean, true) then
+      raise exception 'Postage is not available this batch';
+    end if;
+    if new.address is null or jsonb_typeof(new.address) <> 'object'
+       or coalesce(btrim(new.address ->> 'line1'), '') = '' or coalesce(btrim(new.address ->> 'city'), '') = ''
+       or coalesce(btrim(new.address ->> 'postcode'), '') = '' then
+      raise exception 'Add the postage address';
+    end if;
+    new.address := jsonb_build_object(
+      'line1', left(btrim(new.address ->> 'line1'), 120), 'line2', left(coalesce(btrim(new.address ->> 'line2'), ''), 120),
+      'city', left(btrim(new.address ->> 'city'), 60), 'postcode', upper(left(btrim(new.address ->> 'postcode'), 12)),
+      'phone', left(coalesce(btrim(new.address ->> 'phone'), ''), 30), 'safe', left(coalesce(btrim(new.address ->> 'safe'), ''), 120));
+    -- Customers start on the normal size; only the kitchen (service role) can choose another size here.
+    if auth.role() <> 'service_role' or new.post_size is null or new.post_size not in ('normal', 'medium', 'large', 'custom') then
+      new.post_size := 'normal';
+    end if;
+    new.post_fee := public.postage_fee(new.post_size, case when new.post_size = 'custom' then new.post_fee end);
+    new.fulfilment := 'post';
+    new.pickup_id := 'post';
+    new.pickup := 'Post · ' || (new.address ->> 'postcode');
+  else
+    select p into pk from jsonb_array_elements(cfg -> 'pickups') p where p ->> 'id' = new.pickup_id;
+    if pk is null then
+      raise exception 'Unknown pick-up point';
+    end if;
+    new.fulfilment := 'pickup';
+    new.address := null;
+    new.post_fee := 0;
+    new.post_size := 'normal';
+    new.pickup := (pk ->> 'label') || case when coalesce(pk ->> 'when', '') <> '' then ' · ' || (pk ->> 'when') else '' end;
+  end if;
+
+  new.user_id := case when auth.role() = 'service_role' and new.user_id is not null then new.user_id else auth.uid() end;
+  new.placed_by := case when auth.role() = 'service_role' then new.placed_by else null end;
+  new.kitchen_note := case when auth.role() = 'service_role' then left(coalesce(new.kitchen_note, ''), 500) else '' end;
+  new.lines := priced;
+  new.subtotal := sub;
+  new.total := sub - new.discount + new.post_fee;
+  new.batch := coalesce(cfg ->> 'batchId', '');
+  new.batch_title := coalesce(cfg ->> 'title', '');
+  new.use_reward := new.use_reward and public.rewards_ready(new.user_id) > 0;
+  new.status := 'new';
+  new.code := 'SUJ-' || upper(substr(md5(gen_random_uuid()::text), 1, 5));
+  new.created_at := now();
+  return new;
+end $$;

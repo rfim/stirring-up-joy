@@ -1,6 +1,7 @@
 // Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp), or adds/edits a customer.
-//   { action: 'order', member_id?, name, phone, email?, address?, fulfilment, pickup_id, lines, note, use_reward }
-//   { action: 'save-customer', member_id?, name, phone, email?, address? }
+//   { action: 'order', member_id?, name, phone, social?, email?, address?, fulfilment, pickup_id, lines, note, kitchen_note, use_reward }
+//   { action: 'save-customer', member_id?, name, phone, social?, email?, address? }
+// A customer is reached by WhatsApp or by a social handle (Instagram): one of the two is needed.
 // The member is the one picked (member_id), else found by email or WhatsApp number, else created,
 // so the Joy Card stamp is theirs. Prices, postage, the deal, open/closed and the reward are still
 // decided by the price_order trigger.
@@ -16,6 +17,7 @@ const fail = (message: string) => json({ result: 'error', message });
 // UK numbers typed as 07… or +44 7… or 0044 7… are the same person.
 const phoneKey = (p: string) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
 const GUEST_DOMAIN = 'members.stirringupjoy.app';
+const socialKey = (s: string) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -34,13 +36,14 @@ Deno.serve(async (req: Request) => {
   const name = String(b.name ?? '').trim().slice(0, 80);
   const phone = String(b.phone ?? '').trim().slice(0, 30);
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 120);
+  const social = String(b.social ?? '').trim().slice(0, 60);
   if (!name) return fail('Add their name');
-  if (phoneKey(phone).length < 8) return fail('Add their WhatsApp number');
+  if (phoneKey(phone).length < 8 && !socialKey(social)) return fail('Add their WhatsApp number or Instagram');
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail('That email doesn’t look right');
   if (email.endsWith('@' + GUEST_DOMAIN)) return fail('That email doesn’t look right');
   const action = b.action === 'save-customer' ? 'save-customer' : 'order';
   const a = (b.address && typeof b.address === 'object' ? b.address : {}) as Record<string, unknown>;
-  const address = Object.fromEntries((['line1', 'line2', 'city', 'postcode'] as const).map((k) => [k, String(a[k] ?? '').trim().slice(0, k === 'postcode' ? 12 : 120)]));
+  const address = Object.fromEntries((['line1', 'line2', 'city', 'postcode', 'phone', 'safe'] as const).map((k) => [k, String(a[k] ?? '').trim().slice(0, k === 'postcode' ? 12 : k === 'phone' ? 30 : 120)]));
   const hasAddress = !!(address.line1 && address.city && address.postcode);
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -64,10 +67,15 @@ Deno.serve(async (req: Request) => {
       if (data.users.length < 1000) break;
     }
   }
-  const { data: profiles } = await admin.from('profiles').select('id, name, phone');
-  if (!memberId) {
+  const { data: profiles } = await admin.from('profiles').select('id, name, phone, social');
+  type P = { id: string; name: string; phone: string; social: string };
+  if (!memberId && phoneKey(phone).length >= 8) {
     const key = phoneKey(phone);
-    memberId = (profiles || []).find((p: { id: string; phone: string }) => phoneKey(p.phone) === key && !kitchen.has(p.id))?.id ?? null;
+    memberId = ((profiles || []) as P[]).find((p) => phoneKey(p.phone) === key && !kitchen.has(p.id))?.id ?? null;
+  }
+  if (!memberId && socialKey(social)) {
+    const key = socialKey(social);
+    memberId = ((profiles || []) as P[]).find((p) => socialKey(p.social) === key && !kitchen.has(p.id))?.id ?? null;
   }
 
   let created = false;
@@ -83,21 +91,21 @@ Deno.serve(async (req: Request) => {
   }
   // Saving a customer overwrites what the kitchen typed. Placing an order only fills in what's missing,
   // except the postage address, which is kept as the latest one they gave.
-  const prof = (profiles || []).find((p: { id: string }) => p.id === memberId) as { name: string; phone: string } | undefined;
+  const prof = ((profiles || []) as P[]).find((p) => p.id === memberId);
   const edit = action === 'save-customer'
-    ? { name, phone, ...(hasAddress || !Object.values(address).some(Boolean) ? { address: hasAddress ? address : {} } : {}) }
-    : { ...(prof?.name ? {} : { name }), ...(prof?.phone ? {} : { phone }), ...(hasAddress ? { address } : {}) };
+    ? { name, phone, social, ...(hasAddress || !Object.values(address).some(Boolean) ? { address: hasAddress ? address : {} } : {}) }
+    : { ...(prof?.name ? {} : { name }), ...(prof?.phone || !phone ? {} : { phone }), ...(prof?.social || !social ? {} : { social }), ...(hasAddress ? { address } : {}) };
   const pr = prof
     ? (Object.keys(edit).length ? await admin.from('profiles').update(edit).eq('id', memberId) : { error: null })
-    : await admin.from('profiles').insert({ id: memberId, name, phone, ...(hasAddress ? { address } : {}) });
+    : await admin.from('profiles').insert({ id: memberId, name, phone, social, ...(hasAddress ? { address } : {}) });
   if (pr.error) { console.error('profile', pr.error.message); return json({ result: 'error' }, 500); }
   if (action === 'save-customer') return json({ result: 'ok', member: { id: memberId, created } });
 
-  const lines = Array.isArray(b.lines) ? (b.lines as Array<{ id: unknown; qty: unknown }>).slice(0, 40).map((l) => ({ id: String(l?.id ?? ''), qty: Number(l?.qty) })) : [];
+  const lines = Array.isArray(b.lines) ? (b.lines as Array<{ id: unknown; qty: unknown; frozen: unknown }>).slice(0, 40).map((l) => ({ id: String(l?.id ?? ''), qty: Number(l?.qty), frozen: l?.frozen === true })) : [];
   const { data: order, error: oErr } = await admin.from('orders').insert({
     user_id: memberId, placed_by: me.user.id, lines, pickup_id: String(b.pickup_id ?? ''), name,
     fulfilment: b.fulfilment === 'post' ? 'post' : 'pickup', address: b.fulfilment === 'post' ? address : null,
-    note: String(b.note ?? '').slice(0, 500), use_reward: b.use_reward === true,
+    note: String(b.note ?? '').slice(0, 500), kitchen_note: String(b.kitchen_note ?? '').slice(0, 500), use_reward: b.use_reward === true,
   }).select().single();
   if (oErr) return fail(oErr.message);
   return json({ result: 'ok', order, member: { id: memberId, created } });
