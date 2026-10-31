@@ -2139,6 +2139,7 @@
     </section>
     <section class="sec panel">
       <div class="sec-h"><h3>Menu</h3><button class="btn small ghost" data-act="add-item">Add dish</button></div>
+      <div class="menu-io"><button class="btn small ghost" data-act="menu-export">Export to Excel</button><label class="btn small ghost">Import from Excel<input class="sr" type="file" accept=".csv,text/csv" id="menu-import"></label><span class="hint">Export, edit in Excel, save as CSV, import. Nothing goes live until you save.</span></div>
       ${d.menu.map((m, i) => `<div class="edit-item">
         <div style="display:grid;gap:6px;justify-items:center">${thumb(m)}<label class="hint" style="cursor:pointer;text-decoration:underline">Photo<input class="sr" type="file" accept="image/*" id="ph-${i}" data-photo="${i}"></label></div>
         <div style="display:grid;gap:8px;min-width:0">
@@ -2163,6 +2164,61 @@
       <span class="hint">${isDirty() ? 'Save your changes with the bar at the bottom.' : 'Everything is saved.'}</span>
     </div>
     <p class="hint">“Start a new batch” keeps old orders under their batch and gives the cook list a clean start.</p>`;
+  }
+  // ---------- menu as a spreadsheet (CSV: opens and saves in Excel, Numbers and Google Sheets) ----------
+  const MENU_COLS = ['id', 'name', 'price', 'frozen_price', 'can_freeze', 'usual_prep', 'unit', 'category', 'description', 'special_note', 'on_sale', 'photo'];
+  const csvCell = (v) => { const t = String(v ?? ''); return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  function exportMenu() {
+    const d = ensureDraft(), yes = (b) => (b ? 'yes' : 'no');
+    const rows = d.menu.map((m) => [m.id || '', m.name, +m.price || 0, hasFrozenPrice(m) ? +m.frozenPrice : '', yes(m.freeze !== false), m.prep || 'Fresh', m.unit || '', m.category || '', m.desc || '', m.note || '', yes(!!m.available), m.photo || '']);
+    const csv = '\ufeff' + [MENU_COLS, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `stirring-up-joy-menu-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Menu exported. Edit it in Excel, save as CSV, then Import.');
+  }
+  // Reads CSV saved by Excel in any locale: comma, semicolon or tab, quoted cells, a BOM.
+  function parseCsv(text) {
+    text = text.replace(/^\ufeff/, '');
+    const first = text.split(/\r?\n/)[0] || '', sep = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === sep) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim()));
+  }
+  async function importMenu(file) {
+    let rows;
+    try { rows = parseCsv(await file.text()); } catch { return toast('Couldn’t read that file. Save it from Excel as CSV and try again.'); }
+    const head = (rows.shift() || []).map((h) => String(h).trim().toLowerCase().replace(/\s+/g, '_'));
+    if (!head.includes('name') || !head.includes('price')) return toast('That file needs “name” and “price” columns. Export the menu first and edit that.');
+    const col = (r, k) => { const i = head.indexOf(k); return i < 0 ? undefined : String(r[i] ?? '').trim(); };
+    const bool = (v, dflt) => (v === undefined || v === '' ? dflt : /^(y|yes|true|1|ya|✓)$/i.test(v));
+    const num = (v) => { const t = String(v ?? '').replace(/[£\s]/g, '').replace(',', '.'); return t === '' ? NaN : +t; };
+    const d = ensureDraft(), used = new Set(), next = [], skipped = [];
+    rows.forEach((r, i) => {
+      const name = col(r, 'name'), price = num(col(r, 'price'));
+      if (!name) return skipped.push(`row ${i + 2}: no name`);
+      if (!(price >= 0)) return skipped.push(`row ${i + 2} (${name}): price isn’t a number`);
+      const id = col(r, 'id'), ex = d.menu.find((m) => !used.has(m) && ((id && m.id === id) || m.name.trim().toLowerCase() === name.toLowerCase()));
+      if (ex) used.add(ex);
+      const fp = num(col(r, 'frozen_price'));
+      next.push({ ...(ex || {}), ...(ex?.id ? { id: ex.id } : id ? { id } : {}), name, price,
+        frozenPrice: fp >= 0 ? fp : '', freeze: bool(col(r, 'can_freeze'), ex ? ex.freeze !== false : true), prep: col(r, 'usual_prep') ?? ex?.prep ?? '',
+        unit: col(r, 'unit') ?? ex?.unit ?? '', category: col(r, 'category') ?? ex?.category ?? '', desc: col(r, 'description') ?? ex?.desc ?? '',
+        note: col(r, 'special_note') ?? ex?.note ?? '', available: bool(col(r, 'on_sale'), ex ? !!ex.available : true), ...(col(r, 'photo') ? { photo: col(r, 'photo') } : {}) });
+    });
+    if (!next.length) return toast('No dishes found in that file.');
+    const added = next.length - used.size, removed = d.menu.length - used.size;
+    const msg = `Import ${next.length} dish${next.length === 1 ? '' : 'es'}?\n\n• ${used.size} updated\n• ${added} new${removed ? `\n• ${removed} not in the file will be removed` : ''}${skipped.length ? `\n• ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped: ${skipped.slice(0, 3).join('; ')}` : ''}\n\nNothing goes live until you save.`;
+    if (!confirm(msg)) return;
+    d.menu = next; keepDraft(); render();
+    toast(`Menu imported: ${next.length} dishes. Check it, then save to publish.`);
   }
   function draftToConfig(d, newBatch) {
     const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'p';
@@ -2361,6 +2417,7 @@
     else if (a === 'kn-cancel') { S.kn = null; render(); }
     else if (a === 'kn-save') { const kn = S.kn; if (kn) run(async () => { must(await S.sb.from('orders').update({ kitchen_note: kn.v.trim().slice(0, 500) }).eq('id', kn.id)); S.kn = null; await loadAdmin(); }, 'Note saved.'); }
     else if (a === 'msg-open') openMessage({ oid: b.dataset.o, cid: b.dataset.c, k: b.dataset.k });
+    else if (a === 'menu-export') exportMenu();
     else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
@@ -2467,6 +2524,7 @@
     if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
     if (el.dataset.actChange === 'memsort') { S.memSort = el.value; render(); }
     if (el.dataset.actChange === 'postsize') setPostSize(el.dataset.o, el.value);
+    if (el.id === 'menu-import' && el.files?.[0]) { const f = el.files[0]; el.value = ''; importMenu(f); return; }
     if (el.dataset.photo != null && el.files?.[0]) {
       const i = +el.dataset.photo, file = el.files[0];
       if (file.size > 5 * 1024 * 1024) return toast('Photo is over 5 MB. Pick a smaller one.');

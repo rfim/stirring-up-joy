@@ -1,0 +1,32 @@
+// Menu to and from Excel (CSV): export, edit like Excel would (semicolons, £ and comma decimals), import, save.
+const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
+const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
+const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1')}catch(e){}`;
+(async () => { const b = await chromium.launch(); const errs = [];
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true }); await ctx.addInitScript(KIT);
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
+  await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
+  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+  await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(500);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=menu-export]')]);
+  const file = path.join(OUT, 'menu-export.csv'); await dl.saveAs(file);
+  const csv = fs.readFileSync(file, 'utf8'), lines = csv.replace(/^﻿/, '').split('\r\n');
+  console.log('exported:', dl.suggestedFilename(), '|', lines.length - 1, 'dishes | header:', lines[0]);
+  // Edit like a European Excel would: semicolons, £ signs, comma decimals; change Siomay, drop the last dish, add one.
+  const parse = (l) => { const out = []; let c = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"') { if (l[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; } else if (ch === '"') q = true; else if (ch === ',') { out.push(c); c = ''; } else c += ch; } out.push(c); return out; };
+  const cell = (v) => (/[";]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const rows = lines.map(parse);
+  const siomay = rows.find((r) => r[0] === 'siomay'); siomay[2] = '£8,50'; siomay[3] = '7'; siomay[9] = 'Steam 10 min';
+  const edited = [...rows.slice(0, -1), ['', 'Es Teler', '5', '', 'no', 'Chilled', '', 'Drinks', 'Avocado, jackfruit, coconut', '', 'yes', ''], ['', '', '3']];
+  const out = path.join(OUT, 'menu-edited.csv'); fs.writeFileSync(out, '﻿' + edited.map((r) => r.join(';')).join('\r\n'));
+  p.once('dialog', async (d) => { console.log('confirm says:', d.message().replace(/\n+/g, ' | ')); await d.accept(); });
+  await p.setInputFiles('#menu-import', out); await p.waitForTimeout(600);
+  console.log('save bar shows changes:', await p.isVisible('#savebar'));
+  await p.click('[data-act=form-save]'); await p.waitForTimeout(700);
+  const m = await p.evaluate(() => window.__db.menu_config[0].data.menu);
+  const s = m.find((x) => x.id === 'siomay'), e = m.find((x) => x.name === 'Es Teler');
+  console.log('saved:', m.length, 'dishes | siomay', JSON.stringify({ price: s.price, frozenPrice: s.frozenPrice, note: s.note }), '| new', JSON.stringify(e && { id: !!e.id, price: e.price, freeze: e.freeze, prep: e.prep, category: e.category }));
+  console.log('errors', errs); await b.close(); })();
