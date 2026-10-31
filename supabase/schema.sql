@@ -878,3 +878,114 @@ update auth.users
    set encrypted_password = extensions.crypt(encode(extensions.gen_random_bytes(32), 'hex'), extensions.gen_salt('bf', 10))
  where email = 'kitchen@stirringupjoy.app';
 delete from auth.sessions where user_id in (select id from auth.users where email = 'kitchen@stirringupjoy.app');
+
+-- ---------- pick-up or post, frozen dishes, customer addresses ----------
+-- An order is picked up (at a pick-up point) or posted (to an address, with the batch's postage fee).
+-- Postage settings live in menu_config.data.postage: { enabled, fee, freeOver, note }; when missing,
+-- postage is on at £6. The server sets the fee; the browser only says "post" and where.
+-- Dishes can be marked frozen (menu item "frozen": true); the flag is copied onto the order line.
+alter table public.orders add column if not exists fulfilment text not null default 'pickup';
+alter table public.orders drop constraint if exists orders_fulfilment_check;
+alter table public.orders add constraint orders_fulfilment_check check (fulfilment in ('pickup', 'post'));
+alter table public.orders add column if not exists post_fee numeric(8, 2) not null default 0;
+alter table public.orders add column if not exists address jsonb;
+grant insert (fulfilment, address) on public.orders to authenticated;
+
+alter table public.profiles add column if not exists address jsonb not null default '{}'::jsonb;
+alter table public.profiles drop constraint if exists profiles_address_size;
+alter table public.profiles add constraint profiles_address_size check (octet_length(address::text) <= 600);
+grant insert (address) on public.profiles to authenticated;
+grant update (address) on public.profiles to authenticated;
+
+create or replace function public.price_order() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  cfg jsonb;
+  ln jsonb;
+  item jsonb;
+  pk jsonb;
+  post jsonb;
+  q int;
+  min_items int;
+  priced jsonb := '[]'::jsonb;
+  sub numeric := 0;
+  n int := 0;
+  fee numeric := 0;
+  free_over numeric;
+begin
+  select data into cfg from public.menu_config where id = 1;
+  if cfg is null or not coalesce((cfg ->> 'open')::boolean, false)
+     or (coalesce(cfg ->> 'closesAt', '') <> '' and now() > (cfg ->> 'closesAt')::timestamptz) then
+    raise exception 'Pre-order is closed';
+  end if;
+  if jsonb_typeof(new.lines) is distinct from 'array'
+     or jsonb_array_length(new.lines) = 0 or jsonb_array_length(new.lines) > 40 then
+    raise exception 'Order has no dishes';
+  end if;
+
+  for ln in select value from jsonb_array_elements(new.lines) loop
+    q := nullif(ln ->> 'qty', '')::int;
+    if q is null or q < 1 or q > 20 then
+      raise exception 'Quantity must be between 1 and 20';
+    end if;
+    select m into item from jsonb_array_elements(cfg -> 'menu') m
+      where m ->> 'id' = ln ->> 'id' and coalesce((m ->> 'available')::boolean, false);
+    if item is null then
+      raise exception 'Dish is not available: %', ln ->> 'id';
+    end if;
+    priced := priced || jsonb_build_array(jsonb_build_object(
+      'id', item ->> 'id', 'name', item ->> 'name', 'price', (item ->> 'price')::numeric, 'qty', q,
+      'frozen', coalesce((item ->> 'frozen')::boolean, false)));
+    sub := sub + q * (item ->> 'price')::numeric;
+    n := n + q;
+  end loop;
+
+  min_items := coalesce((cfg -> 'deal' ->> 'minItems')::int, 0);
+  new.discount := case when min_items > 0 and n >= min_items
+                       then least(coalesce((cfg -> 'deal' ->> 'off')::numeric, 0), sub) else 0 end;
+
+  if coalesce(new.fulfilment, 'pickup') = 'post' then
+    post := coalesce(cfg -> 'postage', '{"enabled": true, "fee": 6}'::jsonb);
+    if not coalesce((post ->> 'enabled')::boolean, true) then
+      raise exception 'Postage is not available this batch';
+    end if;
+    if new.address is null or jsonb_typeof(new.address) <> 'object'
+       or coalesce(btrim(new.address ->> 'line1'), '') = '' or coalesce(btrim(new.address ->> 'city'), '') = ''
+       or coalesce(btrim(new.address ->> 'postcode'), '') = '' then
+      raise exception 'Add the postage address';
+    end if;
+    new.address := jsonb_build_object(
+      'line1', left(btrim(new.address ->> 'line1'), 120), 'line2', left(coalesce(btrim(new.address ->> 'line2'), ''), 120),
+      'city', left(btrim(new.address ->> 'city'), 60), 'postcode', upper(left(btrim(new.address ->> 'postcode'), 12)));
+    fee := greatest(0, coalesce(nullif(post ->> 'fee', '')::numeric, 6));
+    free_over := coalesce(nullif(post ->> 'freeOver', '')::numeric, 0);
+    if free_over > 0 and sub - new.discount >= free_over then fee := 0; end if;
+    new.fulfilment := 'post';
+    new.post_fee := fee;
+    new.pickup_id := 'post';
+    new.pickup := 'Post · ' || (new.address ->> 'postcode');
+  else
+    select p into pk from jsonb_array_elements(cfg -> 'pickups') p where p ->> 'id' = new.pickup_id;
+    if pk is null then
+      raise exception 'Unknown pick-up point';
+    end if;
+    new.fulfilment := 'pickup';
+    new.address := null;
+    new.post_fee := 0;
+    new.pickup := (pk ->> 'label') || case when coalesce(pk ->> 'when', '') <> '' then ' · ' || (pk ->> 'when') else '' end;
+  end if;
+
+  -- The kitchen-order Edge Function (service role) names the member; everyone else orders for themselves.
+  new.user_id := case when auth.role() = 'service_role' and new.user_id is not null then new.user_id else auth.uid() end;
+  new.placed_by := case when auth.role() = 'service_role' then new.placed_by else null end;
+  new.lines := priced;
+  new.subtotal := sub;
+  new.total := sub - new.discount + new.post_fee;
+  new.batch := coalesce(cfg ->> 'batchId', '');
+  new.batch_title := coalesce(cfg ->> 'title', '');
+  new.use_reward := new.use_reward and public.rewards_ready(new.user_id) > 0;
+  new.status := 'new';
+  new.code := 'SUJ-' || upper(substr(md5(gen_random_uuid()::text), 1, 5));
+  new.created_at := now();
+  return new;
+end $$;

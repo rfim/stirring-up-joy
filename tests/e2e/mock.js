@@ -39,8 +39,12 @@
       let out;
       if (op === 'insert') {
         let row = { ...payload };
-        if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const p = cfg.pickups.find((x) => x.id === row.pickup_id); row = { ...row, id: 'o' + Date.now(), user_id: UID, lines, subtotal: sub, discount: n >= 3 ? 1 : 0, total: sub - (n >= 3 ? 1 : 0), code: 'SUJ-TEST1', batch: cfg.batchId, batch_title: cfg.title, pickup: p.label + ' · ' + p.when, status: 'new', created_at: new Date().toISOString() }; }
-        if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, ...row };
+        if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const post = row.fulfilment === 'post', pc = { enabled: true, fee: 6, freeOver: 0, ...(cfg.postage || {}) }, disc = n >= 3 ? 1 : 0;
+          if (post && (!row.address || !row.address.line1 || !row.address.city || !row.address.postcode)) return { data: null, error: { message: 'Add the postage address' } };
+          const fee = post ? (+pc.freeOver > 0 && sub - disc >= +pc.freeOver ? 0 : +pc.fee) : 0;
+          const p = post ? null : cfg.pickups.find((x) => x.id === row.pickup_id);
+          row = { ...row, id: 'o' + Date.now(), user_id: UID, lines: lines.map((l) => ({ ...l, frozen: !!cfg.menu.find((m) => m.id === l.id).frozen })), subtotal: sub, discount: disc, post_fee: fee, total: sub - disc + fee, fulfilment: post ? 'post' : 'pickup', address: post ? row.address : null, pickup_id: post ? 'post' : row.pickup_id, code: 'SUJ-TEST1', batch: cfg.batchId, batch_title: cfg.title, pickup: post ? 'Post · ' + row.address.postcode : p.label + ' · ' + p.when, status: 'new', created_at: new Date().toISOString() }; }
+        if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: {}, ...row };
         if (table === 'ratings') row = { user_id: UID, created_at: new Date().toISOString(), ...row }; // the real table defaults user_id to auth.uid()
         db[table].push(row); out = [row];
       } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => Object.assign(r, payload)); }
@@ -85,11 +89,15 @@
       const body = opts.body;
       window.__korders = (window.__korders || []).concat(body);
       const key = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
-      let m = db.profiles.find((p) => key(p.phone) === key(body.phone)), created = false;
-      if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 }; db.profiles.push(m); created = true; }
+      const addr = body.address && body.address.line1 && body.address.city && body.address.postcode ? body.address : null;
+      let m = (body.member_id && db.profiles.find((p) => p.id === body.member_id)) || db.profiles.find((p) => key(p.phone) === key(body.phone)), created = false;
+      if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: addr || {} }; db.profiles.push(m); created = true; }
+      else if (body.action === 'save-customer') Object.assign(m, { name: body.name, phone: body.phone, address: addr || {} });
+      else if (addr) m.address = addr;
+      if (body.action === 'save-customer') return { data: { result: 'ok', member: { id: m.id, created } }, error: null };
       const cfg = db.menu_config[0].data, lines = body.lines.map((l) => { const x = cfg.menu.find((y) => y.id === l.id); return { id: x.id, name: x.name, price: x.price, qty: l.qty }; });
-      const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), p = cfg.pickups.find((x) => x.id === body.pickup_id);
-      const order = { id: 'o' + Date.now(), user_id: m.id, placed_by: 'admin-1', code: 'SUJ-KTCH1', batch: cfg.batchId, batch_title: cfg.title, lines, subtotal: sub, discount: 0, total: sub, pickup_id: body.pickup_id, pickup: p.label + ' · ' + p.when, name: body.name, note: body.note, use_reward: body.use_reward, status: 'new', created_at: new Date().toISOString() };
+      const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), post = body.fulfilment === 'post', p = post ? { label: 'Post', when: (addr || {}).postcode } : cfg.pickups.find((x) => x.id === body.pickup_id), fee = post ? 6 : 0;
+      const order = { id: 'o' + Date.now(), user_id: m.id, placed_by: 'admin-1', code: 'SUJ-KTCH1', batch: cfg.batchId, batch_title: cfg.title, lines, subtotal: sub, discount: 0, post_fee: fee, total: sub + fee, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, pickup_id: post ? 'post' : body.pickup_id, pickup: p.label + ' · ' + p.when, name: body.name, note: body.note, use_reward: body.use_reward, status: 'new', created_at: new Date().toISOString() };
       db.orders.push(order);
       return { data: { result: 'ok', order, member: { id: m.id, created } }, error: null };
       }

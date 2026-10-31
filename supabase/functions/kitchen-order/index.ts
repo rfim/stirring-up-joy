@@ -1,6 +1,9 @@
-// Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp).
-// The member is found by email or WhatsApp number, or created, so the Joy Card stamp is theirs.
-// Prices, the deal, open/closed and the reward are still decided by the price_order trigger.
+// Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp), or adds/edits a customer.
+//   { action: 'order', member_id?, name, phone, email?, address?, fulfilment, pickup_id, lines, note, use_reward }
+//   { action: 'save-customer', member_id?, name, phone, email?, address? }
+// The member is the one picked (member_id), else found by email or WhatsApp number, else created,
+// so the Joy Card stamp is theirs. Prices, postage, the deal, open/closed and the reward are still
+// decided by the price_order trigger.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 const cors = {
@@ -35,14 +38,24 @@ Deno.serve(async (req: Request) => {
   if (phoneKey(phone).length < 8) return fail('Add their WhatsApp number');
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail('That email doesn’t look right');
   if (email.endsWith('@' + GUEST_DOMAIN)) return fail('That email doesn’t look right');
+  const action = b.action === 'save-customer' ? 'save-customer' : 'order';
+  const a = (b.address && typeof b.address === 'object' ? b.address : {}) as Record<string, unknown>;
+  const address = Object.fromEntries((['line1', 'line2', 'city', 'postcode'] as const).map((k) => [k, String(a[k] ?? '').trim().slice(0, k === 'postcode' ? 12 : 120)]));
+  const hasAddress = !!(address.line1 && address.city && address.postcode);
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: admins } = await admin.from('admins').select('user_id');
   const kitchen = new Set((admins || []).map((a: { user_id: string }) => a.user_id));
 
-  // Find the member: email first, then WhatsApp number. Kitchen accounts never count.
+  // Find the member: the one picked, then email, then WhatsApp number. Kitchen accounts never count.
   let memberId: string | null = null;
-  if (email) {
+  const picked = String(b.member_id ?? '');
+  if (picked) {
+    const { data } = await admin.from('profiles').select('id').eq('id', picked).maybeSingle();
+    if (!data || kitchen.has(picked)) return fail('That customer isn’t on the list any more');
+    memberId = picked;
+  }
+  if (!memberId && email) {
     for (let page = 1; page < 50 && !memberId; page++) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) { console.error('list users', error.message); return json({ result: 'error' }, 500); }
@@ -68,16 +81,22 @@ Deno.serve(async (req: Request) => {
     if (error || !data?.user) { console.error('create user', error?.message); return fail('Couldn’t start a Joy Card for them'); }
     memberId = data.user.id; created = true;
   }
-  // Fill in their profile without overwriting what they chose themselves.
+  // Saving a customer overwrites what the kitchen typed. Placing an order only fills in what's missing,
+  // except the postage address, which is kept as the latest one they gave.
   const prof = (profiles || []).find((p: { id: string }) => p.id === memberId) as { name: string; phone: string } | undefined;
+  const edit = action === 'save-customer'
+    ? { name, phone, ...(hasAddress || !Object.values(address).some(Boolean) ? { address: hasAddress ? address : {} } : {}) }
+    : { ...(prof?.name ? {} : { name }), ...(prof?.phone ? {} : { phone }), ...(hasAddress ? { address } : {}) };
   const pr = prof
-    ? await admin.from('profiles').update({ ...(prof.name ? {} : { name }), ...(prof.phone ? {} : { phone }) }).eq('id', memberId)
-    : await admin.from('profiles').insert({ id: memberId, name, phone });
+    ? (Object.keys(edit).length ? await admin.from('profiles').update(edit).eq('id', memberId) : { error: null })
+    : await admin.from('profiles').insert({ id: memberId, name, phone, ...(hasAddress ? { address } : {}) });
   if (pr.error) { console.error('profile', pr.error.message); return json({ result: 'error' }, 500); }
+  if (action === 'save-customer') return json({ result: 'ok', member: { id: memberId, created } });
 
   const lines = Array.isArray(b.lines) ? (b.lines as Array<{ id: unknown; qty: unknown }>).slice(0, 40).map((l) => ({ id: String(l?.id ?? ''), qty: Number(l?.qty) })) : [];
   const { data: order, error: oErr } = await admin.from('orders').insert({
     user_id: memberId, placed_by: me.user.id, lines, pickup_id: String(b.pickup_id ?? ''), name,
+    fulfilment: b.fulfilment === 'post' ? 'post' : 'pickup', address: b.fulfilment === 'post' ? address : null,
     note: String(b.note ?? '').slice(0, 500), use_reward: b.use_reward === true,
   }).select().single();
   if (oErr) return fail(oErr.message);
