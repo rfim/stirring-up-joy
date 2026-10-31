@@ -754,7 +754,7 @@ as $$
   select decrypted_secret from vault.decrypted_secrets
   where name = p_name
     and p_name in ('maheera_relay_database_url', 'maheera_auth_url', 'maheera_data_api_url',
-                   'maheera_service_email', 'maheera_service_password')
+                   'maheera_service_email', 'maheera_service_password', 'maheera_access_rpc')
 $$;
 revoke all on function public.kenduri_config(text) from public, anon, authenticated;
 grant execute on function public.kenduri_config(text) to service_role;
