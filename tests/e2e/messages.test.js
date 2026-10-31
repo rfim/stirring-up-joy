@@ -14,7 +14,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: base + extra }));
   await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
-  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
   await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(400);
   console.log('message buttons on orders (one per order):', await p.locator('[data-act=msg-open]').count(), 'of', await p.locator('.order').count());
   // Sari's ready order: ready template, edit, WhatsApp to her number

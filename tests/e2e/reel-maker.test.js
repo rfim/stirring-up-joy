@@ -6,7 +6,7 @@ const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.o
 await p.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'application/javascript', body: mock }));
 await p.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: '' }));
 await p.goto('http://localhost:8765/?as=admin&orders=1'); await p.waitForTimeout(1200);
-await p.click('[data-act=view][data-v=kitchen]'); await p.waitForTimeout(600);
+await p.click('[data-act=view][data-v=kitchen]'); await p.waitForTimeout(300); await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(400);
 console.log('reel card on recap:', await p.isVisible('.reel-card'));
 await p.screenshot({ path: OUT + '/reel-card.png' });
 await p.click('.reel-card'); await p.waitForSelector('[data-r=save]', { timeout: 20000 });

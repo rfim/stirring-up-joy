@@ -53,4 +53,19 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
     if (use.tab !== 'order') errs.push('use it did not open the menu');
     await ctx.close();
   }
+  // 5. The kitchen still sees the real reward in words, and the gift stamp as 🎁 (never "FREE").
+  { const ctx = await b.newContext({ ...devices['Pixel 7'] });
+    await ctx.addInitScript("try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+9e5));localStorage.setItem('suj.kuid','admin-1')}catch(e){}");
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
+    await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
+    await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
+    if (await p.$('[data-act=view][data-v=kitchen]')) await p.click('[data-act=view][data-v=kitchen]');
+    await p.click('#tabs [data-v=members]'); await p.waitForTimeout(500);
+    const tile = await p.evaluate(() => [...document.querySelectorAll('.tile')].find((t) => /Rewards ready/.test(t.textContent))?.textContent.replace(/\s+/g, ' '));
+    await p.click('.mem-open >> nth=0'); await p.waitForTimeout(600);
+    const st = await p.evaluate(() => ({ gift: document.querySelector('.mem-joy .ds.gift')?.textContent, text: document.querySelector('#main').innerText }));
+    console.log('kitchen tile:', tile, '| member gift stamp:', st.gift, '| "FREE" in kitchen:', /\bFREE\b/.test(st.text));
+    if (!/street-food/.test(tile || '') || /\bFREE\b/.test(st.text) || (st.gift && st.gift !== '🎁')) errs.push('kitchen reward wording');
+    await ctx.close(); }
   console.log('errors', errs); await b.close(); })();
