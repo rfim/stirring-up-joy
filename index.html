@@ -681,6 +681,20 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .ci-req { grid-column: 1 / -1; display: grid; gap: 4px; padding: 8px 10px; border-radius: 12px; background: var(--butter); font-size: 13.5px; }
 .ci-req span { overflow-wrap: anywhere; }
 .cook-item.has-alg { border-color: var(--sambal); }
+.cook-focus { margin-bottom: 10px; }
+.cook-item { position: relative; }
+.ci-tap { position: absolute; inset: 0; border: 0; background: transparent; border-radius: 16px; cursor: pointer; }
+.ci-tap:focus-visible { outline: 2px solid var(--sambal); outline-offset: 2px; }
+.cook-item > *:not(.ci-tap) { position: relative; pointer-events: none; }
+.cook-item .ci-orders, .cook-item .ci-orders * { pointer-events: auto; }
+.ci-more { margin-left: auto; color: var(--muted); font-size: 12px; }
+.cook-item.open { grid-column: 1 / -1; border-color: var(--ink); }
+.ci-orders { grid-column: 1 / -1; list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.ci-orders li { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--paper); }
+.ci-orders li.w-pick { border-left: 5px solid #2f8a57; }
+.ci-orders li.w-post { border-left: 5px solid #2f6fa8; }
+.cio-h { display: flex; justify-content: space-between; gap: 8px; }
+.cio-m { font-size: 13px; color: var(--muted); font-weight: 700; }
 .ci-alg { font-size: 11.5px; font-weight: 800; color: var(--sambal); text-transform: uppercase; letter-spacing: .04em; }
 .ci-by b { color: var(--ink); }
 .bag-group { display: grid; gap: 8px; margin-bottom: 16px; }
@@ -729,6 +743,7 @@ input[type=text], input[type=tel], input[type=number], input[type=datetime-local
 .msg-pics figure { margin: 0; display: grid; gap: 4px; justify-items: center; }
 .msg-pics img { height: 150px; width: auto; border-radius: 10px; box-shadow: 0 6px 16px rgba(43, 29, 22, .18); background: #fff; }
 .msg-pics figcaption { font-size: 12px; font-weight: 700; color: var(--muted); }
+.pic-x { border: 1.5px solid var(--line); background: var(--card); color: var(--sambal); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; min-height: 30px; }
 #editdlg { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(43, 29, 22, .55); }
 #editdlg.just-open { animation: fade .2s ease-out; }
 .edit-card .grid2 { gap: 10px; }

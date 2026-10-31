@@ -1241,7 +1241,7 @@
         <div class="msg-tpls" role="group" aria-label="Template">${Object.entries(TPL).map(([key, [label]]) => `<button type="button" data-mg="tpl" data-v="${key}" aria-pressed="${st.k === key}">${label}</button>`).join('')}</div>
         <label class="f" style="width:100%;text-align:left">Message <span class="h">Edit before sending</span><textarea id="mg-text" rows="6">${esc(st.text)}</textarea></label>
         ${kinds.length ? `<div class="msg-att"><span class="hint">Attach a picture</span><div class="msg-tpls">${kinds.map(([kk, label]) => `<button type="button" data-mg="att" data-v="${kk}" aria-pressed="${!!st.att[kk]}" ${st.making ? 'disabled' : ''}>${st.making === kk ? 'Drawing…' : label}</button>`).join('')}</div>
-          ${n ? `<div class="msg-pics">${Object.entries(st.att).map(([kk, x]) => `<figure><img src="${x.url}" alt="${kk === 'joy' ? 'Joy Card' : 'Invoice'}"><figcaption>${kk === 'joy' ? 'Joy Card' : 'Invoice'}</figcaption></figure>`).join('')}</div>
+          ${n ? `<div class="msg-pics">${Object.entries(st.att).map(([kk, x]) => `<figure><img src="${x.url}" alt="${kk === 'joy' ? 'Joy Card' : 'Invoice'}"><figcaption>${kk === 'joy' ? 'Joy Card' : 'Invoice'}</figcaption><button type="button" class="pic-x" data-mg="att" data-v="${kk}" aria-label="Remove the ${kk === 'joy' ? 'Joy Card' : 'invoice'}">✕ Remove</button></figure>`).join('')}</div>
           <small class="hint">${canShare() ? 'WhatsApp opens your share sheet: pick WhatsApp, then the chat. Picture and message go together.' : 'WhatsApp links can’t carry pictures: WhatsApp saves them and opens the chat; attach them there.'}</small>` : ''}</div>` : ''}
         <div class="msg-send">
           <button class="btn ok" data-mg="wa">${n ? `WhatsApp with ${n === 1 ? 'picture' : n + ' pictures'}` : phone ? 'WhatsApp' : 'WhatsApp (pick the chat)'}</button>
@@ -1591,15 +1591,21 @@
     const at = (o) => (isPost(o) ? 'post' : o.pickupId);
     // One card per dish (level 1), split into fresh / frozen (level 2), then where it goes (level 3), and the
     // portions that sit in orders with a special request kept apart with the requests themselves (level 4).
+    // Drill-down: count only fresh, only frozen, only portions in orders with a special request, or with any note.
+    const focus = S.cookFocus || 'all';
+    const keep = (o, l) => { const n = orderNotes(o); return focus === 'frozen' ? !!l.frozen : focus === 'fresh' ? !l.frozen : focus === 'req' ? !!n.req : focus === 'notes' ? !!(n.req || n.kn || n.alg) : true; };
     const byItem = new Map();
     for (const o of os) for (const l of o.lines || []) {
-      const row = byItem.get(l.id) || { name: l.name, total: 0, preps: new Map(), by: {}, req: [], alg: 0 };
+      if (!keep(o, l)) continue;
+      const row = byItem.get(l.id) || { id: l.id, name: l.name, total: 0, preps: new Map(), by: {}, req: [], alg: 0, orders: [] };
       const pk = l.frozen ? '❄ Frozen' : l.prep || 'Fresh', n = orderNotes(o);
       row.total += l.qty; row.preps.set(pk, (row.preps.get(pk) || 0) + l.qty); row.by[at(o)] = (row.by[at(o)] || 0) + l.qty;
       if (n.req) row.req.push({ code: o.code, name: o.name, qty: l.qty, frozen: !!l.frozen, text: n.req });
       if (n.alg) row.alg += l.qty;
+      row.orders.push({ o, l, n });
       byItem.set(l.id, row);
     }
+    const focusCount = (f) => os.reduce((a, o) => a + (o.lines || []).filter((l) => { const n = orderNotes(o); return f === 'frozen' ? l.frozen : f === 'fresh' ? !l.frozen : f === 'req' ? !!n.req : f === 'notes' ? !!(n.req || n.kn || n.alg) : true; }).reduce((b2, l) => b2 + l.qty, 0), 0);
     const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
     const portions = rows.reduce((a, r) => a + r.total, 0);
     const frozenN = os.reduce((a, o) => a + (o.lines || []).filter((l) => l.frozen).reduce((b2, l) => b2 + l.qty, 0), 0);
@@ -1622,14 +1628,19 @@
       <div class="sec-h"><h3 id="cn-h">Read first</h3><small>${noted.length} order${noted.length === 1 ? '' : 's'} with notes</small></div>
       <div class="list">${noted.map((o) => `<article class="cn-card ${orderNotes(o).alg ? 'has-alg' : ''}"><div class="cn-who"><span class="code">${esc(o.code)}</span><b>${esc(o.name)}</b><span class="pill way-pill ${isPost(o) ? 'w-post' : 'w-pick'}">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))}</span></div>${notesBlock(o)}</article>`).join('')}</div>
     </section>` : ''}
-    <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'}</small></div>
-      <div class="cook-items">${rows.map((r) => `<div class="cook-item ${r.alg ? 'has-alg' : ''}">
-        <div class="ci-n"><b>${esc(r.name)}</b>${r.alg ? '<span class="ci-alg">allergy order</span>' : ''}</div>
+    <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'} · tap one for its orders</small></div>
+      <div class="chips cook-focus" role="group" aria-label="Count only">${[['all', 'All'], ['fresh', 'Fresh'], ['frozen', '❄ Frozen'], ['req', '⚑ Special requests'], ['notes', 'Any note']].map(([k2, l2]) => `<button data-act="cookfocus" data-v="${k2}" aria-pressed="${focus === k2}">${l2}<small>${focusCount(k2)}</small></button>`).join('')}</div>
+      ${!rows.length ? `<div class="empty"><b>Nothing ${focus === 'frozen' ? 'frozen' : focus === 'fresh' ? 'fresh' : focus === 'req' ? 'with a special request' : 'with a note'} here</b>Pick another filter above.</div>` : ''}
+      <div class="cook-items">${rows.map((r) => { const open = (S.cookOpen || []).includes(r.id); return `<div class="cook-item ${r.alg ? 'has-alg' : ''} ${open ? 'open' : ''}">
+        <button type="button" class="ci-tap" data-act="cookopen" data-v="${esc(r.id)}" aria-expanded="${open}" aria-label="${esc(r.name)}: ${open ? 'hide' : 'show'} its orders"></button>
+        <div class="ci-n"><b>${esc(r.name)}</b>${r.alg ? '<span class="ci-alg">allergy order</span>' : ''}<span class="ci-more" aria-hidden="true">${open ? '▴' : '▾'}</span></div>
         <b class="ci-t" data-count="${r.total}">${r.total}</b>
         <div class="ci-prep">${[...r.preps].sort((a, b) => (a[0].startsWith('❄') ? 1 : 0) - (b[0].startsWith('❄') ? 1 : 0)).map(([k, v]) => `<span class="${k.startsWith('❄') ? 'p-frz' : 'p-fresh'}">${esc(k)} <b>${v}</b></span>`).join('')}</div>
         ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span class="${p.id === 'post' ? 'w-post' : 'w-pick'}">${p.id === 'post' ? '📦 Post' : '📍 ' + esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
-        ${r.req.length ? `<div class="ci-req"><b>⚑ ${r.req.reduce((a, x) => a + x.qty, 0)} in orders with a special request</b>${r.req.map((x) => `<span><span class="code">${esc(x.code)}</span> ${esc(firstName(x.name))} · ${x.qty}${x.frozen ? ' ❄' : ''}: “${esc(x.text)}”</span>`).join('')}</div>` : ''}
-      </div>`).join('')}</div>
+        ${r.req.length && !open ? `<div class="ci-req"><b>⚑ ${r.req.reduce((a, x) => a + x.qty, 0)} in orders with a special request</b>${r.req.map((x) => `<span><span class="code">${esc(x.code)}</span> ${esc(firstName(x.name))} · ${x.qty}${x.frozen ? ' ❄' : ''}: “${esc(x.text)}”</span>`).join('')}</div>` : ''}
+        ${open ? `<ul class="ci-orders">${r.orders.map(({ o, l, n }) => `<li class="${isPost(o) ? 'w-post' : 'w-pick'}"><div class="cio-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><b>${l.qty}×${l.frozen ? ' ❄' : ''}</b></div>
+          <div class="cio-m">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))} · ${esc(l.frozen ? 'Frozen' : l.prep || 'Fresh')} · ${STATUS[o.status] || esc(o.status)}</div>${notesBlock(o)}</li>`).join('')}</ul>` : ''}
+      </div>`; }).join('')}</div>
     </section>
     ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), nBags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk).length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags} bag${nBags === 1 ? '' : 's'} ${wh}</span></div>
       ${group.map((p) => {
@@ -2538,6 +2549,8 @@
     else if (a === 'menu-export') exportMenu();
     else if (a === 'orders-export') exportOrders();
     else if (a === 'order-edit') openOrderEdit(b.dataset.o);
+    else if (a === 'cookfocus') { S.cookFocus = b.dataset.v; render(); }
+    else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }
     else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }

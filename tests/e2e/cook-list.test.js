@@ -22,6 +22,16 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     console.log(label, '| filter:', seg.map((t) => t.replace(/\s+/g, ' ')).join(' / '), '| read-first cards', await p.locator('.cn-card').count(), '| allergy first:', (await p.locator('.cn-card').first().getAttribute('class')).includes('has-alg'));
     if (label === 'phone') {
       console.log('dish cards:', (await p.locator('.cook-item').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | '));
+      await p.click('[data-act=cookfocus][data-v=frozen]'); await p.waitForTimeout(300);
+      console.log('frozen only:', (await p.locator('.cook-item').allInnerTexts()).map((t) => t.split('\n')[0] + ' ' + t.match(/\n(\d+)\n/)?.[1]).join(' | '));
+      await p.click('[data-act=cookfocus][data-v=req]'); await p.waitForTimeout(300);
+      console.log('special requests only, dishes:', await p.locator('.cook-item').count());
+      await p.click('[data-act=cookfocus][data-v=all]'); await p.waitForTimeout(300);
+      await p.locator('.cook-item [data-act=cookopen]').first().click(); await p.waitForTimeout(300);
+      console.log('drill into first dish:', (await p.locator('.ci-orders li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' || '));
+      await p.locator('.cook-item.open').screenshot({ path: `${OUT}/cook-drill.png` });
+      await p.locator('.cook-item.open [data-act=cookopen]').click({ position: { x: 30, y: 20 } }); await p.waitForTimeout(200);
+      console.log('closed again:', await p.locator('.cook-item.open').count() === 0);
       console.log('no sideways scroll:', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await p.click('[data-act=cookway][data-v=post]'); await p.waitForTimeout(300);
       console.log('post only -> bags', await p.locator('.bag-card').count(), '| address shown', await p.locator('.bag-addr').count(), '| notes', (await p.locator('.cn-card').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')));

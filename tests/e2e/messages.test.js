@@ -47,6 +47,8 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.click('[data-mg=att][data-v=invoice]'); await p.waitForFunction(() => document.querySelectorAll('.msg-pics img').length === 1, null, { timeout: 15000 });
   await p.click('[data-mg=att][data-v=joy]'); await p.waitForFunction(() => document.querySelectorAll('.msg-pics img').length === 2, null, { timeout: 15000 });
   const sizes = await p.evaluate(() => [...document.querySelectorAll('.msg-pics img')].map((i) => i.naturalWidth + 'x' + i.naturalHeight));
+  await p.click('.pic-x[data-v=joy]'); await p.waitForTimeout(200);
+  console.log('Joy Card removed with ✕:', await p.locator('.msg-pics img').count() === 1); await p.click('[data-mg=att][data-v=joy]'); await p.waitForFunction(() => document.querySelectorAll('.msg-pics img').length === 2, null, { timeout: 15000 });
   console.log('attached:', sizes.join(' + '), '| button:', (await p.locator('[data-mg=wa]').innerText()).trim());
   await p.locator('#msgdlg .pin-card').screenshot({ path: `${OUT}/message-with-pictures.png` });
   const shot = await p.evaluate(() => { const i = [...document.querySelectorAll('.msg-pics img')].find((x) => x.alt === 'Invoice'); return i.src; });
