@@ -77,8 +77,8 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
 
   // ---------- 3. The kitchen: Orders, payment, edit, box size ----------
   { const { ctx, p } = await open(b, errs, { as: 'admin', db, kitchen: true, opts: PHONE });
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
-    // Maheera & insights: one icon-only button at the top left, kitchen only; the bottom bar keeps five tabs.
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
+    // Maheera & insights: one icon-only button at the top right, kitchen only; the bottom bar keeps five tabs.
     const tabsK = await p.locator('#tabs [data-act=tab]').evaluateAll((bs) => bs.map((x) => x.dataset.v));
     check('kitchen bar: Recap, Orders, Cook, Customers, Menu (no Maheera tab)', tabsK.join(',') === 'recap,orders,cook,members,menu', tabsK.join(','));
     const mb = p.locator('#mhbtn');
@@ -86,7 +86,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     const mbInfo = await mb.evaluate((e) => { const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), label: e.getAttribute('aria-label') || '', svg: !!e.querySelector('svg'), left: r.left, right: r.right, top: r.top, w: innerWidth }; });
     check('Maheera button: icon only, no text', mbInfo.text === '' && mbInfo.svg, JSON.stringify(mbInfo));
     check('Maheera button: has an accessible name', /maheera/i.test(mbInfo.label), mbInfo.label);
-    check('Maheera button: top left, inside the screen', mbInfo.left >= 0 && mbInfo.right <= mbInfo.w && mbInfo.left < mbInfo.w / 2 && mbInfo.top < 200, JSON.stringify(mbInfo));
+    check('Maheera button: top right, inside the screen', mbInfo.left >= 0 && mbInfo.right <= mbInfo.w && mbInfo.left > mbInfo.w / 2 && mbInfo.top < 200, JSON.stringify(mbInfo));
     await mb.click(); await p.waitForTimeout(600);
     check('Maheera button opens Maheera', (await p.locator('[data-act=ktab-sub][data-v=maheera][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true');
     await p.click('.mh-seg [data-act=ktab-sub][data-v=insights]'); await p.waitForTimeout(600);
@@ -192,7 +192,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     check('totals unchanged after collection', order(db, codeA).total === 25 && order(db, codeB).total === 53.5);
 
     // ---------- 6. The kitchen orders for Tom (existing) and Ayu (new) ----------
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=customer]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=customer]')?.click()); await p.waitForTimeout(950);
     check('kitchen in customer view: no Maheera button', !(await p.locator('#mhbtn').isVisible()));
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
@@ -221,7 +221,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     check('Ayu order on her card, £8, new', ayu && t.user_id === ayu.id && t.total === 8 && t.status === 'new', JSON.stringify(t));
 
     // Ayu would rather have it posted: the kitchen edits it. The sheet's estimate must match what's saved.
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
     await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
     await card(t.code).locator('[data-act=order-edit]').click(); await p.waitForTimeout(300);
     await p.click('[data-ed-act=way][data-v=post]'); await p.waitForTimeout(200);
@@ -234,7 +234,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     known('edit sheet (pick-up -> post) shows the total that gets saved', edAyu.includes(money(ay.total)) && !/Postage £\d/.test(edAyu), edAyu);
 
     // ---------- 7. Recap and Orders agree ----------
-    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
     await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
     c = await chips(); console.log('Orders chips at the end:', JSON.stringify(c));
     check('Orders: 4 in batch, 2 new, 2 collected', c.all === 4 && c.new === 2 && c.collected === 2, JSON.stringify(c));

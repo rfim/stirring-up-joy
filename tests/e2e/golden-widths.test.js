@@ -38,8 +38,8 @@ function busyDb() {
   // Something past the edge for a moment on first paint isn't a layout bug; measure again before failing.
   const measure = async (p) => { const m = await measure1(p); if (m.scroll <= 0 && !m.over.length) return m; await p.waitForTimeout(800); const m2 = await measure1(p); if (m2.scroll <= 0 && !m2.over.length) console.log('note: settled after a moment:', JSON.stringify(m)); return m2; };
   // A page that can't be reached fails the test: a renamed tab must not quietly drop out of the sweep.
-  const go = async (p, sel) => { const found = await p.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); return !!el; }, sel); if (!found) check(`can reach ${sel}`, false); await p.waitForTimeout(500); };
-  // Maheera is a button at the top left (#mhbtn) on newer builds, a tab on older ones.
+  const go = async (p, sel) => { const found = await p.evaluate((s) => { const el = document.querySelector(s); if (el) el.click(); return !!el; }, sel); if (!found) check(`can reach ${sel}`, false); await p.waitForTimeout(/data-act=view/.test(sel) ? 950 : 500); };
+  // Maheera is a button at the top right (#mhbtn) on newer builds, a tab on older ones.
   const kpage = (t) => (t === 'maheera' ? '#mhbtn, #tabs [data-v=maheera]' : `#tabs [data-v=${t}]`);
   for (const [label, opts] of sizes) {
     const shot = label === '390' || label === '1440-dark';
