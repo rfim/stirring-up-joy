@@ -1004,7 +1004,8 @@
   function fmtPhone(p) {
     const s = String(p || '').trim(), k = phoneKey(s);
     if (/^447\d{9}$/.test(k)) return `+44 ${k.slice(2, 6)} ${k.slice(6)}`;
-    if (/^44[12]\d{8,9}$/.test(k) && !/^\+(?!44)/.test(s)) return `+44 ${k.slice(2)}`;
+    if (/^442\d{9}$/.test(k)) return `+44 ${k.slice(2, 4)} ${k.slice(4, 8)} ${k.slice(8)}`; // London and other 02x: +44 20 7946 0000
+    if (/^441\d{8,9}$/.test(k)) return `+44 ${k.slice(2, 6)} ${k.slice(6)}`;
     return s;
   }
   // UK postcodes: SW1A 1AA, N12 0AB, EC1V 9HX… Spaces and case don't matter when typing.
@@ -2025,20 +2026,20 @@
       <span class="dr-avatar big" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
       <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
         <span>${esc(c.email || '')}</span>
-        <span>${esc(c.phone || 'No WhatsApp number yet')}</span>
-        ${c.phone2 ? `<span>Other phone: ${esc(c.phone2)}</span>` : ''}
+        <span class="mem-ph">${c.phone ? esc(fmtPhone(c.phone)) : 'No WhatsApp number yet'}</span>
+        ${c.phone2 ? `<span class="mem-ph">Other phone: ${esc(fmtPhone(c.phone2))}</span>` : ''}
         ${c.social ? `<span>${esc(c.social)}</span>` : ''}
         ${addrText(c.address) ? `<span>${esc(addrText(c.address))}</span>` : ''}
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
         <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
       </div>
-      <div class="row"><button class="btn ok" data-act="msg-open" data-c="${esc(c.id)}">Message</button><button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
+      <div class="mem-acts"><button class="btn ok" data-act="msg-open" data-c="${esc(c.id)}">Message</button><button class="btn ghost" data-act="ce-edit" data-id="${esc(c.id)}">Edit details</button></div>
     </section>
     <div class="tiles sec">
       <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.length - live.length} cancelled</span></div>
       <div class="tile"><small>Spent</small><b>${money(spent)}</b><span>${money(paidSum)} paid</span></div>
       <div class="tile"><small>Avg order</small><b>${money(live.length ? spent / live.length : 0)}</b><span>after deals</span></div>
-      <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamps all time</span></div>
+      <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamp${k.stamps === 1 ? '' : 's'} all time</span></div>
     </div>
     <section class="sec dr-joy mem-joy">
       <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
