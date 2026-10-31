@@ -95,10 +95,12 @@
       if (name === 'kitchen-order') {
       const body = opts.body;
       window.__korders = (window.__korders || []).concat(body);
-      const key = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
+      const key = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('440')) d = '44' + d.slice(3); else if (d.startsWith('0')) d = '44' + d.slice(1); else if (d.length === 10 && d[0] === '7' && !/^\s*\+/.test(p)) d = '44' + d; return d; };
+      const sk = (x) => String(x || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
+      if (window.__kofail) return { data: null, error: { name: 'FunctionsFetchError', message: 'Failed to send a request to the Edge Function' } };
       const addr = body.address && body.address.line1 && body.address.city && body.address.postcode ? body.address : null;
-      let m = (body.member_id && db.profiles.find((p) => p.id === body.member_id)) || db.profiles.find((p) => key(p.phone) === key(body.phone)), created = false;
-      if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: addr || {} }; db.profiles.push(m); created = true; }
+      let m = (body.member_id && db.profiles.find((p) => p.id === body.member_id)) || (key(body.phone).length >= 8 && db.profiles.find((p) => [p.phone, p.phone2].some((x) => key(x) === key(body.phone)))) || (sk(body.social) && db.profiles.find((p) => sk(p.social) === sk(body.social))), created = false;
+      if (!m) { m = { id: 'cust-' + (db.profiles.length + 10), name: body.name, phone: body.phone, social: body.social || '', hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: addr || {} }; db.profiles.push(m); created = true; }
       else if (body.action === 'save-customer') Object.assign(m, { name: body.name, phone: body.phone, phone2: body.phone2 || '', social: body.social || '', address: addr || {} });
       else if (addr) m.address = addr;
       if (body.action === 'save-customer') return { data: { result: 'ok', member: { id: m.id, created } }, error: null };

@@ -14,8 +14,12 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const fail = (message: string) => json({ result: 'error', message });
-// UK numbers typed as 07… or +44 7… or 0044 7… are the same person.
-const phoneKey = (p: string) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '44' + d.slice(1); return d; };
+// UK numbers typed as 07…, 7…, +44 7…, +44 (0)7… or 0044 7… are the same person (same rule as app.js).
+const phoneKey = (p: string) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('440')) d = '44' + d.slice(3); else if (d.startsWith('0')) d = '44' + d.slice(1); else if (d.length === 10 && d[0] === '7' && !/^\s*\+/.test(p)) d = '44' + d; return d; };
+// Stored tidily: UK mobiles as +44 7700 900111, anything else as typed.
+const fmtPhone = (p: string) => { const s = String(p || '').trim(), k = phoneKey(s); return /^447\d{9}$/.test(k) ? `+44 ${k.slice(2, 6)} ${k.slice(6)}` : s; };
+// UK postcodes, stored as SW1A 1AA.
+const pcParts = (v: string) => String(v || '').replace(/\s+/g, '').toUpperCase().match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})$/);
 const GUEST_DOMAIN = 'members.stirringupjoy.app';
 const socialKey = (s: string) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
 
@@ -34,10 +38,10 @@ Deno.serve(async (req: Request) => {
   let b: Record<string, unknown> = {};
   try { b = await req.json(); } catch { /* bad body */ }
   const name = String(b.name ?? '').trim().slice(0, 80);
-  const phone = String(b.phone ?? '').trim().slice(0, 30);
+  const phone = fmtPhone(String(b.phone ?? '').trim().slice(0, 30));
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 120);
   const social = String(b.social ?? '').trim().slice(0, 60);
-  const phone2 = String(b.phone2 ?? '').trim().slice(0, 30);
+  const phone2 = fmtPhone(String(b.phone2 ?? '').trim().slice(0, 30));
   if (!name) return fail('Add their name');
   if (phoneKey(phone).length < 8 && !socialKey(social)) return fail('Add their WhatsApp number or Instagram');
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail('That email doesn’t look right');
@@ -45,7 +49,10 @@ Deno.serve(async (req: Request) => {
   const action = b.action === 'save-customer' ? 'save-customer' : 'order';
   const a = (b.address && typeof b.address === 'object' ? b.address : {}) as Record<string, unknown>;
   const address = Object.fromEntries((['line1', 'line2', 'city', 'postcode', 'phone', 'safe'] as const).map((k) => [k, String(a[k] ?? '').trim().slice(0, k === 'postcode' ? 12 : k === 'phone' ? 30 : 120)]));
+  if (address.postcode) { const m = pcParts(address.postcode); if (!m) return fail('That postcode doesn’t look right'); address.postcode = `${m[1]} ${m[2]}`; }
+  if (address.phone) address.phone = fmtPhone(address.phone);
   const hasAddress = !!(address.line1 && address.city && address.postcode);
+  if (action === 'order' && b.fulfilment === 'post' && !hasAddress) return fail('Add the address to post it to');
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: admins } = await admin.from('admins').select('user_id');
@@ -68,11 +75,12 @@ Deno.serve(async (req: Request) => {
       if (data.users.length < 1000) break;
     }
   }
-  const { data: profiles } = await admin.from('profiles').select('id, name, phone, social');
-  type P = { id: string; name: string; phone: string; social: string };
+  const { data: profiles } = await admin.from('profiles').select('id, name, phone, phone2, social');
+  type P = { id: string; name: string; phone: string; phone2: string; social: string };
   if (!memberId && phoneKey(phone).length >= 8) {
+    // Their WhatsApp number, or the other phone the kitchen saved for them.
     const key = phoneKey(phone);
-    memberId = ((profiles || []) as P[]).find((p) => phoneKey(p.phone) === key && !kitchen.has(p.id))?.id ?? null;
+    memberId = ((profiles || []) as P[]).find((p) => [p.phone, p.phone2].some((x) => phoneKey(x) === key) && !kitchen.has(p.id))?.id ?? null;
   }
   if (!memberId && socialKey(social)) {
     const key = socialKey(social);

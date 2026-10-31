@@ -1299,6 +1299,27 @@ input:disabled { opacity: .5; }
 .me-check li.mc-tip { color: var(--muted); }
 .me-check li .linkish { flex: none; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .me-body, .dish-ed { animation: none; } .me-chev, .me-switch .sw, .me-switch .sw::after { transition: none; } }
+/* ===== Kitchen checkout and Customers (ux/kitchen-customers) ===== */
+.cust-odd { display: block; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--sambal) 12%, var(--card)); color: var(--ink); font-size: 13px; font-weight: 700; }
+.cust-like { display: grid; gap: 6px; font-size: 13px; }
+.cust-like .btn { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-to { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; border: 1.5px dashed var(--line); background: var(--card); min-width: 0; }
+.cust-to small { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.cust-to b { font-size: 17px; overflow-wrap: anywhere; }
+.cust-to span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ce-dupe { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--butter); color: var(--ink); font-size: 14px; }
+.ce-dupe.strong { background: color-mix(in srgb, var(--sambal) 12%, var(--card)); border: 1.5px solid var(--sambal); }
+.ce-dupe-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ce-dupe-r span { display: grid; min-width: 0; }
+.ce-dupe-r small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.f input[aria-invalid="true"] { border-color: var(--sambal); box-shadow: 0 0 0 1.5px var(--sambal); }
+.kdone { display: grid; gap: 12px; border: 1.5px solid var(--line); }
+.kd-top { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.kd-top > div { min-width: 0; }
+.kd-top small { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.kd-top h4 { margin: 2px 0; font-size: 22px; }
+.kd-top p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.kdone .row { flex-wrap: wrap; gap: 8px; }
 </style>
 </head>
 <body>
