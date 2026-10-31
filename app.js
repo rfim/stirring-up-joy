@@ -473,9 +473,11 @@
     const os = o.data || [], rs = r.data || [];
     S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
     // Emails and sign-up dates come from an admin-only function; people who signed up but never ordered get a stub.
+    S.kitchenCust = null;
     const em = await S.sb.rpc('admin_member_emails');
     for (const u of em.data || []) {
-      if (u.email === KITCHEN_EMAIL) { S.customers = S.customers.filter((c) => c.id !== u.id); continue; }
+      // The shared Kitchen account isn't a member, but orders placed on it are real orders: keep them in Orders.
+      if (u.email === KITCHEN_EMAIL) { S.kitchenCust = S.customers.find((c) => c.id === u.id) || null; if (S.kitchenCust) S.kitchenCust.name = S.kitchenCust.name || 'Kitchen'; S.customers = S.customers.filter((c) => c.id !== u.id); continue; }
       let c = S.customers.find((x) => x.id === u.id);
       if (!c) { c = toCustomer({ id: u.id, name: '', phone: '', hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 }, [], []); S.customers.push(c); }
       c.email = isGuestEmail(u.email) ? '' : u.email; c.joinedAt = u.joined_at; c.lastSeen = u.last_sign_in_at;
@@ -570,7 +572,7 @@
   function renderTabs() {
     const c = card(S.me);
     const tabs = S.view === 'kitchen'
-      ? [['recap', 'Recap'], ['orders', 'Orders', S.customers.reduce((a, cu) => a + ordersOf(cu).filter((o) => o.status === 'new').length, 0)], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
+      ? [['recap', 'Recap'], ['orders', 'Orders', allOrders().filter((o) => o.status === 'new').length], ['cook', 'Cook list'], ['insights', 'Insights'], ['members', 'Joy Card members'], ['menu', 'Menu & batch'], ['maheera', 'Maheera']]
       : [['home', 'Home'], ['order', 'Menu'], ['card', 'Joy Card', (S.me ? ordersOf(S.me).filter((o) => o.status === 'ready').length : 0) + c.ready || (S.fresh ? 'new' : 0)], ['vote', 'What should we cook?']];
     const key = S.view === 'kitchen' ? 'ktab' : 'tab';
     const short = { home: 'Home', order: 'Menu', card: 'Joy Card', mine: 'Orders', vote: 'Cook next?', recap: 'Recap', orders: 'Orders', cook: 'Cook', insights: 'Insights', members: 'Members', menu: 'Menu', maheera: 'Maheera' };
@@ -731,7 +733,7 @@
   }
   const PAY_METHODS = { bank: 'Bank transfer', revolut: 'Revolut', cash: 'Cash', link: 'Other link' };
   function findOrder(id) {
-    for (const c of S.customers) { const o = c.orders?.[id]; if (o) return { ...o, id, name: o.name || c.name, phone: c.phone, customer: c }; }
+    for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) { const o = c.orders?.[id]; if (o) return { ...o, id, name: o.name || c.name, phone: c.phone, customer: c }; }
     const o = S.me?.orders?.[id]; return o ? { ...o, id, name: o.name || S.me.name, phone: S.me.phone } : null;
   }
   function renderPaySheet() {
@@ -1259,7 +1261,7 @@
   }
   function allOrders() {
     const out = [];
-    for (const c of S.customers) for (const o of ordersOf(c)) out.push({ ...o, cid: c.id, name: o.name || c.name, phone: c.phone, customer: c });
+    for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) for (const o of ordersOf(c)) out.push({ ...o, cid: c.id, name: o.name || c.name, phone: c.phone, customer: c });
     return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
   function batchOrders() {

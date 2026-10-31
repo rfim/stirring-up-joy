@@ -48,4 +48,21 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
     }
     await ctx.close();
   }
+  // Orders placed on the shared Kitchen account (before customer checkout existed) still show in Orders, but not in Members.
+  { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript(`try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1')}catch(e){}`);
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock + `;window.__db.profiles.push({ id: 'admin-1', name: 'Kitchen', phone: '', hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0 });window.__db.orders.push({ id: 'ok1', user_id: 'admin-1', code: 'SUJ-KACC1', batch: 'b-2026-11-a', batch_title: 't', lines: [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }], subtotal: 8, discount: 0, total: 8, pickup_id: 'ucl', pickup: 'UCL', name: 'Kitchen', note: '', use_reward: false, status: 'new', created_at: new Date().toISOString() });` }));
+    await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
+    await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
+    await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(400);
+    console.log('Orders tab counts it as new', (await p.locator('#tabs [data-v=orders]').innerText()).replace(/\s+/g, ' '));
+    await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(500);
+    console.log('Kitchen-account order in Orders', (await p.locator('#main').innerText()).includes('SUJ-KACC1'));
+    await p.click('[data-act=invoice-open]'); await p.waitForTimeout(300);
+    console.log('its invoice opens', await p.locator('.invoice, [role=dialog]').count() > 0);
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(500);
+    console.log('Kitchen not listed as a member', !(await p.locator('#main').innerText()).includes('Kitchen'));
+    await ctx.close(); }
   console.log('errors', errs); await b.close(); })();
