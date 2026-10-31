@@ -18,6 +18,10 @@ const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > inne
 let p = await open('window.__mhDelay=900');
 console.log('kitchen tabs:', (await p.locator('#tabs button .short').allTextContents()).join(', '));
 await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(200);
+await p.click('[data-act=ktab-sub][data-v=insights]'); await p.waitForTimeout(300);
+console.log('insights inside Maheera tab:', await p.locator('[data-act=ktab-sub][data-v=insights][aria-selected=true]').count(), '| Maheera tab still selected:', await p.locator('#tabs [data-v=maheera][aria-selected=true]').count(), '| first tab:', await p.$eval('#tabs button', (b) => b.dataset.v), '| glowing mark:', await p.$eval('#tabs .mh-mark', (e) => getComputedStyle(e).filter.includes('drop-shadow')));
+await p.screenshot({ path: OUT + '/kitchen-tabs-insights.png' });
+await p.click('[data-act=ktab-sub][data-v=maheera]'); await p.waitForTimeout(200);
 console.log('loading shown:', await p.isVisible('.skel'), '| refresh disabled while loading:', await p.isDisabled('[data-act=mh-refresh]'));
 await p.waitForTimeout(1200);
 console.log('called function:', JSON.stringify(await p.evaluate(() => window.__mhCalls)));
@@ -26,7 +30,7 @@ console.log('shopping rows:', (await p.locator('#mh-batch tbody tr').allTextCont
 console.log('stock, low first:', (await p.locator('#mh-stock .mh-row b').allTextContents()).join(', '), '| low pills:', await p.locator('#mh-stock .pill.low').count());
 console.log('dish margins:', (await p.locator('#mh-dish tbody tr').allTextContents()).map((t) => t.replace(/\s+/g, ' ')).join(' / '));
 console.log('payments:', (await p.locator('#mh-pay .mh-row').allTextContents()).map((t) => t.replace(/\s+/g, ' ')).join(' / '));
-console.log('phone scrolls sideways:', await wide(p), '| bar fits 7 tabs:', await p.evaluate(() => [...document.querySelectorAll('#tabs button')].every((x) => x.getBoundingClientRect().right <= innerWidth)));
+console.log('phone scrolls sideways:', await wide(p), '| bar fits 6 tabs:', await p.evaluate(() => [...document.querySelectorAll('#tabs button')].every((x) => x.getBoundingClientRect().right <= innerWidth)));
 await p.screenshot({ path: OUT + '/maheera-phone.png', fullPage: true });
 // Switching away and back within 5 minutes reuses what came back; Refresh asks again.
 await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(300); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(300);
