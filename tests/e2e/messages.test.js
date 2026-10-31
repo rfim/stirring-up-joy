@@ -34,6 +34,16 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.click('[data-mg=tpl][data-v=invoice]'); await p.waitForTimeout(100);
   console.log('payment template has total:', /Total £/.test(await p.inputValue('#mg-text')));
   await p.click('[data-mg=close]');
+  // A customer's Joy Card picture rides along with the message
+  await p.click('#tabs [data-v=members]'); await p.waitForTimeout(400);
+  await p.click('.mem:has-text("Tom") [data-act=msg-open]'); await p.waitForTimeout(300);
+  await p.click('[data-mg=pic]'); await p.waitForFunction(() => document.querySelector('.msg-pic img'), null, { timeout: 15000 });
+  console.log('Joy Card picture attached:', await p.evaluate(() => document.querySelector('.msg-pic img').naturalWidth), 'px wide | share button:', await p.locator('[data-mg=share]').count());
+  await p.locator('#msgdlg .pin-card').screenshot({ path: `${OUT}/message-with-joycard.png` });
+  const dl = p.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await p.click('[data-mg=share]'); const d = await dl;
+  console.log('no share sheet here -> picture saved:', d ? d.suggestedFilename() : 'none', '| message copied:', (await p.evaluate(() => navigator.clipboard.readText())).startsWith('Terima kasih') || (await p.evaluate(() => navigator.clipboard.readText())).startsWith('Halo'));
+  await p.click('[data-mg=close]');
   // Edit a template in Menu & batch, then the composer uses it
   await p.click('#tabs [data-v=menu]'); await p.waitForTimeout(400);
   await p.fill('#d-tplReady', 'Oi {name}, {code} is waiting at {pickup}. Bring a bag!');

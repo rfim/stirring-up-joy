@@ -263,7 +263,7 @@
     if (!shareKit || shareKit.key !== key) shareKit = { key, assets: await SUJReel.prepare(cfg()) };
     return shareKit.assets;
   }
-  async function shareData(kind, id) {
+  async function shareData(kind, id, who) {
     const k = SUJReel.kit, c = cfg(), dl = deal();
     const dealLine = +dl.off && +dl.minItems ? `${money(dl.off)} off every ${+dl.minItems} dishes` : '';
     if (kind === 'menu') {
@@ -272,9 +272,11 @@
         text: isOpen() ? `Stirring Up Joy has a pre-order on: ${c.title || 'home-cooked Indonesian food'}. Order by ${closesShort()}, pick up at ${placeList()}. 🍲 ${link}` : `Stirring Up Joy cooks Indonesian food in London in small batches. Next one soon: ${link}` };
     }
     if (kind === 'joy') {
-      const kk = card(S.me), n = need(), link = shareLink('order', 'joy');
-      const since = S.authUser?.created_at ? fmtDate(S.authUser.created_at, { month: 'short', year: 'numeric' }) : '';
-      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), name: firstName(S.me?.name || S.form.name), since, stamps: kk.onCard, need: n, left: n - kk.onCard, reward: c.reward?.label || 'a free portion' },
+      // who: a customer the kitchen is messaging; otherwise the signed-in customer's own card.
+      const kk = card(who || S.me), n = need(), link = shareLink('order', 'joy');
+      const joined = who ? who.joinedAt : S.authUser?.created_at;
+      const since = joined ? fmtDate(joined, { month: 'short', year: 'numeric' }) : '';
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), name: firstName(who ? who.name : S.me?.name || S.form.name), since, stamps: kk.onCard, need: n, left: n - kk.onCard, reward: c.reward?.label || 'a free portion' },
         text: `I’m ${kk.onCard} stamp${kk.onCard === 1 ? '' : 's'} into my Stirring Up Joy Joy Card. Home-cooked Indonesian food in London, and the loyalty is rewarded in sambal. Order with me: ${link}` };
     }
     const o = findOrder(id); if (!o) return null;
@@ -1208,7 +1210,7 @@
     const o = oid ? findOrder(oid) : null;
     const c = o?.customer || (S.customers || []).find((x) => x.id === (cid || o?.cid)) || (S.kitchenCust && S.kitchenCust.id === cid ? S.kitchenCust : null);
     const phone = (o?.phone || c?.phone || '').replace(/[^\d]/g, ''), social = socialKey(c?.social || o?.social || '');
-    const st = { k: k || defaultTpl(o), text: '' }; st.text = fillTpl(tplText(st.k), o, c);
+    const st = { k: k || defaultTpl(o), text: '', pic: null, picUrl: '', making: false }; st.text = fillTpl(tplText(st.k), o, c);
     const el = document.createElement('div'); el.id = 'msgdlg'; el.className = 'just-open';
     const paint = () => {
       el.innerHTML = `<div class="pin-card msg-card" role="dialog" aria-modal="true" aria-labelledby="mg-t">
@@ -1216,7 +1218,9 @@
         <p class="hint" style="margin:0">${esc([phone ? '+' + phone : 'No WhatsApp number', c?.social || o?.social].filter(Boolean).join(' · '))}</p>
         <div class="msg-tpls" role="group" aria-label="Template">${Object.entries(TPL).map(([key, [label]]) => `<button type="button" data-mg="tpl" data-v="${key}" aria-pressed="${st.k === key}">${label}</button>`).join('')}</div>
         <label class="f" style="width:100%;text-align:left">Message <span class="h">Edit before sending</span><textarea id="mg-text" rows="6">${esc(st.text)}</textarea></label>
+        ${c ? (st.picUrl ? `<div class="msg-pic"><img src="${st.picUrl}" alt="${esc(firstName(c.name) || 'Their')} Joy Card"><div><b>Joy Card picture attached</b><small>${navigator.canShare && navigator.canShare({ files: [st.pic] }) ? 'Share sends the picture and the message together.' : 'WhatsApp links can’t carry pictures: save it, then attach it in the chat.'}</small><button type="button" class="linkish" data-mg="unpic">Remove</button></div></div>` : `<button type="button" class="btn ghost small msg-addpic" data-mg="pic" ${st.making ? 'disabled' : ''}>${st.making ? 'Drawing their Joy Card…' : '📎 Add Joy Card picture'}</button>`) : ''}
         <div class="msg-send">
+          ${st.pic ? `<button class="btn" data-mg="share">Share with picture</button><button class="btn ghost" data-mg="save">Save picture</button>` : ''}
           <button class="btn ok" data-mg="wa">${phone ? 'WhatsApp' : 'WhatsApp (pick the chat)'}</button>
           ${social ? `<button class="btn ghost" data-mg="ig">Instagram DM</button><button class="btn ghost" data-mg="th">Threads</button>` : ''}
           <button class="btn ghost" data-mg="copy">Copy</button>
@@ -1232,7 +1236,22 @@
       const b = e.target.closest('[data-mg]');
       if (!b) { if (e.target === el) el.remove(); return; }
       const t = el.querySelector('#mg-text').value;
-      if (b.dataset.mg === 'close') el.remove();
+      if (b.dataset.mg === 'close') { if (st.picUrl) URL.revokeObjectURL(st.picUrl); el.remove(); }
+      else if (b.dataset.mg === 'pic') {
+        st.making = true; paint();
+        try {
+          const sd = await shareData('joy', null, c), canvas = await SUJShare.card('joy', sd.data, await shareAssets());
+          const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+          st.pic = new File([blob], `joy-card-${(firstName(c.name) || 'member').toLowerCase()}.png`, { type: 'image/png' }); st.picUrl = URL.createObjectURL(blob);
+        } catch (err) { console.error(err); toast('Couldn’t draw the Joy Card. Try again.'); }
+        st.making = false; paint();
+      }
+      else if (b.dataset.mg === 'unpic') { URL.revokeObjectURL(st.picUrl); st.pic = null; st.picUrl = ''; paint(); }
+      else if (b.dataset.mg === 'save') { const a = document.createElement('a'); a.href = st.picUrl; a.download = st.pic.name; a.click(); toast('Picture saved.'); }
+      else if (b.dataset.mg === 'share') {
+        if (navigator.canShare && navigator.canShare({ files: [st.pic] })) { try { await navigator.share({ files: [st.pic], text: t }); } catch {} }
+        else { const a = document.createElement('a'); a.href = st.picUrl; a.download = st.pic.name; a.click(); await copy('Picture saved and message copied. Attach the picture in the chat.'); }
+      }
       else if (b.dataset.mg === 'tpl') { st.k = b.dataset.v; st.text = fillTpl(tplText(st.k), o, c); paint(); }
       else if (b.dataset.mg === 'wa') window.open(`https://wa.me/${phone}?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
       else if (b.dataset.mg === 'copy') copy();
