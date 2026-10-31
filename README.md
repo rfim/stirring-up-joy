@@ -69,7 +69,7 @@ In **Admin → Menu & batch**, set the WhatsApp number, the close date, the pick
 ### Maheera
 **Maheera** is the kitchen tab for Maheera, the shared back office of Kenduri (the collective of Indonesian food businesses Stir belongs to). It is read-only and shows Stir's rows only.
 
-The tab shows Kenduri's shared panel, `<maheera-panel>` (`vendor/maheera-panel.js`, v2.0.0, copied unchanged from rfim/maheera `site/embed/v2/`; each released version is frozen, so update it only by copying a new release). It is headed **Joy Kitchen** in sambal red: that name, colour and wording are Stir's settings in Maheera (Panel settings in the Maheera app), not code here. Sections: This week (batch progress, insights, what needs attention), Batch & prep, Stock & reorder, Purchasing and Menu. The panel's data comes from the shared Edge Function `maheera-panel`, deployed unchanged into Stir's Supabase from rfim/maheera `relay/maheera-panel/` with `maheera_access_rpc` set to `is_admin` in Vault (rfim/maheera `docs/embed.md` has the steps). It checks `is_admin()` with the kitchen's own token, like the older function.
+The tab shows Kenduri's shared panel, `<maheera-panel>` (`vendor/maheera-panel.js`, v3.0.0, copied unchanged from rfim/maheera `site/embed/v3/`, SRI `sha384-fjhjanpRAgsFSi1QgdRYqUKNkaKTt6RqZbO7OINBJEqJ5mzSLyTbNvkjTDXFdZKw`; each released version is frozen, so update it only by copying a new release). Its text is set in Maheera's own type, Inter, from `vendor/maheera-fonts/` (self-hosted, SIL OFL; made with `node test/embed/build-panel.mjs --host-kit <dir>` in rfim/maheera). `index.html` links that folder's `fonts.css` in the page head because `@font-face` does not work inside the panel's shadow root; without it the panel falls back to the system font. v3 adds motion (sections rise in once, numbers roll on refresh, charts draw on), all of it still under reduced motion. Its Busy hours chart is for cafés: Stir's function sends `today.heatmap: []`, so it does not show here. It is headed **Joy Kitchen** in sambal red: that name, colour and wording are Stir's settings in Maheera (Panel settings in the Maheera app), not code here. Sections: This week (batch progress, insights, what needs attention), Batch & prep, Stock & reorder, Purchasing and Menu. The panel's data comes from the shared Edge Function `maheera-panel`, deployed unchanged into Stir's Supabase from rfim/maheera `relay/maheera-panel/` with `maheera_access_rpc` set to `is_admin` in Vault (rfim/maheera `docs/embed.md` has the steps). It checks `is_admin()` with the kitchen's own token, like the older function.
 
 Until `maheera-panel` is deployed (the call returns 404), the tab falls back to the older view below, read through `maheera`:
 
@@ -117,7 +117,8 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | `reel.js` | The Instagram reel: frame drawing and music, used by the kitchen's reel maker |
 | `config.js` | Supabase URL and anon key |
 | `vendor/supabase.js` | supabase-js 2.45.4 browser build (MIT, see `vendor/supabase-js.LICENSE`) |
-| `vendor/maheera-panel.js` | Kenduri's shared Maheera panel v2.0.0, copied unchanged from rfim/maheera |
+| `vendor/maheera-panel.js` | Kenduri's shared Maheera panel v3.0.0, copied unchanged from rfim/maheera |
+| `vendor/maheera-fonts/` | Maheera's self-hosted fonts (Inter, Fraunces; SIL OFL) for the panel, linked in `index.html` |
 | `supabase/schema.sql`, `supabase/seed.sql` | Database, security rules and first menu |
 | `supabase/functions/maheera/` | Edge Function behind the kitchen's Maheera tab (read-only, Stir's rows only) |
 | `tests/e2e/` | Browser tests against a fake Supabase: `npm test` |

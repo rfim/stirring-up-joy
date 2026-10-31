@@ -1,5 +1,6 @@
-// The Maheera tab with Kenduri's shared <maheera-panel>: kitchen only, Stir's own look ("Joy Kitchen", sambal)
-// from the settings in the bundle, gone on log out, and the older view when the shared function isn't deployed yet.
+// The Maheera tab with Kenduri's shared <maheera-panel> v3: kitchen only, Stir's own look ("Joy Kitchen", sambal)
+// from the settings in the bundle, Maheera's own type from the vendored font kit, no Busy hours for a pre-order
+// kitchen, still under reduced motion, gone on log out, and the older view when the shared function isn't deployed yet.
 const { chromium, devices } = require('playwright'); const fs = require('fs'); const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 const bundle = fs.readFileSync(__dirname + '/maheera-bundle.json', 'utf8');
@@ -26,6 +27,11 @@ console.log('called:', JSON.stringify(await p.evaluate(() => window.__mhpCalls))
 console.log('header name:', (await shadow(p, '.name, .title, h2')).slice(0, 1).join(''), '| tabs:', (await shadow(p, '[role=tab]')).join(' | '));
 console.log('accent (light):', await p.evaluate(() => document.querySelector('maheera-panel').theme?.light?.accent || JSON.stringify(document.querySelector('maheera-panel').theme).slice(0, 80)));
 console.log('phone scrolls sideways:', await wide(p));
+console.log('panel version:', await p.evaluate(() => window.MaheeraPanel && window.MaheeraPanel.version), '| busy hours shown (heatmap is [] for Stir):', (await shadow(p, '.mh-terraces')).length);
+// The font kit is linked in the page (an @font-face inside the shadow root would not apply) and the panel's text uses it.
+console.log('font kit linked:', await p.locator('link[href*="vendor/maheera-fonts/fonts.css"]').count(), '| Inter loaded:', await p.evaluate(async () => { await document.fonts.ready; await document.fonts.load('14px Inter'); return document.fonts.check('14px Inter') && [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Inter' && f.status === 'loaded'); }),
+  '| panel text in:', await p.evaluate(() => { const r = document.querySelector('maheera-panel').shadowRoot; const t = r.querySelector('[role=tab]') || r.firstElementChild; return getComputedStyle(t).fontFamily.split(',')[0]; }));
+await p.waitForTimeout(1200);
 await p.screenshot({ path: OUT + '/maheera-panel-390.png', fullPage: true });
 // A redraw of the kitchen keeps the same panel (no reload); leaving and coming back within 5 minutes doesn't ask again.
 await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(300); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(400);
@@ -50,13 +56,20 @@ await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(200);
 await p.click('[data-act=klock]'); await p.waitForTimeout(2800);
 console.log('late reply after lock: view', await p.evaluate(() => document.body.dataset.view), '| panels:', await p.locator('maheera-panel').count());
 
-// 6. Desktop, light and dark.
+// 6. Reduced motion: the panel's v3 motion (rising sections, drawn charts, sliding tab pill) stays still.
+p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], reducedMotion: 'reduce' });
+await p.click('#tabs [data-v=maheera]');
+let moving = 0; // the most animations running at once while it arrives (about 28 without reduced motion)
+for (let i = 0; i < 8; i++) { await p.waitForTimeout(150); moving = Math.max(moving, await p.evaluate(() => document.querySelector('maheera-panel')?.shadowRoot?.getAnimations().filter((a) => a.playState === 'running').length || 0)); }
+console.log('reduced motion: state', await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| most animations running in the panel:', moving);
+
+// 7. Desktop, light and dark.
 for (const scheme of ['light', 'dark']) {
   p = await open("window.__mhp='ok'", { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: scheme });
-  await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(1200);
+  await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(2400);
   console.log(`desktop ${scheme}: state`, await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| sideways scroll', await wide(p));
   await p.screenshot({ path: OUT + `/maheera-panel-1440-${scheme}.png`, fullPage: true });
 }
-p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], colorScheme: 'dark' }); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(1200);
+p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], colorScheme: 'dark' }); await p.click('#tabs [data-v=maheera]'); await p.waitForTimeout(2400);
 await p.screenshot({ path: OUT + '/maheera-panel-390-dark.png', fullPage: true });
 console.log('errors', errs); await b.close(); })();
