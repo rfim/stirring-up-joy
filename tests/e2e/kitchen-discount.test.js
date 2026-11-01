@@ -24,5 +24,5 @@ const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   const p = await open('http://localhost:8765/?as=admin', ';delete window.__db.menu_config[0].data.deal;');
   await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
   await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(300);
-  check(await p.locator('#f-cname').count() === 1 && await p.locator('#f-cdisc').count() === 0, 'Cashier checkout: no discount field');
+  check(await p.locator('#f-cfind').count() === 1 && await p.locator('#f-cdisc').count() === 0, 'Cashier checkout: no discount field');
   console.log('errors', errs); if (fails) process.exitCode = 1; await b.close(); })();

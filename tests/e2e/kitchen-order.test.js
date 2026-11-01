@@ -1,5 +1,6 @@
 // The kitchen places an order for a customer: their name and number find their Joy Card or start one.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
+const newCust = async (p) => { if (!(await p.locator('#f-cname').count())) { await p.click('[data-act=cust-new]'); await p.waitForTimeout(150); } };
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 (async () => { const b = await chromium.launch(); const errs = [];
@@ -15,12 +16,12 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     for (const id of ['siomay', 'batagor']) await p.click(`[data-act=qty][data-id=${id}][data-d="1"]`);
     await p.waitForTimeout(300);
-    console.log(label, 'customer mode shown', await p.locator('#f-cname').count() === 1, '| own name field hidden', await p.locator('#f-name').count() === 0);
+    console.log(label, 'customer mode shown', await p.locator('#f-cfind').count() === 1, '| own name field hidden', await p.locator('#f-name').count() === 0);
     if (label === 'phone') {
       await p.click('[data-act=place]'); await p.waitForTimeout(200);
       console.log('empty name blocked', await p.evaluate(() => (window.__korders || []).length === 0));
       // An existing member (Tom, typed with a 0 instead of +44) is found as you type.
-      await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '07700 900111'); await p.waitForTimeout(150);
+      await newCust(p); await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '07700 900111'); await p.waitForTimeout(150);
       console.log('existing member found:', await p.locator('#cust-match').innerText());
       await p.check('#f-creward'); await p.fill('#f-calg', 'Sesame');
       await p.click('[data-act=place]'); await p.waitForTimeout(200);
@@ -33,7 +34,7 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
       console.log('order on Tom', await p.evaluate(() => window.__db.orders.at(-1).user_id === 'cust-2'), '| form cleared', await p.evaluate(() => !document.querySelector('#f-cname')));
       // A new customer starts a new Joy Card.
       await p.click(`[data-act=qty][data-id=cilok][data-d="1"]`); await p.waitForTimeout(200);
-      await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222'); await p.waitForTimeout(150);
+      await newCust(p); await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222'); await p.waitForTimeout(150);
       console.log('new member line:', await p.locator('#cust-match').innerText());
       await p.check('#f-calgasked');
       await p.locator('#checkout').screenshot({ path: `${OUT}/kitchen-order-new.png` });
@@ -41,9 +42,9 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
       console.log('new profile made', await p.evaluate(() => window.__db.profiles.some((x) => x.name === 'Ayu')));
       await p.click(`[data-act=qty][data-id=cilok][data-d="1"]`); await p.waitForTimeout(200);
       // Cashier always orders for a customer: no "For me" switch, no own-name fields.
-      console.log('Cashier is always for a customer', await p.locator('[data-act=forwho]').count() === 0 && await p.locator('#f-name').count() === 0 && await p.locator('#f-cname').count() === 1);
+      console.log('Cashier is always for a customer', await p.locator('[data-act=forwho]').count() === 0 && await p.locator('#f-name').count() === 0 && await p.locator('#f-cfind').count() === 1);
     } else {
-      await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222');
+      await newCust(p); await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222');
       await p.locator('#checkout').screenshot({ path: `${OUT}/kitchen-order-${label}.png` });
     }
     await ctx.close();

@@ -3,6 +3,7 @@
 // postcodes are checked, the order shows who it goes to, nothing half-typed is lost, and a placed order
 // ends on its code with a Message button.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
+const newCust = async (p) => { if (!(await p.locator('#f-cname').count())) { await p.click('[data-act=cust-new]'); await p.waitForTimeout(150); } };
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('suj.kuntil',String(Date.now()+20*60e3));localStorage.setItem('suj.kuid','admin-1');sessionStorage.setItem('suj.algAsked','1')}catch(e){}`;
@@ -26,14 +27,14 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     await toOrder(p);
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(300);
     // Tom's number typed without the 0 still finds Tom; the order line says so before placing.
-    await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '7700900111'); await p.waitForTimeout(150);
+    await newCust(p); await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '7700900111'); await p.waitForTimeout(150);
     console.log('number without 0 finds Tom:', (await p.locator('#cust-match').innerText()).includes('Joy Card found: Tom'));
     console.log('goes to:', (await p.locator('#cust-to').innerText()).replace(/\s+/g, ' '));
     console.log('button names them:', await p.locator('#checkout [data-act=place]').innerText());
     await p.locator('#f-cphone').blur(); await p.waitForTimeout(100);
     console.log('number tidied on leaving the field:', await p.locator('#f-cphone').inputValue());
     // A different name on Tom's number is called out.
-    await p.fill('#f-cname', 'Ayu'); await p.waitForTimeout(100);
+    await newCust(p); await p.fill('#f-cname', 'Ayu'); await p.waitForTimeout(100);
     console.log('name/number mismatch flagged:', await p.locator('.cust-odd').count() === 1);
     // Save bar, leave prompt, and the draft surviving a reload.
     console.log('no save bar over the Place button:', !(await p.locator('#savebar').isVisible()));
@@ -44,7 +45,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     await toOrder(p);
     console.log('after reload, name and number back:', await p.locator('#f-cname').inputValue(), '|', await p.locator('#f-cphone').inputValue(), '| bag', await p.locator('.sum-line').count());
     // A name very like Sari's with a new number: offered, then asked about before a second card starts.
-    await p.fill('#f-cname', 'Sarii'); await p.fill('#f-cphone', '07700 900333'); await p.waitForTimeout(150);
+    await newCust(p); await p.fill('#f-cname', 'Sarii'); await p.fill('#f-cphone', '07700 900333'); await p.waitForTimeout(150);
     console.log('similar name offered:', (await p.locator('.cust-like').innerText()).replace(/\s+/g, ' '));
     await p.check('#f-calgasked');
     // Post with a postcode that isn't one is stopped.
@@ -115,7 +116,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
   { const { ctx, p } = await open({ ...devices['iPhone 13'] });
     await toOrder(p);
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(200);
-    await p.fill('#f-cname', 'Rina'); await p.fill('#f-cphone', '07700 900444');
+    await newCust(p); await p.fill('#f-cname', 'Rina'); await p.fill('#f-cphone', '07700 900444');
     await p.click('[data-act=klock]'); await p.waitForTimeout(50);  // inside the 300 ms typing debounce
     console.log('log out asks first:', await p.locator('#leavedlg').count() === 1);
     await p.click('[data-lv=discard]'); await p.waitForTimeout(300);
@@ -137,7 +138,7 @@ const KITCHEN = `try{localStorage.setItem('suj.welcomed','1');localStorage.setIt
     await p.evaluate(() => { localStorage.setItem('suj.kuntil', String(Date.now() + 20 * 60e3)); localStorage.setItem('suj.kuid', 'admin-1'); });
     await p.reload(); await p.waitForTimeout(1500); await toOrder(p);
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]').catch(() => {}); await p.waitForTimeout(200);
-    await p.fill('#f-cname', 'Budi'); await p.evaluate(() => document.querySelector('[data-act=signout]')?.click() || document.querySelector('[data-act=klock]')?.click());
+    await newCust(p); await p.fill('#f-cname', 'Budi'); await p.evaluate(() => document.querySelector('[data-act=signout]')?.click() || document.querySelector('[data-act=klock]')?.click());
     await p.waitForTimeout(300);
     if (await p.locator('#leavedlg').count()) await p.click('[data-lv=stay]');
     console.log('undiscarded draft written before sign-out:', await p.evaluate(() => (JSON.parse(localStorage.getItem('suj.kform.admin-1') || '{}').cName)));

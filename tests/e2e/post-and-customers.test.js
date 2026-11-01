@@ -1,5 +1,6 @@
 // Pick up or post, frozen dishes, the kitchen's customer picker and the Customers tab.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
+const newCust = async (p) => { if (!(await p.locator('#f-cname').count())) { await p.click('[data-act=cust-new]'); await p.waitForTimeout(150); } };
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
 // Siomay is frozen with a note; Tom has a saved address.
@@ -43,11 +44,11 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=customer]')?.click()); await p.waitForTimeout(400);
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); await p.waitForTimeout(300);
-    await p.locator('#f-cname').click(); await p.keyboard.type('to', { delay: 60 }); await p.waitForTimeout(150);
-    console.log('suggestions for "to":', await p.locator('.cust-sugg button b').allInnerTexts());
+    await p.locator('#f-cfind').click(); await p.keyboard.type('to', { delay: 60 }); await p.waitForTimeout(150);
+    console.log('suggestions for "to":', await p.locator('.who-hit b').allInnerTexts());
     await p.locator('#checkout').screenshot({ path: `${OUT}/kitchen-suggest.png` });
     await p.click('[data-act=cust-pick]'); await p.waitForTimeout(300);
-    console.log('picked -> phone', await p.inputValue('#f-cphone'), '| line:', (await p.locator('#cust-match b').first().innerText()));
+    console.log('picked ->', (await p.locator('.who-card').innerText()).replace(/\s+/g, ' '));
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);
     console.log('address prefilled:', await p.inputValue('#f-a1'), await p.inputValue('#f-apc'));
     await p.fill('#f-asafe', 'Leave with neighbour at 14'); await p.fill('#f-cnote', 'Evri');
@@ -56,7 +57,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     console.log('sent member_id', sent.member_id, '| fulfilment', sent.fulfilment, '| postcode', sent.address && sent.address.postcode, '| safe', sent.address && sent.address.safe, '| kitchen note', sent.kitchen_note);
     // A customer reached only by Instagram.
     await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
-    await p.fill('#f-cname', 'Rara'); await p.fill('#f-csocial', '@rara.eats'); await p.check('#f-calgasked');
+    await newCust(p); await p.fill('#f-cname', 'Rara'); await p.fill('#f-csocial', '@rara.eats'); await p.check('#f-calgasked');
     await p.click('[data-act=ship][data-v=pickup]'); await p.waitForTimeout(200);
     await p.click('[data-act=place]'); await p.waitForTimeout(600);
     console.log('Instagram-only customer accepted:', await p.evaluate(() => window.__korders.at(-1).social), '| new profile', await p.evaluate(() => window.__db.profiles.some((x) => x.name === 'Rara')));

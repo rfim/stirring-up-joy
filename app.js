@@ -223,6 +223,8 @@
     el.querySelector('[data-alg]')?.focus();
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('allergydlg')?.remove(); });
+  // Cashier search: Enter picks the first customer listed (or starts a new one when nobody matches).
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target?.id === 'f-cfind') { e.preventDefault(); document.querySelector('#who-list .who-hit, #who-list .who-new')?.click(); } });
   // The quick ask: on the first dish added, if we don't know yet. Once per visit, never in the way.
   function askAllergiesOnce() {
     let asked = false; try { asked = sessionStorage.getItem('suj.algAsked') === '1'; } catch {}
@@ -1225,19 +1227,38 @@
     // The same order as the kitchen-order function: email, then number, then Instagram.
     return (em && cs.find((c) => (c.email || '').toLowerCase() === em)) || (ph.length >= 8 && cs.find((c) => [c.phone, c.phone2].some((x) => phoneKey(x) === ph))) || (so && cs.find((c) => socialKey(c.social) === so)) || null;
   }
-  // Existing customers whose name, number or email matches what the kitchen is typing (up to 5).
+  // Cashier's customer search: one box for a name, a WhatsApp number (any format, any part) or an @Instagram/Threads handle.
+  const lastOrderAt = (c) => ordersOf(c).reduce((t, o) => (o.createdAt > t ? o.createdAt : t), '');
+  function findCustomers(q) {
+    q = String(q || '').trim(); const lq = q.toLowerCase(), digits = q.replace(/\D/g, ''), so = socialKey(q), cs = S.customers || [];
+    if (!q) return cs.filter((c) => lastOrderAt(c)).sort((a, b) => (lastOrderAt(b) > lastOrderAt(a) ? 1 : -1)).slice(0, 5);
+    const dk = digits.length >= 3 ? (digits.length >= 8 ? phoneKey(q) : digits) : '';
+    const hit = (c) => (lq.length >= 2 && (String(c.name || '').toLowerCase().includes(lq) || similarName(lq, c.name)))
+      || (dk && [c.phone, c.phone2].some((x) => phoneKey(x).includes(dk) || String(x || '').replace(/\D/g, '').includes(dk)))
+      || (so.length >= 2 && socialKey(c.social).includes(so)) || (lq.length >= 3 && String(c.email || '').toLowerCase().includes(lq));
+    return cs.filter(hit).slice(0, 6);
+  }
+  // In "new customer" mode, the people already on the list that the typed details look like (up to 5).
   function suggestions() {
     const f = S.form;
-    if (f.cId) return [];
-    const q = (f.cName || '').trim().toLowerCase(), d = (f.cPhone || '').replace(/\D/g, ''), em = (f.cEmail || '').trim().toLowerCase(), so = socialKey(f.cSocial);
-    if (q.length < 2 && d.length < 4 && em.length < 3 && so.length < 3) return [];
+    if (f.cId || !f.cNew) return [];
+    const q = (f.cName || '').trim().toLowerCase(), d = (f.cPhone || '').replace(/\D/g, ''), so = socialKey(f.cSocial);
+    if (q.length < 2 && d.length < 4 && so.length < 3) return [];
     const dk = d.length >= 4 ? phoneKey(f.cPhone).slice(-Math.min(d.length, 9)) : '';
-    return (S.customers || []).filter((c) => (q.length >= 2 && (String(c.name || '').toLowerCase().includes(q) || similarName(q, c.name))) || (dk && phoneKey(c.phone).includes(dk)) || (em.length >= 3 && String(c.email || '').toLowerCase().includes(em)) || (so.length >= 3 && socialKey(c.social).includes(so))).slice(0, 5);
+    return (S.customers || []).filter((c) => (q.length >= 2 && (String(c.name || '').toLowerCase().includes(q) || similarName(q, c.name))) || (dk && phoneKey(c.phone).includes(dk)) || (so.length >= 3 && socialKey(c.social).includes(so))).slice(0, 5);
+  }
+  const custRow = (c) => { const k = card(c); return `<button type="button" role="option" class="who-hit" data-act="cust-pick" data-id="${esc(c.id)}"><span class="who-av" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span><span class="who-t"><b>${esc(c.name || contactOf(c) || 'Customer')}</b><small>${esc(contactOf(c) || 'No contact yet')}${c.address?.postcode ? ` · ${esc(c.address.postcode)}` : ''}</small></span><span class="who-joy" title="Joy Card">${k.ready ? '🎁' : `${k.onCard}/${need()}`}</span></button>`; };
+  // The search results under the box: recent customers before typing, matches while typing, and always a way to add someone new.
+  function findList() {
+    const q = String(S.form.cFind || '').trim(), rows = findCustomers(q);
+    const head = q ? (rows.length ? `${rows.length === 6 ? 'Best matches' : `${rows.length} found`}` : `No one matches “${esc(q)}”`) : (rows.length ? 'Recent customers' : '');
+    return `${head ? `<small class="who-h">${head}</small>` : ''}${rows.map(custRow).join('')}
+      <button type="button" class="who-new" data-act="cust-new"><span aria-hidden="true">+</span><span><b>${q ? `New customer “${esc(q)}”` : 'New customer'}</b><small>Not on the list yet? Start their Joy Card</small></span></button>`;
   }
   function suggestList() {
     const rows = suggestions();
     if (!rows.length) return '';
-    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer?</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || contactOf(c) || 'Customer')}</b><span>${esc(custLine(c))}</span></button>`).join('')}</div>`;
+    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer? Tap to use their card</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || contactOf(c) || 'Customer')}</b><span>${esc(custLine(c))}</span></button>`).join('')}</div>`;
   }
   function pickCustomer(id) {
     const c = (S.customers || []).find((x) => x.id === id); if (!c) return;
@@ -1250,7 +1271,7 @@
     if (m) {
       const cc = card(m);
       const typed = S.form.cName.trim(), odd = !S.form.cId && typed && m.name && !similarName(typed, m.name) && !nameKey(m.name).split(' ').includes(nameKey(typed).split(' ')[0]);
-      return `<div class="cust-hit"><b>${S.form.cId ? 'Customer' : 'Joy Card found'}: ${esc(m.name || m.email || 'member')}</b>${S.form.cId ? '<button type="button" class="linkish" data-act="cust-clear">Not them? Change</button>' : ''}${odd ? `<span class="cust-odd" role="alert">That number belongs to ${esc(m.name)}, not ${esc(typed)}. The order goes on ${esc(m.name.split(' ')[0])}’s card. Check the number if that’s wrong.</span>` : ''}<span>${cc.onCard} of ${need()} stamps${cc.ready ? ' · reward ready' : ''}. This order’s stamp goes on their card.</span>
+      return `<div class="cust-hit"><b>${S.form.cId ? 'Customer' : 'Joy Card found'}: ${esc(m.name || m.email || 'member')}</b>${S.form.cId ? '<button type="button" class="linkish" data-act="cust-clear">Not them? Change</button>' : `<button type="button" class="btn small" data-act="cust-pick" data-id="${esc(m.id)}">Use ${esc((m.name || 'their').split(' ')[0])}’s card</button>`}${odd ? `<span class="cust-odd" role="alert">That number belongs to ${esc(m.name)}, not ${esc(typed)}. The order goes on ${esc(m.name.split(' ')[0])}’s card. Check the number if that’s wrong.</span>` : ''}<span>${cc.onCard} of ${need()} stamps${cc.ready ? ' · reward ready' : ''}. This order’s stamp goes on their card.</span>
         ${cc.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${S.form.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a surprise')}. Taken off at pick-up.</small></span></label>` : ''}</div>`;
     }
     const like = S.form.cName.trim() ? lookalikes({ name: S.form.cName }).filter((x) => !x.strong) : [];
@@ -1262,7 +1283,7 @@
   // Who the order will go to, shown right above the button, so a wrong card is caught before placing.
   function custTo() {
     const f = S.form, m = matchMember(), name = f.cName.trim();
-    if (!m && !name) return '<span class="hint">Add their name and number to see whose order this is.</span>';
+    if (!m && !name) return '<span class="hint">Pick the customer above, or add a new one.</span>';
     const pk = (cfg().pickups || []).find((x) => x.id === f.pickup), cc = m ? card(m) : null;
     const where = shipping() === 'post' ? (f.aPc.trim() ? `Post to ${fmtPc(f.aPc)}` : 'Post · no address yet') : pk ? pk.label : 'No pick-up point yet';
     const reach = m ? contactOf(m) : fmtPhone(f.cPhone) || handleOf(f.cSocial);
@@ -1271,8 +1292,9 @@
   const placeLabel = (t) => { const m = matchMember(), n = String((m && m.name) || S.form.cName || '').trim().split(' ')[0]; return `${n ? `Place order for ${n}` : 'Place their order'} · ${money(t.total)}${postTbcNow() ? ' + postage' : ''}`; };
   // Repaint the parts of the kitchen checkout that follow the customer fields, without a render.
   function paintKOrder() {
-    const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
-    set('cust-match', memberMatch()); set('cust-sugg', suggestList()); set('cust-to', custTo());
+    // Only repaint what changed, so a tap that lands as a field is left (and its number tidied) isn't swallowed.
+    const set = (id, html) => { const el = document.getElementById(id); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+    set('cust-match', memberMatch()); set('cust-sugg', suggestList()); set('cust-to', custTo()); set('who-list', findList());
     const t = totals(cartLines()), btn = document.querySelector('#checkout [data-act=place]'); if (btn && !S.busy) btn.textContent = placeLabel(t);
     const st = document.getElementById('sum-tot'); if (st) st.textContent = money(t.total);
     const cb = document.querySelector('#cartbar .cb b'); if (cb) cb.textContent = money(t.total);
@@ -1286,20 +1308,40 @@
     </div>`;
   }
   function custFields() {
-    const f = S.form;
-    return `<div class="grid2">
-        <label class="f">Customer name <span class="h">Start typing: existing customers show up</span><input type="text" id="f-cname" data-f="cName" value="${esc(f.cName)}" autocomplete="off" maxlength="80"></label>
-        <label class="f">Their WhatsApp number<input type="tel" id="f-cphone" data-f="cPhone" value="${esc(f.cPhone)}" placeholder="+44 7…" autocomplete="off" maxlength="30" inputmode="tel"></label>
-      </div>
-      <label class="f">Instagram or Threads username <span class="h">Optional if they gave a WhatsApp number</span><input type="text" id="f-csocial" data-f="cSocial" value="${esc(f.cSocial)}" autocomplete="off" maxlength="60" placeholder="@handle"></label>
-      <div id="cust-sugg">${suggestList()}</div>
-      <label class="f">Their email <span class="h">Optional. Lets them sign in later with “Forgot PIN” and see their card.</span><input type="email" id="f-cemail" data-f="cEmail" value="${esc(f.cEmail)}" autocomplete="off" maxlength="120"></label>
-      <div id="cust-match">${memberMatch()}</div>
-      <div class="alg-warn"><b>Ask about allergies</b>
+    const f = S.form, m = f.cId ? matchMember() : null;
+    const extras = `<div class="alg-warn"><b>Ask about allergies</b>
         <label class="f" style="margin:0">Allergies <span class="h">Leave empty if none.</span><input type="text" id="f-calg" data-f="cAlg" value="${esc(f.cAlg)}" placeholder="e.g. peanuts, sesame" maxlength="120"></label>
         <label class="check"><input type="checkbox" id="f-calgasked" data-f="cAlgAsked" ${f.cAlgAsked ? 'checked' : ''}><span>I asked them about allergies.</span></label></div>
       <label class="f">Kitchen note <span class="h">Only the kitchen sees this: courier, “atas nama…”, when they’ll collect</span><input type="text" id="f-cnote" data-f="cNote" value="${esc(f.cNote)}" autocomplete="off" maxlength="500"></label>`;
+    // 1. A customer is picked: show who, with a way to change.
+    if (m) {
+      const k = card(m);
+      return `<section class="who who-picked" aria-label="Who it’s for"><small class="who-step">Who’s it for?</small>
+        <div class="who-card"><span class="who-av" aria-hidden="true">${esc((m.name || '?').trim().charAt(0).toUpperCase())}</span><span class="who-t"><b>${esc(m.name || contactOf(m) || 'Customer')}</b><small>${esc([contactOf(m), m.address?.postcode].filter(Boolean).join(' · ') || 'No contact yet')}</small><small>Joy Card ${k.onCard} of ${need()}${k.ready ? ' · 🎁 reward ready' : ''}</small></span><button type="button" class="btn small ghost" data-act="cust-clear">Change</button></div>
+        ${k.ready ? `<label class="check"><input type="checkbox" id="f-creward" data-f="cReward" ${f.cReward ? 'checked' : ''}><span><b>Use their Joy Card reward</b><br><small class="hint">${esc(cfg().reward?.label || 'a surprise')}. Taken off at pick-up.</small></span></label>` : ''}
+      </section>${extras}`;
+    }
+    // 2. Someone new: their details, with a warning if they look like someone already on the list.
+    if (f.cNew) {
+      return `<section class="who who-newform" aria-label="New customer"><div class="who-step-row"><small class="who-step">New customer</small><button type="button" class="linkish" data-act="cust-search">← Search instead</button></div>
+        <div class="grid2">
+          <label class="f">Name<input type="text" id="f-cname" data-f="cName" value="${esc(f.cName)}" autocomplete="off" maxlength="80"></label>
+          <label class="f">WhatsApp number<input type="tel" id="f-cphone" data-f="cPhone" value="${esc(f.cPhone)}" placeholder="+44 7…" autocomplete="off" maxlength="30" inputmode="tel"></label>
+        </div>
+        <label class="f">Instagram or Threads username <span class="h">If they didn’t give a WhatsApp number</span><input type="text" id="f-csocial" data-f="cSocial" value="${esc(f.cSocial)}" autocomplete="off" maxlength="60" placeholder="@handle"></label>
+        <div id="cust-sugg">${suggestList()}</div>
+        <label class="f">Email <span class="h">Optional. Lets them sign in later and see their card</span><input type="email" id="f-cemail" data-f="cEmail" value="${esc(f.cEmail)}" autocomplete="off" maxlength="120"></label>
+        <div id="cust-match">${memberMatch()}</div>
+      </section>${extras}`;
+    }
+    // 3. Search first: one box, results as you type, recent customers before you do.
+    return `<section class="who" aria-label="Who it’s for"><label class="who-step" for="f-cfind">Who’s it for?</label>
+      <div class="who-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="f-cfind" data-f="cFind" value="${esc(f.cFind || '')}" placeholder="Name, number or @handle" autocomplete="off" enterkeyhint="search" aria-describedby="who-tip" aria-controls="who-list"></div>
+      <p class="hint" id="who-tip">Search by any part of a name, number or handle. Pick them, or add someone new.</p>
+      <div id="who-list" class="who-list" role="listbox" aria-label="Customers">${findList()}</div>
+    </section>${extras}`;
   }
+
 
   function addrFields() {
     const f = S.form, ac = forCustomer() ? 'off' : '', p = postage();
@@ -2621,9 +2663,9 @@
     note: 'Not saved yet', saveLabel: 'Save customer', save: () => saveCustomer(), discard: () => { S.custEdit = null; keepForms(true); toast('Changes discarded.'); },
     ask: () => 'You changed this customer’s details but didn’t save them.' });
   // The kitchen's half-typed order for a customer: kept on this device, and asked about before leaving.
-  const KF_KEYS = ['pSize', 'cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg', 'cAlgAsked', 'cId', 'ship', 'pickup', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe', 'aNote'];
+  const KF_KEYS = ['pSize', 'cFind', 'cNew', 'cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg', 'cAlgAsked', 'cId', 'ship', 'pickup', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe', 'aNote'];
   const kFormCount = () => ['cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg'].filter((k) => String(S.form[k] || '').trim()).length;
-  function clearKForm() { Object.assign(S.form, { aNote: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(true); }
+  function clearKForm() { Object.assign(S.form, { cFind: '', cNew: false, aNote: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(true); }
   FORMS.push({ id: 'korder', tab: 'order', bar: false, here: () => S.view === 'customer' && S.tab === 'order' && forCustomer(), count: () => (forCustomer() ? kFormCount() : 0),
     note: 'Order not placed yet', saveLabel: 'Place their order', save: () => placeKitchenOrder(cartLines()), discard: () => { clearKForm(); toast('Customer details cleared. The bag’s still there.'); },
     ask: () => `You started an order for ${S.form.cName.trim() || 'a customer'} but haven’t placed it. It stays on this device if you leave.` });
@@ -3320,7 +3362,7 @@
     const f = S.form, name = f.cName.trim(), email = f.cEmail.trim();
     const focus = (id) => document.getElementById(id)?.focus();
     if (!lines.length) { toast('Add at least one dish.'); return false; }
-    if (!name) { toast('Add their name so we know whose bag it is.'); focus('f-cname'); return false; }
+    if (!name) { if (!S.form.cNew && !S.form.cId) { toast('Who’s it for? Search for the customer, or add a new one.'); focus('f-cfind'); } else { toast('Add their name so we know whose bag it is.'); focus('f-cname'); } return false; }
     f.cPhone = fmtPhone(f.cPhone);
     const phone = f.cPhone;
     if (phoneKey(phone).length < 8 && !f.cSocial.trim()) { toast('Add their WhatsApp number or Instagram, so we can reach them.'); focus('f-cphone'); return false; }
@@ -3365,7 +3407,7 @@
       if (res?.result !== 'ok') { toast(res?.message ? res.message.replace(/\.?$/, '.') : 'Couldn’t place it. Nothing was saved; try again.'); return; }
       const o = res.order || {}, who = m?.name || name;
       S.kLast = { id: o.id, code: o.code, cid: res.member.id, name: who, total: o.total, where: o.fulfilment === 'post' ? `Post to ${addr.postcode}` : o.pickup || '', postTbc: o.fulfilment === 'post' && !(+o.post_fee), created: !!res.member.created };
-      S.cart = {}; S.frozen = {}; Object.assign(S.form, { aNote: '', note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
+      S.cart = {}; S.frozen = {}; Object.assign(S.form, { cFind: '', cNew: false, aNote: '', note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
       keepForms(true); ok = true;
       await loadAdmin();
       toast(res.warning || `${o.code} in for ${who}.`);
@@ -3512,8 +3554,15 @@
       S.frozen[id] = b.dataset.f === '1' ? fz - n : fz + n; render();
     }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
-    else if (a === 'cust-pick') { pickCustomer(b.dataset.id); keepForms(); render(); document.getElementById('f-calg')?.focus({ preventScroll: true }); }
-    else if (a === 'cust-clear') { Object.assign(S.form, { cId: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cReward: false, a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(); render(); document.getElementById('f-cname')?.focus(); }
+    else if (a === 'cust-pick') { pickCustomer(b.dataset.id); S.form.cNew = false; S.form.cFind = ''; keepForms(); render(); document.querySelector('.who-picked')?.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); }
+    else if (a === 'cust-clear') { Object.assign(S.form, { cId: '', cNew: false, cFind: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cReward: false, a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(); render(); document.getElementById('f-cfind')?.focus({ preventScroll: true }); }
+    else if (a === 'cust-new') {   // start a new customer with whatever was typed in the search: a number, a handle or a name
+      const q = String(S.form.cFind || '').trim(), digits = q.replace(/\D/g, '');
+      Object.assign(S.form, { cNew: true, cId: '', cName: '', cPhone: '', cSocial: '', cEmail: '' });
+      if (digits.length >= 6 && digits.length >= q.replace(/\s/g, '').length - 1) S.form.cPhone = q; else if (q.startsWith('@')) S.form.cSocial = q; else S.form.cName = q;
+      keepForms(); render(); const first = ['f-cname', 'f-cphone'].map((id) => document.getElementById(id)).find((el) => el && !el.value); (first || document.getElementById('f-cname'))?.focus({ preventScroll: true });
+    }
+    else if (a === 'cust-search') { Object.assign(S.form, { cNew: false }); keepForms(); render(); document.getElementById('f-cfind')?.focus({ preventScroll: true }); }
     else if (a === 'relink') { S.linkSent = ''; render(); }
     else if (a === 'authmode') { S.authMode = b.dataset.v; render(); setTimeout(() => document.getElementById(S.authMode === 'signup' ? 'si-name' : S.form.email ? 'si-pw' : 'si-email')?.focus(), 0); }
     else if (a === 'member-open') { S.member = b.dataset.id; S.enter = true; withTransition(() => { render(); window.scrollTo({ top: 0 }); }); }
@@ -3620,7 +3669,7 @@
   document.addEventListener('input', (e) => {
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
-    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail', 'cSocial'].includes(el.dataset.f)) paintKOrder(); else if (el.closest('#checkout')) paintCheckout(); if (forCustomer() && KF_KEYS.includes(el.dataset.f)) { if (el.dataset.f === 'aPc') paintKOrder(); keepForms(); paintDirty(); } }
+    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail', 'cSocial', 'cFind'].includes(el.dataset.f)) paintKOrder(); else if (el.closest('#checkout')) paintCheckout(); if (forCustomer() && KF_KEYS.includes(el.dataset.f)) { if (el.dataset.f === 'aPc') paintKOrder(); keepForms(); paintDirty(); } }
     else if (el.dataset.kn && S.kn) { S.kn.v = val; }
     else if (el.dataset.kq) { S.kQ = val; paintOrderSearch(); }
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; keepForms(); paintDirty(); if (['name', 'phone', 'phone2', 'social', 'email'].includes(el.dataset.ce)) { const d = document.getElementById('ce-dupe'); if (d) d.innerHTML = dupeNote(); } }

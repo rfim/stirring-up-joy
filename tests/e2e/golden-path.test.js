@@ -8,6 +8,7 @@
 // step before it saved. Unlike older tests this one asserts: a failed check is added to the final "errors" line,
 // so the runner marks the test FAIL.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
+const newCust = async (p) => { if (!(await p.locator('#f-cname').count())) { await p.click('[data-act=cust-new]'); await p.waitForTimeout(150); } };
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const { carry, startDb, PHONE, open, money, check, known, report } = require('./golden-kit.js');
 
@@ -199,7 +200,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
     const sumT = await text(p, '#checkout .sum');
     check('Tom checkout: £23, no deal', !/deal/i.test(sumT) && /Total £23\b/.test(sumT), sumT);
-    await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '07700 900111'); await p.waitForTimeout(150);
+    await newCust(p); await p.fill('#f-cname', 'Tom'); await p.fill('#f-cphone', '07700 900111'); await p.waitForTimeout(150);
     const match = await text(p, '#cust-match');
     console.log('Tom match:', match);
     check('existing customer Tom is recognised', /Tom/.test(match) && !/new/i.test(match.split('.')[0]), match);
@@ -211,7 +212,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     check('Tom order on his card (cust-2), total 23', t.user_id === 'cust-2' && t.subtotal === 23 && t.discount === 0 && t.total === 23, JSON.stringify(t));
     const profilesBefore = db.profiles.length;
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(200);
-    await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222'); await p.waitForTimeout(150);
+    await newCust(p); await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222'); await p.waitForTimeout(150);
     console.log('Ayu match:', await text(p, '#cust-match'));
     if (await p.locator('#pk-n12').count()) await p.check('#pk-n12');
     await p.check('#f-calgasked'); await p.click('[data-act=place]'); await p.waitForTimeout(700);
