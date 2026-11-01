@@ -40,8 +40,8 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
       await p.click('[data-act=place]'); await p.waitForTimeout(500);
       console.log('new profile made', await p.evaluate(() => window.__db.profiles.some((x) => x.name === 'Ayu')));
       await p.click(`[data-act=qty][data-id=cilok][data-d="1"]`); await p.waitForTimeout(200);
-      await p.click('[data-act=forwho][data-v=me]'); await p.waitForTimeout(200);
-      console.log('"For me" shows own fields', await p.locator('#f-name').count() === 1);
+      // Cashier always orders for a customer: no "For me" switch, no own-name fields.
+      console.log('Cashier is always for a customer', await p.locator('[data-act=forwho]').count() === 0 && await p.locator('#f-name').count() === 0 && await p.locator('#f-cname').count() === 1);
     } else {
       await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222');
       await p.locator('#checkout').screenshot({ path: `${OUT}/kitchen-order-${label}.png` });

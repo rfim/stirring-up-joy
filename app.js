@@ -1205,7 +1205,8 @@
   const handleOf = (v) => { const h = String(v || '').trim().replace(/^https?:\/\/(www\.)?(instagram\.com|threads\.net)\/@?/i, '').replace(/\/$/, ''); return h ? (h.startsWith('@') ? h : '@' + h) : ''; };
   const contactOf = (c) => (c && (c.phone ? fmtPhone(c.phone) : handleOf(c.social))) || '';
   const custLine = (c) => [c.phone ? fmtPhone(c.phone) : '', handleOf(c.social), c.address?.postcode].filter(Boolean).join(' · ');
-  const forCustomer = () => kitchenOpen() && (S.form.forWho !== 'me' || S.authUser?.email === KITCHEN_EMAIL);
+  // Cashier (the kitchen logged in, in the shop view) always orders for a customer; Customer mode is always yourself.
+  const forCustomer = () => kitchenOpen();
   const socialKey = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
   const isGuestEmail = (e) => /@members\.stirringupjoy\.app$/i.test(e || '');
   function matchMember() {
@@ -1453,7 +1454,6 @@
       <div class="sec-h"><h3>${forCustomer() ? 'Their order' : 'Your order'}</h3>${t.qty ? `<small>${t.qty} item${t.qty > 1 ? 's' : ''}</small>` : ''}</div>
       ${!t.qty && forCustomer() && S.kLast ? kDone() : !t.qty ? `${dealMeter(t)}<div class="empty"><b>Nothing in your bag yet</b>Tap + on a dish to add it. ${+d.off && +d.minItems ? `${dealText()}.` : ''}</div>` : !S.authUser ? signIn('Sign in to place your pre-order') : `
       <div class="panel" style="display:grid;gap:14px">
-        ${kitchenOpen() && S.authUser?.email !== KITCHEN_EMAIL ? `<div class="seg mini" role="group" aria-label="Who is this order for?"><button data-act="forwho" data-v="customer" aria-pressed="${forCustomer()}">For a customer</button><button data-act="forwho" data-v="me" aria-pressed="${!forCustomer()}">For me</button></div>` : ''}
         ${dealMeter(t)}
         <div class="sum">
           ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}${l.off ? ` <span class="so-tag">Sold out</span> <button type="button" class="linkish" data-act="cart-drop" data-id="${esc(l.id)}">Remove</button>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
