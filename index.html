@@ -1589,7 +1589,8 @@ label.f.bad input, label.f.bad textarea { border-color: var(--sambal); box-shado
 /* ---------- Cashier session: the centre Order button is turmeric yellow (customers keep sambal orange) ---------- */
 .tabs.cust.cashier .tab-order .fab { background: linear-gradient(150deg, #f6cf62, #d99a1e); color: #fffaf2; box-shadow: 0 10px 24px rgba(217, 154, 30, .45), 0 0 0 6px var(--card); }
 .tabs.cust.cashier .tab-order[aria-selected="true"] .fab { box-shadow: 0 10px 24px rgba(217, 154, 30, .5), 0 0 0 6px var(--card), 0 0 0 9px var(--butter); }
-.tabs.cust.cashier .tab-order .fab-bowl rect { fill: #6e1a0e; }
+.tabs.cust.cashier .tab-order .fab-bowl:not(.fab-till) rect { fill: #6e1a0e; }
+.tabs.cust.cashier .tab-order .fab-till { width: 42px; height: 42px; overflow: visible; }
 .tabs.cust.cashier .tab-order .fab-n { background: #2e1c12; color: #fbe9cf; }
 .tabs.cust.cashier .tab-order .tl { color: var(--kunyit); }
 @media (prefers-reduced-motion: no-preference) { .tabs.cust.cashier .tab-order .fab.live::before { border-color: rgba(217, 154, 30, .6); } }
