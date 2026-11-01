@@ -1908,7 +1908,7 @@
     const unpaid = all.filter((o) => o.status === 'new' && !o.paidAt), owed = unpaid.reduce((x, o) => x + (+o.total || 0), 0), says = unpaid.filter((o) => o.paidClaimedAt).length;
     const shown = os.filter((o) => orderHit(o, q)).length;
     const tbc = all.filter((o) => postTbc(o) && o.status !== 'cancelled');
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">${esc(closesText())}</span><button class="btn small ghost" data-act="orders-export" ${all.length ? '' : 'disabled'}>Export to Excel</button></span></div>
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">${esc(closesText())}</span><button class="btn small ghost" data-act="orders-export" ${all.length ? '' : 'disabled'}>Export to Excel</button><button class="btn small ghost" data-act="orders-backup" ${S.busy ? 'disabled' : ''} title="Every order, all batches, in one file">Backup</button><label class="btn small ghost ${S.busy ? 'disabled' : ''}" title="Puts back orders from a backup that are missing here">Restore<input class="sr" type="file" accept=".json,application/json" id="orders-restore" ${S.busy ? 'disabled' : ''}></label></span></div>
     <label class="f k-search">Find an order<input type="text" id="k-q" data-kq="1" role="searchbox" value="${esc(q)}" placeholder="Name, code or phone" autocomplete="off" enterkeyhint="search"></label>
     <p class="hint k-qinfo" id="k-qinfo" aria-live="polite">${orderHitText(q, shown)}</p>
     ${tbc.length ? `<div class="k-tbc-bar" role="status"><b>${tbc.length} posted order${tbc.length > 1 ? 's need' : ' needs'} postage set</b><span>Pick a box or amount before sending payment details:</span><span class="k-tbc-codes">${tbc.map((o) => `<button type="button" class="linkish" data-act="k-jump" data-o="${esc(o.id)}">${esc(o.code)} · ${esc(firstName(o.name))}</button>`).join('')}</span></div>` : ''}
@@ -2457,6 +2457,7 @@
         <label class="sr" for="mem-q">Search customers</label><input type="search" id="mem-q" data-mem="memQ" value="${esc(S.memQ)}" placeholder="Search name, phone, Instagram, postcode…" autocomplete="off">
         <label class="sr" for="mem-sort">Sort</label><select id="mem-sort" data-act-change="memsort">${[['reward', 'Reward ready first'], ['orders', 'Most orders'], ['spent', 'Most spent'], ['newest', 'Newest']].map(([k, l]) => `<option value="${k}" ${S.memSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
+      <div class="menu-io mem-io"><button class="btn small ghost" data-act="cust-export" ${(S.customers || []).length ? '' : 'disabled'}>Export to Excel</button><label class="btn small ghost ${S.busy ? 'disabled' : ''}">Import from Excel<input class="sr" type="file" accept=".csv,text/csv" id="cust-import" ${S.busy ? 'disabled' : ''}></label><span class="hint">Export, edit or add rows in Excel, save as CSV, import. Customers are matched by id, WhatsApp or Instagram, so nobody is doubled.</span></div>
     </div>
     ${!rows.length ? `<div class="empty"><b>${q ? 'No customers match' : 'No customers yet'}</b>${q ? 'Try a different search, or add them.' : 'People appear here once they sign up or you add them.'}</div>` : `<div class="mem-list">${rows.map(({ c, k, live, spent }) => {
       const wa = (c.phone || '').replace(/[^\d]/g, '');
@@ -3004,6 +3005,74 @@
     a.download = `stirring-up-joy-orders-${(S.batchFilter === 'current' ? cfg().batchId : S.batchFilter) || 'all'}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(`${os.length} order${os.length === 1 ? '' : 's'} exported.`);
   }
+  const saveFile = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  const today = () => new Date().toISOString().slice(0, 10);
+  // ---------- customers as a spreadsheet: export, edit in Excel, import (adds new ones, updates the rest) ----------
+  const CUST_COLS = ['id', 'name', 'whatsapp', 'other_phone', 'instagram_or_threads', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'courier_phone', 'safe_place', 'hometown', 'area', 'joined', 'orders', 'spent', 'stamps_on_card', 'rewards_used'];
+  function exportCustomers() {
+    const rows = (S.customers || []).map((c) => { const a = c.address || {}, os = ordersOf(c).filter((o) => o.status !== 'cancelled'), k = card(c);
+      return [c.id, c.name || '', c.phone || '', c.phone2 || '', c.social || '', c.email || '', a.line1 || '', a.line2 || '', a.city || '', a.postcode || '', a.phone || '', a.safe || '', c.hometown || '', c.area || '',
+        String(c.joinedAt || '').slice(0, 10), os.length, os.reduce((t, o) => t + (+o.total || 0), 0).toFixed(2), k.onCard, k.redeemed]; });
+    saveFile(`stirring-up-joy-customers-${today()}.csv`, '﻿' + [CUST_COLS, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+    toast(`${rows.length} customer${rows.length === 1 ? '' : 's'} exported.`);
+  }
+  async function importCustomers(file) {
+    let rows;
+    try { rows = parseCsv(await file.text()); } catch { return toast('Couldn’t read that file. Save it from Excel as CSV and try again.'); }
+    const head = (rows.shift() || []).map((h) => String(h).trim().toLowerCase().replace(/[\s/]+/g, '_'));
+    if (!head.includes('name')) return toast('That file needs a “name” column. Export customers first and edit that.');
+    const col = (r, ...ks) => { for (const k of ks) { const i = head.indexOf(k); if (i >= 0) return String(r[i] ?? '').trim(); } return ''; };
+    const byId = new Map((S.customers || []).map((c) => [c.id, c])), list = [], skipped = [];
+    rows.forEach((r, i) => {
+      const name = col(r, 'name'), phone = col(r, 'whatsapp', 'phone'), social = col(r, 'instagram_or_threads', 'instagram', 'social');
+      if (!name) return skipped.push(`row ${i + 2}: no name`);
+      if (phoneKey(phone).length < 8 && !socialKey(social)) return skipped.push(`row ${i + 2} (${name}): no WhatsApp or Instagram`);
+      const id = col(r, 'id'), known = byId.get(id) || matchCustomer({ phone, social });
+      list.push({ known, body: { action: 'save-customer', member_id: known?.id || undefined, name, phone, phone2: col(r, 'other_phone', 'phone2'), social, email: known ? '' : col(r, 'email'),
+        address: { line1: col(r, 'address_line1', 'address'), line2: col(r, 'address_line2'), city: col(r, 'city'), postcode: col(r, 'postcode'), phone: col(r, 'courier_phone'), safe: col(r, 'safe_place') } } });
+    });
+    if (!list.length) return toast(skipped.length ? `Nothing to import: ${skipped[0]}.` : 'No customers found in that file.');
+    const upd = list.filter((x) => x.known).length;
+    if (!confirm(`Import ${list.length} customer${list.length === 1 ? '' : 's'}?\n\n• ${upd} updated (name, numbers, Instagram, address)\n• ${list.length - upd} new, each with a Joy Card${skipped.length ? `\n• ${skipped.length} skipped: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '…' : ''}` : ''}\n\nNobody is removed.`)) return;
+    let ok = 0; const failed = [];
+    await run(async () => {
+      for (const [n, x] of list.entries()) {
+        const res = (await S.sb.functions.invoke('kitchen-order', { body: x.body })).data;
+        if (res?.result === 'ok') ok++; else failed.push(`${x.body.name}: ${res?.message || 'not saved'}`);
+        if (n % 5 === 4) toast(`Importing… ${n + 1} of ${list.length}`);
+      }
+      await loadAdmin();
+    });
+    toast(failed.length ? `${ok} imported. ${failed.length} not: ${failed.slice(0, 2).join('; ')}${failed.length > 2 ? '…' : ''}.` : `${ok} customer${ok === 1 ? '' : 's'} imported.`);
+  }
+  // A customer already on the list with this WhatsApp number (any UK format) or Instagram/Threads handle.
+  const matchCustomer = ({ phone, social }) => { const k = phoneKey(phone), sk = socialKey(social); return (S.customers || []).find((c) => (k.length >= 8 && [c.phone, c.phone2].some((x) => phoneKey(x) === k)) || (sk && socialKey(c.social) === sk)) || null; };
+  // ---------- orders backup and restore ----------
+  // Backup: every order, every batch, exactly as stored (one JSON file). Restore: puts back the orders in a backup
+  // that are missing here, unchanged (prices, status, payments, dates). It never changes or doubles an existing one.
+  async function backupOrders() {
+    await run(async () => {
+      const all = must(await S.sb.from('orders').select('*').order('created_at', { ascending: true }).limit(50000)) || [];
+      saveFile(`stirring-up-joy-orders-backup-${today()}.json`, JSON.stringify({ app: 'stirring-up-joy', kind: 'orders', made: new Date().toISOString(), count: all.length, orders: all }, null, 1), 'application/json');
+      toast(`Backup saved: ${all.length} order${all.length === 1 ? '' : 's'}. Keep the file somewhere safe.`);
+    });
+  }
+  async function restoreOrders(file) {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { return toast('That isn’t a Stirring Up Joy backup file.'); }
+    const rows = Array.isArray(data) ? data : data?.orders;
+    if (!Array.isArray(rows) || !rows.every((o) => o && o.id && o.code && Array.isArray(o.lines))) return toast('That isn’t a Stirring Up Joy orders backup.');
+    let ids; try { ids = must(await S.sb.from('orders').select('id').limit(50000)) || []; } catch (e) { return toast(explain(e)); }
+    const have = new Set(ids.map((o) => o.id)), missing = rows.filter((o) => !have.has(o.id));
+    if (!missing.length) return toast(`All ${rows.length} orders in that backup are already here. Nothing to restore.`);
+    if (!confirm(`Restore ${missing.length} missing order${missing.length === 1 ? '' : 's'} from this backup${data.made ? ` (${fmtDate(data.made)})` : ''}?\n\n${rows.length - missing.length} already here stay exactly as they are. Restored orders keep their prices, status and payments.`)) return;
+    await run(async () => {
+      let done = 0, skipped = 0;
+      for (let i = 0; i < missing.length; i += 200) { const r = must(await S.sb.rpc('admin_restore_orders', { rows: missing.slice(i, i + 200) })); done += +r?.restored || 0; skipped += +r?.skipped || 0; }
+      await loadAdmin();
+      toast(`${done} order${done === 1 ? '' : 's'} restored.${skipped ? ` ${skipped} skipped (their customer isn’t here any more).` : ''}`);
+    });
+  }
   // The kitchen edits a placed order: dishes and quantities, fresh/frozen, pick-up or post, the customer's
   // special request and allergies, its own note, and a price adjustment. The database re-prices it.
   function openOrderEdit(id) {
@@ -3403,6 +3472,8 @@
     else if (a === 'msg-open') openMessage({ oid: b.dataset.o, cid: b.dataset.c, k: b.dataset.k });
     else if (a === 'menu-export') exportMenu();
     else if (a === 'orders-export') exportOrders();
+    else if (a === 'orders-backup') backupOrders();
+    else if (a === 'cust-export') exportCustomers();
     else if (a === 'order-edit') openOrderEdit(b.dataset.o);
     else if (a === 'cookfocus') { const v = b.dataset.v; cookStay(`[data-act="cookfocus"][data-v="${v}"]`, () => { S.cookFocus = v; render(); }); }
     else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; cookStay(`[data-act="cookopen"][data-v="${CSS.escape(v)}"]`, () => { S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }); }
@@ -3558,6 +3629,8 @@
     }
     if (el.dataset.actChange === 'postsize') setPostSize(el.dataset.o, el.value);
     if (el.id === 'menu-import' && el.files?.[0]) { const f = el.files[0]; el.value = ''; importMenu(f); return; }
+    if (el.id === 'cust-import' && el.files?.[0]) { const f = el.files[0]; el.value = ''; importCustomers(f); return; }
+    if (el.id === 'orders-restore' && el.files?.[0]) { const f = el.files[0]; el.value = ''; restoreOrders(f); return; }
     if (el.dataset.photo != null && el.files?.[0]) {
       const i = +el.dataset.photo, file = el.files[0];
       if (file.size > 5 * 1024 * 1024) return toast('Photo is over 5 MB. Pick a smaller one.');

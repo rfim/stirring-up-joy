@@ -1715,3 +1715,133 @@ begin
   new.created_at := now();
   return new;
 end $$;
+
+-- ---------- orders backup and restore ----------
+-- The kitchen downloads every order as a JSON backup (a plain select). admin_restore_orders puts back the orders
+-- from a backup that are missing here, unchanged: price_order lets a restored row through as it is (only while this
+-- function runs), existing orders are never touched (on conflict do nothing), and a row that can't go in (its
+-- customer is gone) is skipped and counted.
+create or replace function public.price_order() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  cfg jsonb;
+  ln jsonb;
+  item jsonb;
+  pk jsonb;
+  post jsonb;
+  q int;
+  min_items int;
+  frozen boolean;
+  price numeric;
+  priced jsonb := '[]'::jsonb;
+  sub numeric := 0;
+  n int := 0;
+begin
+  -- An order put back from a backup (admin_restore_orders) keeps exactly what it had.
+  if current_setting('suj.restore', true) = 'on' then return new; end if;
+  select data into cfg from public.menu_config where id = 1;
+  if cfg is null or not coalesce((cfg ->> 'open')::boolean, false)
+     or (coalesce(cfg ->> 'closesAt', '') <> '' and now() > (cfg ->> 'closesAt')::timestamptz) then
+    raise exception 'Pre-order is closed';
+  end if;
+  if jsonb_typeof(new.lines) is distinct from 'array'
+     or jsonb_array_length(new.lines) = 0 or jsonb_array_length(new.lines) > 40 then
+    raise exception 'Order has no dishes';
+  end if;
+
+  for ln in select value from jsonb_array_elements(new.lines) loop
+    q := nullif(ln ->> 'qty', '')::int;
+    if q is null or q < 1 or q > 20 then
+      raise exception 'Quantity must be between 1 and 20';
+    end if;
+    select m into item from jsonb_array_elements(cfg -> 'menu') m
+      where m ->> 'id' = ln ->> 'id' and coalesce((m ->> 'available')::boolean, false);
+    if item is null then
+      raise exception 'Dish is not available: %', ln ->> 'id';
+    end if;
+    frozen := coalesce((ln ->> 'frozen')::boolean, false) and coalesce((item ->> 'freeze')::boolean, true);
+    -- A frozen portion costs the dish's frozenPrice when the kitchen set one, else the usual price.
+    price := case when frozen and coalesce(item ->> 'frozenPrice', '') ~ '^[0-9]+(\.[0-9]+)?$' then (item ->> 'frozenPrice')::numeric else (item ->> 'price')::numeric end;
+    priced := priced || jsonb_build_array(jsonb_build_object(
+      'id', item ->> 'id', 'name', item ->> 'name', 'price', price, 'qty', q, 'frozen', frozen,
+      'prep', case when frozen then 'Frozen' else coalesce(nullif(item ->> 'prep', ''), 'Fresh') end));
+    sub := sub + q * price;
+    n := n + q;
+  end loop;
+
+  -- deal.off for every deal.minItems portions
+  min_items := coalesce((cfg -> 'deal' ->> 'minItems')::int, 0);
+  new.discount := case when min_items > 0
+                       then least(floor(n::numeric / min_items) * coalesce((cfg -> 'deal' ->> 'off')::numeric, 0), sub) else 0 end;
+
+  if coalesce(new.fulfilment, 'pickup') = 'post' then
+    post := coalesce(cfg -> 'postage', '{"enabled": true}'::jsonb);
+    if not coalesce((post ->> 'enabled')::boolean, true) then
+      raise exception 'Postage is not available this batch';
+    end if;
+    if new.address is null or jsonb_typeof(new.address) <> 'object'
+       or coalesce(btrim(new.address ->> 'line1'), '') = '' or coalesce(btrim(new.address ->> 'city'), '') = ''
+       or coalesce(btrim(new.address ->> 'postcode'), '') = '' then
+      raise exception 'Add the postage address';
+    end if;
+    new.address := jsonb_build_object(
+      'line1', left(btrim(new.address ->> 'line1'), 120), 'line2', left(coalesce(btrim(new.address ->> 'line2'), ''), 120),
+      'city', left(btrim(new.address ->> 'city'), 60), 'postcode', upper(left(btrim(new.address ->> 'postcode'), 12)),
+      'phone', left(coalesce(btrim(new.address ->> 'phone'), ''), 30), 'safe', left(coalesce(btrim(new.address ->> 'safe'), ''), 120),
+      'note', left(coalesce(btrim(new.address ->> 'note'), ''), 200));
+    -- Customers may pick normal, medium or large; only the kitchen (service role) may also send custom.
+    if new.post_size is null
+       or (auth.role() <> 'service_role' and new.post_size not in ('normal', 'medium', 'large', 'tbc'))
+       or new.post_size not in ('normal', 'medium', 'large', 'custom', 'tbc') then
+      new.post_size := 'tbc';
+    end if;
+    new.post_fee := public.postage_fee(new.post_size, case when new.post_size = 'custom' then new.post_fee end);
+    new.fulfilment := 'post';
+    new.pickup_id := 'post';
+    new.pickup := 'Post · ' || (new.address ->> 'postcode');
+  else
+    select p into pk from jsonb_array_elements(cfg -> 'pickups') p where p ->> 'id' = new.pickup_id;
+    if pk is null then
+      raise exception 'Unknown pick-up point';
+    end if;
+    new.fulfilment := 'pickup';
+    new.address := null;
+    new.post_fee := 0;
+    new.post_size := 'normal';
+    new.pickup := (pk ->> 'label') || case when coalesce(pk ->> 'when', '') <> '' then ' · ' || (pk ->> 'when') else '' end;
+  end if;
+
+  new.user_id := case when auth.role() = 'service_role' and new.user_id is not null then new.user_id else auth.uid() end;
+  new.placed_by := case when auth.role() = 'service_role' then new.placed_by else null end;
+  new.kitchen_note := case when auth.role() = 'service_role' then left(coalesce(new.kitchen_note, ''), 500) else '' end;
+  new.lines := priced;
+  new.subtotal := sub;
+  new.total := sub - new.discount + new.post_fee;
+  new.batch := coalesce(cfg ->> 'batchId', '');
+  new.batch_title := coalesce(cfg ->> 'title', '');
+  new.use_reward := new.use_reward and public.rewards_ready(new.user_id) > 0;
+  new.status := 'new';
+  new.code := 'SUJ-' || upper(substr(md5(gen_random_uuid()::text), 1, 5));
+  new.created_at := now();
+  return new;
+end $$;
+
+create or replace function public.admin_restore_orders(rows jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; n int := 0; s int := 0;
+begin
+  if not public.is_admin() then raise exception 'Only the kitchen can do that' using errcode = '42501'; end if;
+  if jsonb_typeof(rows) is distinct from 'array' or jsonb_array_length(rows) > 500 then raise exception 'That isn''t a backup'; end if;
+  perform set_config('suj.restore', 'on', true);
+  for r in select value from jsonb_array_elements(rows) loop
+    begin
+      insert into public.orders select * from jsonb_populate_record(null::public.orders, r) on conflict (id) do nothing;
+      if found then n := n + 1; end if;
+    exception when others then s := s + 1;
+    end;
+  end loop;
+  perform set_config('suj.restore', 'off', true);
+  return jsonb_build_object('restored', n, 'skipped', s);
+end $$;
+revoke all on function public.admin_restore_orders(jsonb) from public, anon;
+grant execute on function public.admin_restore_orders(jsonb) to authenticated;
