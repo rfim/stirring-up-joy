@@ -156,6 +156,9 @@
       const post = body.fulfilment === 'post', p = post ? { label: 'Post', when: (addr || {}).postcode } : cfg.pickups.find((x) => x.id === body.pickup_id), fee = 0;
       const order = { id: 'o' + Date.now(), user_id: m.id, placed_by: 'admin-1', code: 'SUJ-KTCH' + (db.orders.length % 10), batch: cfg.batchId, batch_title: cfg.title, lines, subtotal: sub, discount: disc, post_fee: fee, post_size: post ? 'tbc' : 'normal', kitchen_note: body.kitchen_note || '', total: sub - disc + fee, fulfilment: post ? 'post' : 'pickup', address: post ? addr : null, pickup_id: post ? 'post' : body.pickup_id, pickup: p.label + ' · ' + p.when, name: body.name, note: body.note, use_reward: body.use_reward, status: 'new', created_at: new Date().toISOString() };
       db.orders.push(order);
+      // Like the function: the kitchen's discount becomes the order's adjustment, with its reason.
+      const adj = Math.round(Number(body.adjust) * 100) / 100;
+      if (adj < 0 && String(body.adjust_reason || '').trim()) Object.assign(order, { adjust: adj, adjust_reason: String(body.adjust_reason).trim(), total: Math.max(0, order.subtotal - order.discount + order.post_fee + adj) });
       return { data: { result: 'ok', order, member: { id: m.id, created } }, error: null };
       }
       if (name === 'maheera-panel') {

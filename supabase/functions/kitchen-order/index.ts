@@ -1,6 +1,6 @@
 // Postage on a posted order starts 'to be confirmed'; the kitchen sets it with set_postage.
 // Kitchen order: an admin places an order for a customer (phone, stall, WhatsApp), or adds/edits a customer.
-//   { action: 'order', member_id?, name, phone, social?, email?, address?, fulfilment, pickup_id, lines, note, kitchen_note, use_reward }
+//   { action: 'order', member_id?, name, phone, social?, email?, address?, fulfilment, pickup_id, lines, note, kitchen_note, use_reward, adjust?, adjust_reason? }
 //   { action: 'save-customer', member_id?, name, phone, phone2?, social?, email?, address? }
 // A customer is reached by WhatsApp or by a social handle (Instagram): one of the two is needed.
 // The member is the one picked (member_id), else found by email or WhatsApp number, else created,
@@ -120,5 +120,15 @@ Deno.serve(async (req: Request) => {
     note: String(b.note ?? '').slice(0, 500), kitchen_note: String(b.kitchen_note ?? '').slice(0, 500), use_reward: b.use_reward === true,
   }).select().single();
   if (oErr) return fail(oErr.message);
+  // A discount the kitchen gave at its checkout: saved as the order's adjustment with its reason, and the
+  // total follows (never below £0). Customers can't set this; only this function, as the kitchen, does.
+  const adjust = Math.round(Number(b.adjust) * 100) / 100, reason = String(b.adjust_reason ?? '').trim().slice(0, 120);
+  if (Number.isFinite(adjust) && adjust < 0 && adjust >= -1000 && reason) {
+    const { data: adj, error: aErr } = await admin.from('orders')
+      .update({ adjust, adjust_reason: reason, total: Math.max(0, Number(order.subtotal) - Number(order.discount) + Number(order.post_fee) + adjust) })
+      .eq('id', order.id).select().single();
+    if (aErr) { console.error('adjust', aErr.message); return json({ result: 'ok', order, member: { id: memberId, created }, warning: 'Order placed, but the discount wasn’t saved. Add it with Edit order.' }); }
+    return json({ result: 'ok', order: adj, member: { id: memberId, created } });
+  }
   return json({ result: 'ok', order, member: { id: memberId, created } });
 });
