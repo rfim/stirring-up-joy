@@ -66,7 +66,9 @@ Deno.serve(async (req: Request) => {
   const picked = String(b.member_id ?? '');
   if (picked) {
     const { data } = await admin.from('profiles').select('id').eq('id', picked).maybeSingle();
-    if (!data || kitchen.has(picked)) return fail('That customer isn’t on the list any more');
+    if (!data) return fail('That customer isn’t on the list any more');
+    // A kitchen account can have its details edited, but the kitchen doesn't place orders on it from here.
+    if (kitchen.has(picked) && action !== 'save-customer') return fail('That’s a kitchen account. To order for yourself, use Cashier → For me');
     memberId = picked;
   }
   if (!memberId && email) {
