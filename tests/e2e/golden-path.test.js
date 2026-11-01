@@ -43,7 +43,8 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     for (let i = 0; i < 3; i++) { await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); }
     await p.waitForTimeout(200);
-    if ((await p.locator('[data-act=frz][data-id=siomay][aria-pressed=true]').count()) === 0) await p.click('[data-act=frzset][data-id=siomay][data-v="1"]');
+    // All three siomay frozen: move them one by one from Fresh to Frozen with the dish's steppers.
+    for (let i = 0; i < 3; i++) { await p.click('[data-act=frzq][data-id=siomay][data-k=frozen][data-d="1"]'); await p.click('[data-act=frzq][data-id=siomay][data-k=fresh][data-d="-1"]'); }
     await p.waitForTimeout(200);
     check('B no frozen batagor', (await p.locator('[data-act=frz][data-id=batagor][aria-pressed=true]').count()) === 0);
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);

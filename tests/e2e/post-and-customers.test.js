@@ -22,9 +22,9 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     console.log('dish shows its preparation:', (await p.locator('.dish .frz').first().innerText()).trim(), '| a no-freeze dish:', await p.evaluate(() => [...document.querySelectorAll('.dish')].filter((d) => /martabak/i.test(d.innerText)).map((d) => d.querySelector('.frz')?.innerText)[0]), '| note shown:', (await p.locator('.dish-note').first().innerText()).trim());
     await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.click('[data-act=qty][data-id=pempek][data-d="1"]'); await p.waitForTimeout(300);
-    console.log('dish card offers Fresh/Frozen:', (await p.locator('.frz-pick').first().innerText()).replace(/\s+/g, ' '));
-    await p.click('[data-act=frzset][data-id=siomay][data-v="1"]'); await p.waitForTimeout(200);
-    await p.locator('.frz-pick').first().screenshot({ path: `${OUT}/frozen-pick.png` });
+    console.log('dish card offers Fresh/Frozen:', (await p.locator('.frz-split').first().innerText()).replace(/\s+/g, ' '));
+    await p.click('[data-act=frzq][data-id=siomay][data-k=frozen][data-d="1"]'); await p.click('[data-act=frzq][data-id=siomay][data-k=fresh][data-d="-1"]'); await p.waitForTimeout(200);
+    await p.locator('.frz-split').first().screenshot({ path: `${OUT}/frozen-pick.png` });
     console.log('frozen siomay priced at £7 in the bag:', (await p.locator('#checkout .sum').innerText()).includes('£7'), '| siomay switched to:', (await p.locator('[data-act=frz][data-id=siomay]').innerText()).trim());
     await p.click('[data-act=ship][data-v=post]'); await p.waitForTimeout(300);
     console.log('postage line:', (await p.locator('#checkout .sum').innerText()).replace(/\s+/g, ' '));

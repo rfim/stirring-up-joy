@@ -483,8 +483,18 @@
   // A frozen portion costs the dish's frozen price when the kitchen set one (Menu & batch), else the usual price.
   const hasFrozenPrice = (m) => m.frozenPrice !== undefined && m.frozenPrice !== null && String(m.frozenPrice).trim() !== '' && +m.frozenPrice >= 0;
   const frozenPrice = (m) => (hasFrozenPrice(m) ? +m.frozenPrice : +m.price);
+  // How many of a dish in the bag are frozen (never more than the dish's total). Older saved bags kept true/false.
+  const frozenOf = (id) => { const t = S.cart[id] || 0, v = S.frozen[id]; return Math.max(0, Math.min(t, v === true ? t : +v || 0)); };
   function cartLines() {
-    return menu().filter((m) => S.cart[m.id] > 0).map((m) => { const frozen = !!S.frozen[m.id] && m.freeze !== false; return { id: m.id, name: m.name, price: frozen ? frozenPrice(m) : +m.price, qty: S.cart[m.id], frozen, prep: frozen ? 'Frozen' : m.prep || 'Fresh', canFreeze: m.freeze !== false, off: !m.available }; });
+    // S.cart[id] is the dish's total; S.frozen[id] how many of those are frozen. A dish can be part fresh, part frozen.
+    const out = [];
+    menu().filter((m) => S.cart[m.id] > 0).forEach((m) => {
+      const can = m.freeze !== false, fz = can ? frozenOf(m.id) : 0, fresh = S.cart[m.id] - fz;
+      const base = { id: m.id, name: m.name, canFreeze: can, off: !m.available };
+      if (fresh > 0) out.push({ ...base, price: +m.price, qty: fresh, frozen: false, prep: m.prep || 'Fresh' });
+      if (fz > 0) out.push({ ...base, price: frozenPrice(m), qty: fz, frozen: true, prep: 'Frozen' });
+    });
+    return out;
   }
   // Postage: settings in Menu & batch (menu_config.data.postage); on at £6 until the kitchen changes it.
   // The server works out the same fee (price_order); this is only what the customer sees first.
@@ -1439,7 +1449,10 @@
                 ${rr && rr.n ? `<span class="stars">★ ${rr.avg.toFixed(1)} · ${rr.n} rating${rr.n > 1 ? 's' : ''}</span>` : ''}
                 ${dishAllergen()}
               </div>
-              ${q && m.freeze !== false ? `<div class="frz-pick" role="group" aria-label="${esc(m.name)}: ${esc(m.prep || 'Fresh')} or frozen"><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="0" aria-pressed="${!S.frozen[m.id]}">${esc(m.prep || 'Fresh')}</button><button type="button" data-act="frzset" data-id="${esc(m.id)}" data-v="1" aria-pressed="${!!S.frozen[m.id]}">❄ Frozen${frozenPrice(m) !== +m.price ? ` · ${money(frozenPrice(m))}` : ''}</button><small>${frozenPrice(m) !== +m.price ? '' : 'Same price'}</small></div>` : ''}
+              ${q && m.freeze !== false ? (() => { const fz = frozenOf(m.id), fr = q - fz, fp = frozenPrice(m); return `<div class="frz-split" role="group" aria-label="${esc(m.name)}: how many ${esc(m.prep || 'fresh')} and how many frozen">
+                <div class="fs-row"><span>${esc(m.prep || 'Fresh')}</span><button type="button" data-act="frzq" data-id="${esc(m.id)}" data-k="fresh" data-d="-1" ${fr ? '' : 'disabled'} aria-label="One less ${esc(m.prep || 'fresh')}">−</button><output>${fr}</output><button type="button" data-act="frzq" data-id="${esc(m.id)}" data-k="fresh" data-d="1" ${off || q >= 20 ? 'disabled' : ''} aria-label="One more ${esc(m.prep || 'fresh')}">+</button></div>
+                <div class="fs-row frz-on"><span>❄ Frozen${fp !== +m.price ? ` <small>${money(fp)}</small>` : ''}</span><button type="button" data-act="frzq" data-id="${esc(m.id)}" data-k="frozen" data-d="-1" ${fz ? '' : 'disabled'} aria-label="One less frozen">−</button><output>${fz}</output><button type="button" data-act="frzq" data-id="${esc(m.id)}" data-k="frozen" data-d="1" ${off || q >= 20 ? 'disabled' : ''} aria-label="One more frozen">+</button></div>
+              </div>`; })() : ''}
               <div class="step" role="group" aria-label="Quantity of ${esc(m.name)}">
                 <button data-act="qty" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'} aria-label="Remove one">−</button>
                 <output class="${S.bumpId === m.id ? 'bump' : ''}">${q}</output>
@@ -1456,9 +1469,9 @@
       <div class="panel" style="display:grid;gap:14px">
         ${dealMeter(t)}
         <div class="sum">
-          ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}${l.off ? ` <span class="so-tag">Sold out</span> <button type="button" class="linkish" data-act="cart-drop" data-id="${esc(l.id)}">Remove</button>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
+          ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" data-f="${l.frozen ? 1 : 0}" data-q="${l.qty}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}${l.off ? ` <span class="so-tag">Sold out</span> <button type="button" class="linkish" data-act="cart-drop" data-id="${esc(l.id)}">Remove</button>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           ${ferr('soldout', probs)}
-          ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Tap a dish’s Fresh/Frozen to switch.</span></div>' : ''}
+          ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Want some fresh and some frozen? Use the Fresh and ❄ Frozen counts on the dish.</span></div>' : ''}
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
           ${shipping() === 'post' ? (boxSize() === 'tbc' ? `<div class="post-tbc-line"><span>Postage</span><span>we’ll confirm</span></div>` : `<div><span>Postage (${boxSize()} box)</span><span>${money(t.post)}</span></div>`) : ''}
           <div class="sum-where"><span id="sum-where">${esc(whereText())}</span></div>
@@ -3450,6 +3463,7 @@
     else if (a === 'qty') {
       const id = b.dataset.id, d = +b.dataset.d;
       S.cart[id] = Math.max(0, Math.min(20, (S.cart[id] || 0) + d));
+      if (S.frozen[id] != null) S.frozen[id] = frozenOf(id);   // − takes a fresh one first; frozen never exceeds the total
       S.bumpId = id; if (d > 0) S.kLast = null;
       if (d > 0) flyToCart(b, id);
       keepPlace(b, render);
@@ -3486,8 +3500,17 @@
     else if (a === 'pack') togglePacked(b.dataset.o);
     else if (a === 'cook-print') { document.body.classList.add('printing-cook'); const done = () => document.body.classList.remove('printing-cook'); window.addEventListener('afterprint', done, { once: true }); try { window.print(); } finally { setTimeout(done, 1500); } }
     else if (a === 'cook-go') { S.ktab = 'cook'; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
-    else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; keepPlace(b, render); }
-    else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
+    else if (a === 'frzq') {   // the dish card's Fresh / Frozen steppers: each changes its own count and the total
+      const id = b.dataset.id, d = +b.dataset.d, frozen = b.dataset.k === 'frozen', t = S.cart[id] || 0, fz = frozenOf(id);
+      if (d > 0 && t >= 20) return;
+      if (d < 0 && (frozen ? !fz : t - fz <= 0)) return;
+      S.cart[id] = t + d; S.frozen[id] = frozen ? fz + d : fz; S.bumpId = id;
+      keepPlace(b, render);
+    }
+    else if (a === 'frz') {   // a bag line's Fresh/Frozen chip moves that whole line to the other kind
+      const id = b.dataset.id, fz = frozenOf(id), n = +b.dataset.q || 0;
+      S.frozen[id] = b.dataset.f === '1' ? fz - n : fz + n; render();
+    }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
     else if (a === 'cust-pick') { pickCustomer(b.dataset.id); keepForms(); render(); document.getElementById('f-calg')?.focus({ preventScroll: true }); }
     else if (a === 'cust-clear') { Object.assign(S.form, { cId: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cReward: false, a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(); render(); document.getElementById('f-cname')?.focus(); }
@@ -3520,7 +3543,8 @@
       if (!o) return;
       if (!isOpen()) { toast('This batch has closed, sadly. Catch the next one.'); return; }
       const skipped = []; let added = 0; S.cart = {};
-      for (const l of o.lines || []) { const m = menu().find((x) => x.id === l.id && x.available); if (m) { S.cart[m.id] = Math.min(20, l.qty); added++; } else skipped.push(l.name); }
+      S.frozen = {};
+      for (const l of o.lines || []) { const m = menu().find((x) => x.id === l.id && x.available); if (m) { S.cart[m.id] = Math.min(20, (S.cart[m.id] || 0) + l.qty); if (l.frozen && m.freeze !== false) S.frozen[m.id] = Math.min(S.cart[m.id], (+S.frozen[m.id] || 0) + l.qty); added++; } else skipped.push(l.name); }
       if (!added) { toast('None of these dishes are on this batch’s menu.'); return; }
       S.tab = 'order'; S.lastOrder = null; render();
       setTimeout(() => document.getElementById('checkout')?.scrollIntoView({ block: 'start' }), 0);
