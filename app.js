@@ -1196,7 +1196,10 @@
     }
     return out.sort((a, b) => b.strong - a.strong).slice(0, 3);
   }
-  const custLine = (c) => [c.phone, c.social, c.address?.postcode].filter(Boolean).join(' · ') || c.email || '';
+  // How the kitchen reaches a customer: WhatsApp first, else their Instagram or Threads username. Never their email.
+  const handleOf = (v) => { const h = String(v || '').trim().replace(/^https?:\/\/(www\.)?(instagram\.com|threads\.net)\/@?/i, '').replace(/\/$/, ''); return h ? (h.startsWith('@') ? h : '@' + h) : ''; };
+  const contactOf = (c) => (c && (c.phone ? fmtPhone(c.phone) : handleOf(c.social))) || '';
+  const custLine = (c) => [c.phone ? fmtPhone(c.phone) : '', handleOf(c.social), c.address?.postcode].filter(Boolean).join(' · ');
   const forCustomer = () => kitchenOpen() && (S.form.forWho !== 'me' || S.authUser?.email === KITCHEN_EMAIL);
   const socialKey = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
   const isGuestEmail = (e) => /@members\.stirringupjoy\.app$/i.test(e || '');
@@ -1218,7 +1221,7 @@
   function suggestList() {
     const rows = suggestions();
     if (!rows.length) return '';
-    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer?</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || c.email || 'Customer')}</b><span>${esc(custLine(c))}</span></button>`).join('')}</div>`;
+    return `<div class="cust-sugg" role="listbox" aria-label="Existing customers"><small>Already a customer?</small>${rows.map((c) => `<button type="button" role="option" data-act="cust-pick" data-id="${esc(c.id)}"><b>${esc(c.name || contactOf(c) || 'Customer')}</b><span>${esc(custLine(c))}</span></button>`).join('')}</div>`;
   }
   function pickCustomer(id) {
     const c = (S.customers || []).find((x) => x.id === id); if (!c) return;
@@ -1246,8 +1249,8 @@
     if (!m && !name) return '<span class="hint">Add their name and number to see whose order this is.</span>';
     const pk = (cfg().pickups || []).find((x) => x.id === f.pickup), cc = m ? card(m) : null;
     const where = shipping() === 'post' ? (f.aPc.trim() ? `Post to ${fmtPc(f.aPc)}` : 'Post · no address yet') : pk ? pk.label : 'No pick-up point yet';
-    const reach = m ? m.phone || m.social || m.email : fmtPhone(f.cPhone) || f.cSocial.trim();
-    return `<small>Goes to</small><b>${esc(m ? m.name || m.email || 'member' : name)}</b><span>${esc([reach, m ? `Joy Card ${cc.onCard} of ${need()}` : 'New Joy Card', where].filter(Boolean).join(' · '))}</span>`;
+    const reach = m ? contactOf(m) : fmtPhone(f.cPhone) || handleOf(f.cSocial);
+    return `<small>Goes to</small><b>${esc(m ? m.name || contactOf(m) || 'Customer' : name)}</b><span>${esc([reach, m ? `Joy Card ${cc.onCard} of ${need()}` : 'New Joy Card', where].filter(Boolean).join(' · '))}</span>`;
   }
   const placeLabel = (t) => { const m = matchMember(), n = String((m && m.name) || S.form.cName || '').trim().split(' ')[0]; return `${n ? `Place order for ${n}` : 'Place their order'} · ${money(t.total)}${postTbcNow() ? ' + postage' : ''}`; };
   // Repaint the parts of the kitchen checkout that follow the customer fields, without a render.
@@ -1272,7 +1275,7 @@
         <label class="f">Customer name <span class="h">Start typing: existing customers show up</span><input type="text" id="f-cname" data-f="cName" value="${esc(f.cName)}" autocomplete="off" maxlength="80"></label>
         <label class="f">Their WhatsApp number<input type="tel" id="f-cphone" data-f="cPhone" value="${esc(f.cPhone)}" placeholder="+44 7…" autocomplete="off" maxlength="30" inputmode="tel"></label>
       </div>
-      <label class="f">Instagram or other social <span class="h">Optional if they gave a WhatsApp number</span><input type="text" id="f-csocial" data-f="cSocial" value="${esc(f.cSocial)}" autocomplete="off" maxlength="60" placeholder="@handle"></label>
+      <label class="f">Instagram or Threads username <span class="h">Optional if they gave a WhatsApp number</span><input type="text" id="f-csocial" data-f="cSocial" value="${esc(f.cSocial)}" autocomplete="off" maxlength="60" placeholder="@handle"></label>
       <div id="cust-sugg">${suggestList()}</div>
       <label class="f">Their email <span class="h">Optional. Lets them sign in later with “Forgot PIN” and see their card.</span><input type="email" id="f-cemail" data-f="cEmail" value="${esc(f.cEmail)}" autocomplete="off" maxlength="120"></label>
       <div id="cust-match">${memberMatch()}</div>
@@ -1883,7 +1886,7 @@
     <div class="rc-tiles">
       <div class="tile"><small>Orders</small><b data-count="${live.length}">${live.length}</b><span>${items} portions</span></div>
       <div class="tile"><small>Today</small><b>${todays.length}</b><span>${money(sum(todays))}</span></div>
-      <div class="tile"><small>Avg order</small><b>${money(live.length ? sum(live) / live.length : 0)}</b><span>after deals</span></div>
+      <div class="tile"><small>Avg order</small><b>${money(live.length ? sum(live) / live.length : 0)}</b><span>per order</span></div>
     </div>
     <section class="sec"><div class="sec-h"><h3>Order status</h3><small>tap to open</small></div>
       <div class="rc-status">${[['new', 'New', 'Confirm payment'], ['confirmed', 'Confirmed', 'To cook'], ['ready', 'Ready', 'To hand over'], ['collected', 'Collected', 'Done']].map(([k, l, h]) => `<button class="st-${k}" data-act="kstatus" data-v="${k}"><b data-count="${st(k)}">${st(k)}</b><span>${l}</span><small>${h}</small></button>`).join('')}</div>
@@ -2363,7 +2366,7 @@
   function dupeNote() {
     const d = ceDupes(); if (!d.length) return '';
     const isNew = !S.custEdit.id;
-    return `<div class="ce-dupe ${d.some((x) => x.strong) ? 'strong' : ''}" role="alert"><b>${isNew ? 'Already a customer?' : 'Looks like someone else on the list'}</b>${d.map(({ c, why }) => `<div class="ce-dupe-r"><span><b>${esc(c.name || c.email || 'Customer')}</b><small>${esc(why.join(', '))}${custLine(c) ? ` · ${esc(custLine(c))}` : ''}</small></span>${isNew ? `<button type="button" class="btn small ghost" data-act="ce-use" data-id="${esc(c.id)}">Edit ${esc((c.name || 'them').split(' ')[0])} instead</button>` : ''}</div>`).join('')}</div>`;
+    return `<div class="ce-dupe ${d.some((x) => x.strong) ? 'strong' : ''}" role="alert"><b>${isNew ? 'Already a customer?' : 'Looks like someone else on the list'}</b>${d.map(({ c, why }) => `<div class="ce-dupe-r"><span><b>${esc(c.name || contactOf(c) || 'Customer')}</b><small>${esc(why.join(', '))}${custLine(c) ? ` · ${esc(custLine(c))}` : ''}</small></span>${isNew ? `<button type="button" class="btn small ghost" data-act="ce-use" data-id="${esc(c.id)}">Edit ${esc((c.name || 'them').split(' ')[0])} instead</button>` : ''}</div>`).join('')}</div>`;
   }
   // Switch to editing an existing customer, carrying over anything typed that they don't have yet.
   function useExisting(id) {
@@ -2381,7 +2384,7 @@
       <div class="sec-h" style="margin:0"><h3>${isNew ? 'Add a customer' : 'Edit customer'}</h3><small>${isNew ? 'Starts their Joy Card' : ''}</small></div>
       <div class="grid2">${inp('name', 'Name', 'maxlength="80"')}${inp('phone', 'WhatsApp number', 'type="tel" inputmode="tel" maxlength="30" placeholder="+44 7…"')}</div>
       ${inp('phone2', 'Other phone', 'type="tel" maxlength="30"', 'Optional')}
-      ${inp('social', 'Instagram or other social', 'maxlength="60" placeholder="@handle"', 'Optional if they gave a WhatsApp number')}
+      ${inp('social', 'Instagram or Threads username', 'maxlength="60" placeholder="@handle"', 'Optional if they gave a WhatsApp number')}
       ${isNew ? inp('email', 'Email', 'type="email" maxlength="120"', 'Optional. Lets them sign in later with “Forgot PIN”.') : ''}
       <div id="ce-dupe">${dupeNote()}</div>
       <div class="grid2">${inp('a1', 'Address', 'maxlength="120"', 'For posting. Optional')}${inp('a2', 'Flat or building', 'maxlength="120"', 'Optional')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12" style="text-transform:uppercase"' + (f.aPc && !okPc(f.aPc) ? ' aria-invalid="true"' : ''))}${inp('aPhone', 'Phone for the courier', 'type="tel" maxlength="30"', 'Optional')}${inp('aSafe', 'Safe place', 'maxlength="120"', 'Optional')}</div>
@@ -2458,9 +2461,9 @@
     ${!rows.length ? `<div class="empty"><b>${q ? 'No customers match' : 'No customers yet'}</b>${q ? 'Try a different search, or add them.' : 'People appear here once they sign up or you add them.'}</div>` : `<div class="mem-list">${rows.map(({ c, k, live, spent }) => {
       const wa = (c.phone || '').replace(/[^\d]/g, '');
       return `<article class="mem ${k.ready ? 'has-reward' : ''}">
-        <button class="mem-open" data-act="member-open" data-id="${esc(c.id)}" aria-label="Open ${esc(c.name || c.email || 'member')}">
-          <span class="dr-avatar" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
-          <span class="mem-n"><b>${esc(c.name || c.email || 'Customer')}</b><small>${esc([c.hometown, c.area].filter(Boolean).join(' · ') || c.email || '')}</small></span>
+        <button class="mem-open" data-act="member-open" data-id="${esc(c.id)}" aria-label="Open ${esc(c.name || contactOf(c) || 'customer')}">
+          <span class="dr-avatar" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>
+          <span class="mem-n"><b>${esc(c.name || contactOf(c) || 'Customer')}</b><small class="mem-ph">${esc(contactOf(c) || 'No WhatsApp or Instagram yet')}</small></span>
           <i aria-hidden="true">›</i>
         </button>
         <div class="mem-stats"><span><b>${live.length}</b> orders</span><span><b>${money(spent)}</b> spent</span><span><b>${k.redeemed}</b> rewards used</span></div>
@@ -2483,12 +2486,11 @@
     const paidSum = live.filter((o) => o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status)).reduce((a, o) => a + (+o.total || 0), 0);
     return `<button class="linkish mem-back" data-act="member-back">‹ All customers</button>
     <section class="mem-hero">
-      <span class="dr-avatar big" aria-hidden="true">${esc((c.name || c.email || '?').trim().charAt(0).toUpperCase())}</span>
+      <span class="dr-avatar big" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>
       <div class="mem-id"><h2>${esc(c.name || 'No name yet')}</h2>
-        <span>${esc(c.email || '')}</span>
         <span class="mem-ph">${c.phone ? esc(fmtPhone(c.phone)) : 'No WhatsApp number yet'}</span>
         ${c.phone2 ? `<span class="mem-ph">Other phone: ${esc(fmtPhone(c.phone2))}</span>` : ''}
-        ${c.social ? `<span>${esc(c.social)}</span>` : ''}
+        ${c.social ? `<span>${esc(handleOf(c.social))}</span>` : ''}
         ${addrText(c.address) ? `<span>${esc(addrText(c.address))}</span>` : ''}
         <span>${esc([c.hometown === FAN ? 'New fan (not Indonesian)' : c.hometown, c.area].filter(Boolean).join(' · ') || 'Hometown and area not shared')}</span>
         <small>Joined ${c.joinedAt ? esc(fmtDate(c.joinedAt, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}${c.lastSeen ? ` · last seen ${esc(fmtDate(c.lastSeen))}` : ''}</small>
@@ -2498,7 +2500,7 @@
     <div class="tiles sec">
       <div class="tile"><small>Orders</small><b>${live.length}</b><span>${os.length - live.length} cancelled</span></div>
       <div class="tile"><small>Spent</small><b>${money(spent)}</b><span>${money(paidSum)} paid</span></div>
-      <div class="tile"><small>Avg order</small><b>${money(live.length ? spent / live.length : 0)}</b><span>after deals</span></div>
+      <div class="tile"><small>Avg order</small><b>${money(live.length ? spent / live.length : 0)}</b><span>per order</span></div>
       <div class="tile"><small>Rewards used</small><b>${k.redeemed}</b><span>${k.stamps} stamp${k.stamps === 1 ? '' : 's'} all time</span></div>
     </div>
     <section class="sec dr-joy mem-joy">

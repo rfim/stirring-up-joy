@@ -68,7 +68,7 @@ function busyDb() {
       }
       // A customer's page and the order edit sheet.
       await go(p, '#tabs [data-v=members]');
-      await p.locator('.mem:has-text("Tom") [data-act=member-open]').first().click().catch(() => {}); await p.waitForTimeout(400);
+      await p.locator('[data-act=member-open][aria-label="Open Tom"]').first().click().catch(() => {}); await p.waitForTimeout(400);
       let m = await measure(p); check(`${label} kitchen customer page: no sideways scroll`, m.scroll <= 0 && !m.over.length, JSON.stringify(m));
       await go(p, '#tabs [data-v=orders]');
       await p.locator('[data-act=order-edit]').first().click(); await p.waitForTimeout(400);

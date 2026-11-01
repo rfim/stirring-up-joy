@@ -266,7 +266,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     // Tom (1 stamp) still has the reward stamp to look forward to.
     await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(400);
     if (await p.locator('[data-act=member-back]').count()) { await p.locator('[data-act=member-back]').first().click(); await p.waitForTimeout(300); }
-    await p.locator('.mem:has-text("Tom") [data-act=member-open]').first().click(); await p.waitForTimeout(500);
+    await p.locator('[data-act=member-open][aria-label="Open Tom"]').first().click(); await p.waitForTimeout(500);
     const gift = await p.locator('.dr-stamps .ds').last().evaluate((e) => e.textContent + ' ' + (e.title || '')).catch(() => '(no stamps found)');
     check('Customers: last stamp is the Surprise, not FREE', /surprise/i.test(gift) && !/free/i.test(gift), gift);
     await ctx.close(); }

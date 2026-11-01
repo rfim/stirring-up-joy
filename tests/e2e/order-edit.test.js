@@ -32,7 +32,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   console.log('export:', dl.suggestedFilename(), '|', lines.length - 1, 'orders | header:', lines[0]);
   console.log('Sari row:', lines.find((l) => l.includes('Sari')));
   await p.evaluate(() => document.querySelector('#tabs [data-v=members]')?.click()); await p.waitForTimeout(400);
-  await p.locator('.mem:has-text("Tom") [data-act=member-open]').click(); await p.waitForTimeout(400);
+  await p.locator('[data-act=member-open][aria-label="Open Tom"]').click(); await p.waitForTimeout(400);
   await p.click('[data-act=ce-edit]'); await p.waitForTimeout(300); await p.fill('#ce-phone2', '07700 900555'); await p.click('[data-act=ce-save]'); await p.waitForTimeout(600);
   console.log('other phone saved:', await p.evaluate(() => window.__db.profiles.find((x) => x.id === 'cust-2').phone2), '| shown:', (await p.locator('.mem-id').innerText()).includes('Other phone'));
   console.log('errors', errs); await b.close(); })();
