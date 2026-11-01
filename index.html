@@ -1553,6 +1553,19 @@ label.f.bad input, label.f.bad textarea { border-color: var(--sambal); box-shado
 .k-tbc-codes { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .k-tbc-codes .linkish { font-weight: 800; font-family: var(--mono); font-size: 13px; }
 .order { scroll-margin-top: 90px; }
+
+/* ---------- Kitchen Cook button: a pandan-green wok, so it never looks like the customer's Order bowl ---------- */
+@media (max-width: 899px) {
+  .tabs.admin .tab-cook .fab { background: linear-gradient(150deg, #5fae74, #2c6a40); box-shadow: 0 10px 24px rgba(44, 106, 64, .45), 0 0 0 6px var(--card); }
+  .tabs.admin .tab-cook[aria-selected="true"] .fab { box-shadow: 0 10px 24px rgba(44, 106, 64, .5), 0 0 0 6px var(--card), 0 0 0 9px var(--mint); }
+  .tabs.admin .tab-cook .tl { color: var(--pandan); }
+  .tabs.admin .tab-cook .fab-wok { width: 40px; height: 40px; }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+  .tabs.admin .tab-cook .fab.live::before { border-color: rgba(95, 174, 116, .6); }
+  .tabs.admin .tab-cook .fab.live .fab-wok { animation: wok-toss 2.8s ease-in-out infinite; transform-origin: 50% 70%; }
+  @keyframes wok-toss { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-2px) rotate(-6deg); } 90% { transform: translateY(0) rotate(3deg); } }
+}
 </style>
 </head>
 <body>
