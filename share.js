@@ -7,14 +7,14 @@
   const K = () => window.SUJReel.kit;
   const date = (iso, o = { weekday: 'short', day: 'numeric', month: 'short' }) => { try { return new Date(iso).toLocaleDateString('en-GB', { ...o, timeZone: 'Europe/London' }); } catch { return ''; } };
 
-  // Every card: London sky and skyline, the brand at the top, the link at the bottom.
+  // Every card: London sky and skyline, the brand at the top, our handle at the bottom.
   function frame(ctx, a, { top = '#fde3cf', bottom = '#faf6f1', link }) {
     const k = K();
     ctx.save(); ctx.translate(0, H - 1920); k.backdrop(ctx, 7, { top, bottom, cityAlpha: 0.12, cloud: 0.5 }); ctx.restore();
     k.logoStamp(ctx, a, 116, 118, 58);
     k.text(ctx, 'Stirring Up Joy', 200, 128, { size: 58, font: k.DISPLAY, color: k.C.ink });
     k.text(ctx, 'Indonesian home cooking · London', 202, 172, { size: 30, weight: 800, color: k.C.soft });
-    k.chip(ctx, link, 64, H - 132, { bg: k.C.ink, size: 34 });
+    // The link travels in the share message, not on the picture.
     k.text(ctx, '@StirringUp_Joy', W - 64, H - 82, { size: 32, weight: 800, color: k.C.soft, align: 'right' });
   }
   function plate(ctx, img, cx, cy, r) {
@@ -77,7 +77,6 @@
       k.text(ctx, `${d.stamps} of ${n} stamps.`, 64, 940, { size: 84, font: k.DISPLAY, color: k.C.ink });
       // The reward is a surprise (owner's decision): never "free", never the kitchen's label.
       k.text(ctx, d.left > 0 ? `${d.left} more to a surprise.` : 'Surprise, earned.', 64, 1010, { size: 38, weight: 800, maxW: W - 128 });
-      k.chip(ctx, 'Loyalty, rewarded in sambal.', 64, 1060, { bg: 'rgba(255,255,255,.92)', color: k.C.ink, size: 34 });
     },
     // "Dinner's sorted": what someone just ordered, minus anything private (no code, price or phone).
     order(ctx, a, d) {
