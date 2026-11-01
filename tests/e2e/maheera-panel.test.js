@@ -38,7 +38,7 @@ const fontLinks = (p) => p.evaluate(() => document.querySelectorAll('link[href*=
 // 1. Phone: the panel, with Stir's own name and colour from its settings in Maheera.
 let p = await open("window.__mhp='ok'");
 console.log('kitchen before the Maheera tab: font kit links', await fontLinks(p));
-await p.click('#mhbtn'); await p.waitForTimeout(1200);
+await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(1200);
 console.log('panel shown:', await p.locator('#mh-slot maheera-panel').count(), '| state:', await p.evaluate(() => document.querySelector('maheera-panel').state));
 console.log('called:', JSON.stringify(await p.evaluate(() => window.__mhpCalls)), '| old function called:', await p.evaluate(() => (window.__mhCalls || []).length));
 console.log('header name:', (await shadow(p, '.name, .title, h2')).slice(0, 1).join(''), '| tabs:', (await shadow(p, '[role=tab]')).join(' | '));
@@ -52,7 +52,7 @@ console.log('font kit links after the Maheera tab opens:', await fontLinks(p), '
 await p.waitForTimeout(1200);
 await p.screenshot({ path: OUT + '/maheera-panel-390.png', fullPage: true });
 // A redraw of the kitchen keeps the same panel (no reload); leaving and coming back within 5 minutes doesn't ask again.
-await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(300); await p.click('#mhbtn'); await p.waitForTimeout(400);
+await p.click('#tabs [data-v=recap]'); await p.waitForTimeout(300); await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(400);
 console.log('font kit links after leaving and coming back:', await fontLinks(p));
 console.log('calls after coming back:', await p.evaluate(() => window.__mhpCalls.length), '| still ready:', await p.evaluate(() => document.querySelector('maheera-panel')?.state));
 // 2. Log out of the kitchen: the panel and its data go.
@@ -61,23 +61,23 @@ console.log('after log out: view', await p.evaluate(() => document.body.dataset.
 
 // 3. The function says no (not an admin): the panel's own "no access" state.
 p = await open('window.__mhp=403');
-await p.click('#mhbtn'); await p.waitForTimeout(900);
+await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(900);
 console.log('403: state', await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| message:', (await shadow(p, '[role=alert], .error h3, .error b')).slice(0, 1).join(''));
 
 // 4. Shared function not deployed yet (404): the older Maheera view, read through `maheera`.
 p = await open('');
-await p.click('#mhbtn'); await p.waitForTimeout(900);
+await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(900);
 console.log('404 fallback: panels', await p.locator('maheera-panel').count(), '| old sections', await p.locator('.mh-sec').count(), '| old function called:', await p.evaluate(() => (window.__mhCalls || []).length));
 
 // 5. Locked while the panel is still loading: the late reply is dropped.
 p = await open("window.__mhp='ok';window.__mhDelay=2500");
-await p.click('#mhbtn'); await p.waitForTimeout(200);
+await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(200);
 await p.click('[data-act=klock]'); await p.waitForTimeout(2800);
 console.log('late reply after lock: view', await p.evaluate(() => document.body.dataset.view), '| panels:', await p.locator('maheera-panel').count());
 
 // 6. Reduced motion: the panel's v3 motion (rising sections, drawn charts, sliding tab pill) stays still.
 p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], reducedMotion: 'reduce' });
-await p.click('#mhbtn');
+await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]'));
 let moving = 0; // the most animations running at once while it arrives (about 28 without reduced motion)
 for (let i = 0; i < 8; i++) { await p.waitForTimeout(150); moving = Math.max(moving, await p.evaluate(() => document.querySelector('maheera-panel')?.shadowRoot?.getAnimations().filter((a) => a.playState === 'running').length || 0)); }
 console.log('reduced motion: state', await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| most animations running in the panel:', moving);
@@ -85,10 +85,10 @@ console.log('reduced motion: state', await p.evaluate(() => document.querySelect
 // 7. Desktop, light and dark.
 for (const scheme of ['light', 'dark']) {
   p = await open("window.__mhp='ok'", { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: scheme });
-  await p.click('#mhbtn'); await p.waitForTimeout(2400);
+  await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(2400);
   console.log(`desktop ${scheme}: state`, await p.evaluate(() => document.querySelector('maheera-panel')?.state), '| sideways scroll', await wide(p));
   await p.screenshot({ path: OUT + `/maheera-panel-1440-${scheme}.png`, fullPage: true });
 }
-p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], colorScheme: 'dark' }); await p.click('#mhbtn'); await p.waitForTimeout(2400);
+p = await open("window.__mhp='ok'", { ...devices['iPhone 13'], colorScheme: 'dark' }); await p.click('#mhbtn').then(() => p.click('[data-act=ktab-sub][data-v=maheera]')); await p.waitForTimeout(2400);
 await p.screenshot({ path: OUT + '/maheera-panel-390-dark.png', fullPage: true });
 console.log('errors', errs); await b.close(); })();

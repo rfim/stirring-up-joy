@@ -88,7 +88,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     check('Maheera button: has an accessible name', /maheera/i.test(mbInfo.label), mbInfo.label);
     check('Maheera button: top right, inside the screen', mbInfo.left >= 0 && mbInfo.right <= mbInfo.w && mbInfo.left > mbInfo.w / 2 && mbInfo.top < 200, JSON.stringify(mbInfo));
     await mb.click(); await p.waitForTimeout(600);
-    check('Maheera button opens Maheera', (await p.locator('[data-act=ktab-sub][data-v=maheera][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true');
+    check('Maheera button opens Insights first', (await p.locator('[data-act=ktab-sub][data-v=insights][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true');
     await p.click('.mh-seg [data-act=ktab-sub][data-v=insights]'); await p.waitForTimeout(600);
     const ins = (await p.locator('#main').innerText()).replace(/\s+/g, ' ');
     check('Insights switch shows Insights, button still lit', (await p.locator('.mh-seg [data-v=insights][aria-selected=true]').count()) === 1 && (await mb.getAttribute('aria-pressed')) === 'true' && ins.length > 80, ins.slice(0, 120));
