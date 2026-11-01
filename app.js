@@ -31,7 +31,7 @@
     sb: null, noConfig: false, authUser: null, uid: null, admin: false,
     config: null, configLoaded: false, summary: {}, profile: null, me: null, meLoaded: false, customers: [], custLoaded: false,
     view: 'customer', tab: 'home', ktab: 'cook', kStatus: '', batchFilter: 'current', pin: null, mh: null,
-    cart: {}, form: { pSize: 'tbc', cDisc: '', cDiscWhy: '', aNote: '', name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
+    cart: {}, form: { pSize: 'tbc', aNote: '', name: '', phone: '', pickup: '', note: '', useReward: false, email: '', forWho: 'customer', cName: '', cPhone: '', cEmail: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', cSocial: '', cNote: '', ship: 'pickup', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }, prefilled: false, linkSent: '',
     busy: false, lastOrder: null, rate: {}, wish: null, draft: null, seg: null, fresh: 0, welcome: -1, drawer: false, paySheet: null, invoice: null, member: null, memQ: '', memSort: 'reward', custEdit: null, kn: null, frozen: {}, authMode: 'signin', linkKind: 'confirm', setPw: false, forcePin: false,
   };
   const $ = (s) => document.querySelector(s);
@@ -504,9 +504,7 @@
     const discount = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), subtotal) : 0;
     // Postage: the price of the box they picked (the database charges the same); 'let us choose' adds it later.
     const post = shipping() === 'post' && qty && boxSize() !== 'tbc' ? Math.max(0, +postage().sizes[boxSize()] || 0) : 0;
-    // A discount the kitchen gives on its own checkout (saved as the order's adjustment, with its reason).
-    const kdisc = forCustomer() ? Math.min(Math.max(0, Math.round((parseFloat(S.form.cDisc) || 0) * 100) / 100), subtotal - discount) : 0;
-    return { qty, subtotal, discount, post, kdisc, total: subtotal - discount - kdisc + post };
+    return { qty, subtotal, discount, post, total: subtotal - discount + post };
   }
   function closesText() {
     const c = cfg();
@@ -1257,7 +1255,6 @@
     const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
     set('cust-match', memberMatch()); set('cust-sugg', suggestList()); set('cust-to', custTo());
     const t = totals(cartLines()), btn = document.querySelector('#checkout [data-act=place]'); if (btn && !S.busy) btn.textContent = placeLabel(t);
-    const kl = document.getElementById('kdisc-line'); if (kl) { kl.hidden = !t.kdisc; kl.innerHTML = `<span>Kitchen discount${S.form.cDiscWhy.trim() ? ` (${esc(S.form.cDiscWhy.trim())})` : ''}</span><span>−${money(t.kdisc)}</span>`; }
     const st = document.getElementById('sum-tot'); if (st) st.textContent = money(t.total);
     const cb = document.querySelector('#cartbar .cb b'); if (cb) cb.textContent = money(t.total);
   }
@@ -1282,11 +1279,7 @@
       <div class="alg-warn"><b>Ask about allergies</b>
         <label class="f" style="margin:0">Allergies <span class="h">Leave empty if none.</span><input type="text" id="f-calg" data-f="cAlg" value="${esc(f.cAlg)}" placeholder="e.g. peanuts, sesame" maxlength="120"></label>
         <label class="check"><input type="checkbox" id="f-calgasked" data-f="cAlgAsked" ${f.cAlgAsked ? 'checked' : ''}><span>I asked them about allergies.</span></label></div>
-      <label class="f">Kitchen note <span class="h">Only the kitchen sees this: courier, “atas nama…”, when they’ll collect</span><input type="text" id="f-cnote" data-f="cNote" value="${esc(f.cNote)}" autocomplete="off" maxlength="500"></label>
-      <div class="grid2 kdisc">
-        <label class="f">Discount (£) <span class="h">Optional. Comes off their total</span><input type="number" id="f-cdisc" data-f="cDisc" value="${esc(f.cDisc)}" min="0" step="0.5" inputmode="decimal" placeholder="0"></label>
-        <label class="f">Reason <span class="h">Shows on their invoice</span><input type="text" id="f-cdiscwhy" data-f="cDiscWhy" value="${esc(f.cDiscWhy)}" maxlength="120" placeholder="e.g. regular, family, sorry for the wait"></label>
-      </div>`;
+      <label class="f">Kitchen note <span class="h">Only the kitchen sees this: courier, “atas nama…”, when they’ll collect</span><input type="text" id="f-cnote" data-f="cNote" value="${esc(f.cNote)}" autocomplete="off" maxlength="500"></label>`;
   }
 
   function addrFields() {
@@ -1461,7 +1454,6 @@
           ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
           ${shipping() === 'post' ? (boxSize() === 'tbc' ? `<div class="post-tbc-line"><span>Postage</span><span>we’ll confirm</span></div>` : `<div><span>Postage (${boxSize()} box)</span><span>${money(t.post)}</span></div>`) : ''}
           <div class="sum-where"><span id="sum-where">${esc(whereText())}</span></div>
-          <div class="deal" id="kdisc-line" ${t.kdisc ? '' : 'hidden'}><span>Kitchen discount${S.form.cDiscWhy.trim() ? ` (${esc(S.form.cDiscWhy.trim())})` : ''}</span><span>−${money(t.kdisc)}</span></div>
           <div class="tot"><span>${postTbcNow() ? 'Total before postage' : 'Total'}</span><span id="sum-tot">${money(t.total)}</span></div>
         </div>
         ${forCustomer() ? custFields() : `<div class="grid2">
@@ -2608,9 +2600,9 @@
     note: 'Not saved yet', saveLabel: 'Save customer', save: () => saveCustomer(), discard: () => { S.custEdit = null; keepForms(true); toast('Changes discarded.'); },
     ask: () => 'You changed this customer’s details but didn’t save them.' });
   // The kitchen's half-typed order for a customer: kept on this device, and asked about before leaving.
-  const KF_KEYS = ['pSize', 'cDisc', 'cDiscWhy', 'cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg', 'cAlgAsked', 'cId', 'ship', 'pickup', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe', 'aNote'];
+  const KF_KEYS = ['pSize', 'cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg', 'cAlgAsked', 'cId', 'ship', 'pickup', 'a1', 'a2', 'aCity', 'aPc', 'aPhone', 'aSafe', 'aNote'];
   const kFormCount = () => ['cName', 'cPhone', 'cEmail', 'cSocial', 'cNote', 'cAlg'].filter((k) => String(S.form[k] || '').trim()).length;
-  function clearKForm() { Object.assign(S.form, { cDisc: '', cDiscWhy: '', aNote: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(true); }
+  function clearKForm() { Object.assign(S.form, { aNote: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' }); keepForms(true); }
   FORMS.push({ id: 'korder', tab: 'order', bar: false, here: () => S.view === 'customer' && S.tab === 'order' && forCustomer(), count: () => (forCustomer() ? kFormCount() : 0),
     note: 'Order not placed yet', saveLabel: 'Place their order', save: () => placeKitchenOrder(cartLines()), discard: () => { clearKForm(); toast('Customer details cleared. The bag’s still there.'); },
     ask: () => `You started an order for ${S.form.cName.trim() || 'a customer'} but haven’t placed it. It stays on this device if you leave.` });
@@ -3275,14 +3267,9 @@
         el.querySelector('[data-k="pick"]').focus();
       });
     }
-    const kt = totals(lines), dRaw = parseFloat(f.cDisc) || 0;
-    if (dRaw < 0) { toast('A discount can’t be negative.'); document.getElementById('f-cdisc')?.focus(); return false; }
-    if (dRaw > kt.subtotal - kt.discount + 0.001) { toast(`That discount is more than the order (${money(kt.subtotal - kt.discount)}).`); document.getElementById('f-cdisc')?.focus(); return false; }
-    if (kt.kdisc && !f.cDiscWhy.trim()) { toast('Add a reason for the discount. It shows on their invoice.'); document.getElementById('f-cdiscwhy')?.focus(); return false; }
     let ok = false;
     await run(async () => {
       const res = must(await S.sb.functions.invoke('kitchen-order', { body: {
-        adjust: kt.kdisc ? -kt.kdisc : 0, adjust_reason: kt.kdisc ? f.cDiscWhy.trim().slice(0, 120) : '',
         post_size: post ? boxSize() : undefined,
         action: 'order', member_id: f.cId || undefined, name, phone, email, pickup_id: post ? 'post' : f.pickup, fulfilment: post ? 'post' : 'pickup', address: post ? addr : undefined, lines: lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })), social: f.cSocial.trim(), kitchen_note: f.cNote.trim(),
         note: [f.cAlg.trim() ? 'ALLERGIES: ' + f.cAlg.trim() : '', f.note.trim()].filter(Boolean).join('\n').slice(0, 600),
@@ -3292,7 +3279,7 @@
       if (res?.result !== 'ok') { toast(res?.message ? res.message.replace(/\.?$/, '.') : 'Couldn’t place it. Nothing was saved; try again.'); return; }
       const o = res.order || {}, who = m?.name || name;
       S.kLast = { id: o.id, code: o.code, cid: res.member.id, name: who, total: o.total, where: o.fulfilment === 'post' ? `Post to ${addr.postcode}` : o.pickup || '', postTbc: o.fulfilment === 'post' && !(+o.post_fee), created: !!res.member.created };
-      S.cart = {}; S.frozen = {}; Object.assign(S.form, { cDisc: '', cDiscWhy: '', aNote: '', note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
+      S.cart = {}; S.frozen = {}; Object.assign(S.form, { aNote: '', note: '', cName: '', cPhone: '', cEmail: '', cSocial: '', cNote: '', cAlg: '', cAlgAsked: false, cReward: false, cId: '', a1: '', a2: '', aCity: '', aPc: '', aPhone: '', aSafe: '' });
       keepForms(true); ok = true;
       await loadAdmin();
       toast(res.warning || `${o.code} in for ${who}.`);
@@ -3534,7 +3521,7 @@
   document.addEventListener('input', (e) => {
     const el = e.target, val = el.type === 'checkbox' ? el.checked : el.value;
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
-    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail', 'cSocial'].includes(el.dataset.f)) paintKOrder(); else if (el.closest('#checkout')) paintCheckout(); if (forCustomer() && KF_KEYS.includes(el.dataset.f)) { if (['aPc', 'cDisc', 'cDiscWhy'].includes(el.dataset.f)) paintKOrder(); keepForms(); paintDirty(); } }
+    if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail', 'cSocial'].includes(el.dataset.f)) paintKOrder(); else if (el.closest('#checkout')) paintCheckout(); if (forCustomer() && KF_KEYS.includes(el.dataset.f)) { if (el.dataset.f === 'aPc') paintKOrder(); keepForms(); paintDirty(); } }
     else if (el.dataset.kn && S.kn) { S.kn.v = val; }
     else if (el.dataset.kq) { S.kQ = val; paintOrderSearch(); }
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; keepForms(); paintDirty(); if (['name', 'phone', 'phone2', 'social', 'email'].includes(el.dataset.ce)) { const d = document.getElementById('ce-dupe'); if (d) d.innerHTML = dupeNote(); } }

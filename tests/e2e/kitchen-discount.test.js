@@ -1,4 +1,4 @@
-// No automatic deal by default; the kitchen can give a discount (with a reason) at its own checkout.
+// No automatic deal by default; discounts are given only in Chef mode (Edit order), not at the Cashier checkout.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
@@ -20,22 +20,9 @@ const base = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   await c.waitForTimeout(300);
   check(!(await c.isVisible('.deal-meter')) && !/off/.test(await c.locator('#checkout .sum').innerText()), 'no deal by default: no meter, nothing off');
 
-  // 2. The kitchen's checkout: discount needs a reason, then it comes off and is saved on the order.
+  // 2. Discounts are Chef-only: the Cashier checkout has no discount field (Edit order -> price adjustment does it).
   const p = await open('http://localhost:8765/?as=admin', ';delete window.__db.menu_config[0].data.deal;');
   await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
-  for (const id of ['siomay', 'batagor']) await p.click(`[data-act=qty][data-id=${id}][data-d="1"]`);
-  await p.fill('#f-cname', 'Ayu'); await p.fill('#f-cphone', '+44 7700 900222'); await p.check('#f-calgasked');
-  await p.fill('#f-cdisc', '3'); await p.waitForTimeout(150);
-  const sum = (await p.locator('#checkout .sum').innerText()).replace(/\s+/g, ' ');
-  check(/Kitchen discount −£3/.test(sum) && /Total £13/.test(sum), `discount shows in the bag as you type (${sum.slice(-50)})`);
-  check(/· £13$/.test((await p.textContent('#checkout [data-act=place]')).trim()) && (await p.textContent('#cartbar .cb b')) === '£13', 'place button and cart pill show the discounted total');
-  const n0 = await p.evaluate(() => window.__db.orders.length);
-  await p.click('[data-act=place]'); await p.waitForTimeout(400);
-  check(await p.evaluate((n) => window.__db.orders.length === n, n0) && await p.evaluate(() => document.activeElement.id) === 'f-cdiscwhy', 'no reason -> not placed, reason field focused');
-  await p.fill('#f-cdiscwhy', 'Regular'); await p.waitForTimeout(100);
-  await p.locator('#checkout').screenshot({ path: `${OUT}/kitchen-discount.png` });
-  await p.click('[data-act=place]'); await p.waitForTimeout(700);
-  const o = await p.evaluate(() => window.__db.orders.at(-1));
-  check(o.adjust === -3 && o.adjust_reason === 'Regular' && o.total === 13, `saved: adjust ${o.adjust}, "${o.adjust_reason}", total ${o.total}`);
-  check(!(await p.isVisible('#f-cdisc')) || (await p.inputValue('#f-cdisc')) === '', 'discount cleared after placing');
+  await p.click('[data-act=qty][data-id=siomay][data-d="1"]'); await p.waitForTimeout(300);
+  check(await p.locator('#f-cname').count() === 1 && await p.locator('#f-cdisc').count() === 0, 'Cashier checkout: no discount field');
   console.log('errors', errs); if (fails) process.exitCode = 1; await b.close(); })();
