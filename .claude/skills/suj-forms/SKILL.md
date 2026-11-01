@@ -26,7 +26,7 @@ People forgot to save the menu because Save sat at the bottom of a long page. Ev
 That one entry gives you:
 - the **save bar** above the tab bar ("N unsaved · note", Discard, Save) whenever `here()` and `count() > 0`;
 - a **dot on the tab** (`tab` is the `data-v` of its tab button);
-- the **"Save your changes?"** prompt (Save / Discard changes / Keep editing) when someone taps another tab, the Customer/Admin switch, Log out or Sign out;
+- the **"Save your changes?"** prompt (Save / Discard changes / Keep editing) when someone taps another tab, the Cashier/Chef switch, Log out or Sign out;
 - a **warning before the page unloads**.
 
 4. **Typing repaints in place.** After updating the draft, call `keepForms()` (or `keepDraft()` for the menu) and `paintDirty()`. Never `render()` on input: it rebuilds the page and loses focus.

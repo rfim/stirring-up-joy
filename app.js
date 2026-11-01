@@ -635,7 +635,7 @@
     mb.hidden = !mOn; if (mOn) { mb.innerHTML = KICONS.maheera; mb.setAttribute('aria-pressed', String(S.ktab === 'maheera' || S.ktab === 'insights')); }
     if (S.noConfig) { el.innerHTML = ''; return; }
     const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Logs out after 30 minutes without a tap. Tap to log out now." aria-label="Log out of the kitchen"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span><span class="kt-out">Log out</span></button>` : '';
-    el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}">Customer</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}">Admin</button></div>` : ''}
+    el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}" title="Take orders at the counter, as customers see it">Cashier</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}" title="The kitchen: orders, cook list, menu">Chef</button></div>` : ''}
       <a class="btn small ghost ig" href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" aria-label="Stirring Up Joy on Instagram"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg><span>Instagram</span></a>
       ${S.authUser ? joyButton() : `<button class="btn small ghost" data-act="tab" data-v="card">Sign in</button>`}`;
   }
@@ -829,8 +829,8 @@
     const blob = el.querySelector('.vs-blob');
     Object.assign(blob.style, { width: `${R * 2}px`, height: `${R * 2}px`, left: `${x - R}px`, top: `${y - R}px` });
     el.querySelector('.vs-mark').innerHTML = to === 'kitchen'
-      ? `<svg viewBox="0 0 48 48" class="vs-bowl" aria-hidden="true"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="#ef6a43"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg><b>Dapur</b><small>The kitchen</small>`
-      : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Back to the shop</small>`;
+      ? `<svg viewBox="0 0 48 48" class="vs-bowl" aria-hidden="true"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="#ef6a43"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg><b>Dapur</b><small>Chef’s kitchen</small>`
+      : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Cashier · take orders</small>`;
     el.className = `to-${to}`; el.hidden = false;
     void el.offsetWidth; el.classList.add('go');
     // If the swap throws, still clear the splash: it holds taps while it shows.
