@@ -65,6 +65,8 @@
       let out;
       if (op === 'insert') {
         let row = { ...payload };
+        // window.__orderFail: a database refusal to return instead (e.g. 'Pre-order is closed'), or 'lost' = the order goes in but the reply never arrives.
+        if (table === 'orders' && window.__orderFail && window.__orderFail !== 'lost') return { data: null, error: { message: window.__orderFail } };
         if (table === 'orders') { const cfg = db.menu_config[0].data; const lines = row.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id); return { id: m.id, name: m.name, price: l.frozen && m.freeze !== false && m.frozenPrice != null && m.frozenPrice !== '' ? +m.frozenPrice : m.price, qty: l.qty }; }); const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); const n = lines.reduce((a, l) => a + l.qty, 0); const post = row.fulfilment === 'post', pc = { enabled: true, ...(cfg.postage || {}), sizes: { normal: 3, medium: 5, large: 8, ...((cfg.postage || {}).sizes || {}) } }, disc = Math.min(Math.floor(n / 3) * 1, sub);
           if (post && (!row.address || !row.address.line1 || !row.address.city || !row.address.postcode)) return { data: null, error: { message: 'Add the postage address' } };
           const fee = 0;   // postage starts 'tbc': the kitchen sets it with set_postage
@@ -73,6 +75,7 @@
         if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: {}, ...row };
         if (table === 'ratings') row = { user_id: UID, created_at: new Date().toISOString(), ...row }; // the real table defaults user_id to auth.uid()
         db[table].push(row); out = [row];
+        if (table === 'orders' && window.__orderFail === 'lost') { window.__orderFail = ''; return { data: null, error: { message: 'TypeError: Failed to fetch' } }; }
       } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => { const before = JSON.parse(JSON.stringify(r)); Object.assign(r, payload); if (table === 'orders') unpack(r, before); }); }
       else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }
       else out = rows().filter((r) => filters.every((f) => f(r)));

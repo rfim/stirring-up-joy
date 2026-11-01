@@ -1461,6 +1461,25 @@ input:disabled { opacity: .5; }
 #vsplash.go .steam.s2 { animation-delay: .2s; } #vsplash.go .steam.s3 { animation-delay: .4s; }
 #vsplash.out { opacity: 0; transition: opacity .3s ease-out; }
 #vsplash.out .vs-mark { transform: translateY(-8px) scale(1.02); transition: transform .3s ease-out; }
+/* ---------- Customer ordering flow (ux/customer-order) ---------- */
+/* Fresh/Frozen sits on its own row under the dish, so adding a dish never moves its + button. */
+.dish > .frz-pick { grid-column: 2 / -1; margin-top: -4px; }
+.dish > .step { grid-column: 3; grid-row: 1; }
+@media (min-width: 900px) {
+  .menu-col .dish > .frz-pick { grid-column: 1; margin: 10px 16px 0; }
+  .menu-col .dish > .step { grid-column: 1; grid-row: auto; }
+}
+/* What to fix, next to the field */
+.ferr { display: block; color: var(--sambal); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.ferr[hidden] { display: none; }
+label.f.bad input, label.f.bad textarea { border-color: var(--sambal); box-shadow: 0 0 0 1px var(--sambal); }
+.sum .ferr { margin-top: 2px; }
+.so-tag { display: inline-flex; padding: 1px 8px; border-radius: 999px; background: var(--sambal); color: var(--card); font-size: 12px; font-weight: 700; }
+.sum .sum-where { color: var(--muted); font-size: 13px; justify-content: flex-start; }
+.place-why { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.place-why:empty { display: none; }
+.order-err { display: grid; gap: 4px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid var(--sambal); background: color-mix(in srgb, var(--sambal) 8%, var(--card)); font-size: 14px; }
+.order-err b { color: var(--sambal); }
 </style>
 </head>
 <body>
