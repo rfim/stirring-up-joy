@@ -17,7 +17,7 @@
     db.ratings.push({ order_id: db.orders[2].id, user_id: 'cust-2', stars: 5, dishes: { cilok: 5 }, comment: 'Tastes like Bandung!', created_at: new Date().toISOString() });
   }
   if (params.get('orders')) {
-    const mk2 = (st, lines) => ({ id: 'o' + Math.random().toString(36).slice(2), user_id: 'cust-1', code: 'SUJ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), batch: 'b-2026-11-a', batch_title: 'Street food, sambal & martabak manis', lines, subtotal: 18, discount: 0, total: 18, pickup_id: 'ucl', pickup: 'UCL · Thu 5 Nov, 3–4 pm', name: 'Sari', note: '', use_reward: false, status: st, created_at: new Date().toISOString() });
+    const mk2 = (st, lines) => ({ id: 'o-sari-' + db.orders.length, user_id: 'cust-1', code: 'SUJ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), batch: 'b-2026-11-a', batch_title: 'Street food, sambal & martabak manis', lines, subtotal: 18, discount: 0, total: 18, pickup_id: 'ucl', pickup: 'UCL · Thu 5 Nov, 3–4 pm', name: 'Sari', note: '', use_reward: false, status: st, created_at: new Date().toISOString() });
     db.orders.push(mk2('confirmed', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }, { id: 'pempek', name: 'Pempek', price: 10, qty: 1 }]));
     db.orders.push(mk2('ready', [{ id: 'batagor', name: 'Batagor', price: 8, qty: 2 }]));
     db.orders.push(mk2('new', [{ id: 'siomay', name: 'Siomay', price: 8, qty: 1 }, { id: 'cilok', name: 'Cilok', price: 7.5, qty: 2 }]));
@@ -25,6 +25,10 @@
     if (params.get('alg')) db.orders[db.orders.length - 1].note = 'ALLERGIES: Peanuts\nExtra sambal';
     db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
     db.orders.push(mk2('collected', [{ id: 'cireng-ayam', name: 'Cireng Ayam', price: 8.5, qty: 1 }]));
+    // &stamps=N: N more collected orders, so the Joy Card fills up (6 stamps = the surprise).
+    // &rated=1: Sari already rated her first collected order (4 stars), as if saved before this visit.
+    if (params.get('rated')) db.ratings.push({ order_id: db.orders.find((o) => o.user_id === 'cust-1' && o.status === 'collected').id, user_id: 'cust-1', stars: 4, dishes: {}, comment: 'Proper good.', created_at: new Date().toISOString() });
+    for (let i = 0; i < (+params.get('stamps') || 0); i++) db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
     if (params.get('myreward')) for (let i = 0; i < 4; i++) db.orders.push(mk2('collected', [{ id: 'cilok', name: 'Cilok', price: 7.5, qty: 1 }]));
   }
   // Failing network, the way supabase-js reports it. window.__net: 'offline' | 'slow' | 'session' | 'server' (unset = fine).
@@ -74,8 +78,11 @@
           row = { ...row, id: 'o' + Date.now(), user_id: UID, lines: lines.map((l, i) => { const m = cfg.menu.find((x) => x.id === l.id), fr = !!row.lines[i].frozen && m.freeze !== false; return { ...l, frozen: fr, prep: fr ? 'Frozen' : m.prep || 'Fresh' }; }), subtotal: sub, discount: disc, post_fee: fee, post_size: post ? 'tbc' : 'normal', kitchen_note: '', total: sub - disc + fee, fulfilment: post ? 'post' : 'pickup', address: post ? row.address : null, pickup_id: post ? 'post' : row.pickup_id, code: 'SUJ-TEST' + db.orders.length, batch: cfg.batchId, batch_title: cfg.title, pickup: post ? 'Post · ' + row.address.postcode : p.label + ' · ' + p.when, status: 'new', created_at: new Date().toISOString() }; }
         if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: {}, ...row };
         if (table === 'ratings') row = { user_id: UID, created_at: new Date().toISOString(), ...row }; // the real table defaults user_id to auth.uid()
+        if (table === 'ratings' && db.ratings.some((r) => r.order_id === row.order_id)) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "ratings_pkey"' } }; // order_id is the primary key
+        if (table === 'ratings' && window.__slowRate) return new Promise((ok) => setTimeout(() => { db.ratings.push(row); ok({ data: [row], error: null }); }, window.__slowRate));
         db[table].push(row); out = [row];
         if (table === 'orders' && window.__orderFail === 'lost') { window.__orderFail = ''; return { data: null, error: { message: 'TypeError: Failed to fetch' } }; }
+      } else if (op === 'update' && table === 'ratings' && window.__noRateEdit) { return { data: null, error: { code: '42501', message: 'permission denied for table ratings' } }; // before "change own rating" is applied
       } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => { const before = JSON.parse(JSON.stringify(r)); Object.assign(r, payload); if (table === 'orders') unpack(r, before); }); }
       else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }
       else out = rows().filter((r) => filters.every((f) => f(r)));

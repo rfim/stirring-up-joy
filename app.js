@@ -279,7 +279,7 @@
       const kk = card(who || S.me), n = need(), link = shareLink('order', 'joy');
       const joined = who ? who.joinedAt : S.authUser?.created_at;
       const since = joined ? fmtDate(joined, { month: 'short', year: 'numeric' }) : '';
-      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), name: firstName(who ? who.name : S.me?.name || S.form.name), since, stamps: kk.onCard, need: n, left: n - kk.onCard, reward: c.reward?.label || 'a free portion' },
+      return { link, data: { link: PUBLIC_URL.replace(/^https?:\/\//, '').replace(/\/$/, ''), name: firstName(who ? who.name : S.me?.name || S.form.name), since, stamps: kk.onCard, need: n, left: n - kk.onCard },
         text: `I’m ${kk.onCard} stamp${kk.onCard === 1 ? '' : 's'} into my Stirring Up Joy Joy Card. Home-cooked Indonesian food in London, and the loyalty is rewarded in sambal. Order with me: ${link}` };
     }
     const o = findOrder(id); if (!o) return null;
@@ -465,6 +465,9 @@
     if (!force && (f.a1 || f.aCity || f.aPc)) return;
     Object.assign(f, { a1: a.line1 || '', a2: a.line2 || '', aCity: a.city || '', aPc: a.postcode || '', aPhone: a.phone || '', aSafe: a.safe || '' });
   }
+  // Joy Card: the reward is a surprise. Customers see "🎁 Surprise", never "free" or the kitchen's label.
+  const giftStamp = (cls, n) => `<div class="${cls} gift" role="img" aria-label="Stamp ${n}: a surprise"><span aria-hidden="true">🎁</span><small aria-hidden="true">Surprise</small></div>`;
+  const stampsLeft = (k, n) => `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''}`;
   function card(c) {
     const stamps = stampsOf(c), redeemed = +(c?.redeemed) || 0, n = need();
     const progress = Math.max(0, stamps - redeemed * n);
@@ -566,7 +569,11 @@
     S.prevStatus = nowStatus;
     const seenKey = 'suj.stamps.' + S.uid, now = card(S.me).stamps, seen = store.get(seenKey);
     if (seen === null || seen === '' || now < +seen) store.set(seenKey, String(now));
-    else if (now > +seen) { S.fresh = now - +seen; if (S.tab !== 'card') toast(`New Joy Card stamp! Open your card to see it.`); }
+    else if (now > +seen && now - +seen !== S.fresh) {
+      // New stamps since this person last looked: tell them once, and let the card play the moment once.
+      S.fresh = now - +seen; S.freshShown = false;
+      if (S.tab !== 'card') toast(card(S.me).ready ? 'Your Joy Card is full. 🎁 Surprise! Open your card.' : 'New Joy Card stamp. Open your card to see it.');
+    }
     if (!S.busy && S.view === 'customer') { const made = settlePending(); if (made) { S.lastOrder = made; toast(`Your order ${made.code} went through. No need to place it again.`); } }
     if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; fillAddr(S.me.address); }
   }
@@ -647,7 +654,7 @@
     const k = card(S.me), n = need();
     const orders = ordersOf(S.me), active = orders.filter((o) => OPEN_STATUSES.includes(o.status));
     const name = S.me?.name || S.authUser.user_metadata?.name || '';
-    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? `<span class="ds gift" title="Surprise">🎁</span>` : `<span class="ds"></span>`).join('');
+    const stamps = Array.from({ length: n }, (_, i) => i < k.onCard ? `<span class="ds on">${mascot('cheer', 26)}</span>` : i === n - 1 ? giftStamp('ds', n) : `<span class="ds"></span>`).join('');
     el.innerHTML = `<div class="dr-scrim" data-act="drawer-close"></div>
     <aside class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title">
       <div class="dr-head">
@@ -659,7 +666,8 @@
         <div class="dr-joy-t"><i>Joy Card</i><span>${k.onCard} of ${n}</span></div>
         <button class="dr-share" data-act="share" data-k="joy">Share my Joy Card</button>
         <div class="dr-stamps" style="--n:${n}">${stamps}</div>
-        <small>${k.ready ? 'Surprise! 🎁 Your reward is ready.' : `${n - k.onCard} more stamp${n - k.onCard > 1 ? 's' : ''} to ${esc(cfg().reward?.label || 'a surprise')}`}</small>
+        <small class="dr-next">${k.ready ? '<b>🎁 Surprise!</b> Your card is full. Use it on your next pre-order.' : `${stampsLeft(k, n)} to a 🎁 surprise. Every collected pre-order earns one.`}</small>
+        ${k.ready && isOpen() && !ordersOf(S.me).some((o) => o.useReward && OPEN_STATUSES.includes(o.status)) ? '<button class="btn small dr-use" data-act="tab" data-v="order" data-reward="1">Use it on my next order</button>' : ''}
       </section>
       <section class="dr-sec">
         <div class="dr-h"><b>My orders</b><button class="linkish" data-act="tab" data-v="mine">See all</button></div>
@@ -712,7 +720,7 @@
     const slides = [
       ['happy', 'Halo! I’m Joy.', `We cook Indonesian home food in London, in small batches. Pre-order before the batch closes and we’ll cook it fresh. No freezer, no fuss.`],
       ['wow', 'Pick up on your way', `Collect your bag at ${picks || 'one of our pick-up points'}.${+d.off && +d.minItems ? ` ${dealText()}.` : ''}`],
-      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you ${esc(c.reward?.label || 'a surprise')}.`],
+      ['cheer', 'Collect Joy Card stamps', `Every order you collect earns a stamp. ${n} stamps get you a 🎁 surprise. We won’t say what; that’s rather the point.`],
     ];
     const i = Math.min(S.welcome, slides.length - 1), [mood, title, body] = slides[i], last = i === slides.length - 1;
     el.innerHTML = `<div class="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
@@ -1615,14 +1623,17 @@
     const n = need();
     if (!S.authUser) return `
     <section class="joy" aria-label="Joy Card">
-      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get ${esc(cfg().reward?.label || 'a surprise')}</div></div><div class="no">STIRRING UP JOY</div></div>
-      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}</div>
+      <div class="t"><div><h3>Joy Card</h3><div class="who">Collect ${n} stamps, get a 🎁 surprise</div></div><div class="no">STIRRING UP JOY</div></div>
+      <div class="stamps" style="--n:${Math.min(n, 8)}">${Array.from({ length: n }, (_, i) => i === n - 1 ? giftStamp('stamp', n) : `<div class="stamp">${i + 1}</div>`).join('')}</div>
     </section>
     <section class="sec">${signIn('Sign in to see your Joy Card')}</section>`;
     if (!S.meLoaded) return skeleton();
     const c = card(S.me);
     const no = 'JOY-' + S.uid.replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase();
     const orders = ordersOf(S.me);
+    // The stamp moment plays once: on the first draw after new stamps arrive, never on later redraws or a reload.
+    const pop = S.fresh && !S.freshShown ? S.fresh : 0;
+    if (pop) { S.freshShown = true; store.set('suj.stamps.' + S.uid, String(c.stamps)); }
     return `
     <section class="joy" aria-label="Joy Card">
       <div class="t">
@@ -1630,12 +1641,12 @@
         <div class="no">STIRRING UP JOY<br>${esc(no)}</div>
       </div>
       <div class="stamps" style="--n:${Math.min(n, 8)}">
-        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${i >= c.onCard - S.fresh ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? `<div class="stamp gift"><span>🎁</span><small>Surprise</small></div>` : `<div class="stamp">${i + 1}</div>`).join('')}
+        ${Array.from({ length: n }, (_, i) => i < c.onCard ? `<div class="stamp on ${pop && i >= c.onCard - pop ? 'fresh' : ''}" title="Stamp ${i + 1}">${mascot('cheer')}</div>` : i === n - 1 ? giftStamp('stamp', n) : `<div class="stamp">${i + 1}</div>`).join('')}
       </div>
-      <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} reward${c.redeemed === 1 ? '' : 's'} used</span></div>
-      ${c.ready ? `<div class="ready">Surprise! 🎁 Your reward is ready. Tick “Use my Joy Card reward” on your next pre-order.</div>` : ''}
+      <div class="foot"><span>${c.onCard} of ${n} stamps</span><span>${c.stamps} order${c.stamps === 1 ? '' : 's'} collected · ${c.redeemed} surprise${c.redeemed === 1 ? '' : 's'} used</span></div>
+      ${c.ready ? `<div class="ready ${pop ? 'unlock' : ''}"><b>🎁 Surprise!</b> Your card is full. It’s yours on your next pre-order.</div>` : ''}
     </section>
-    <section class="sec">${S.fresh && !c.ready ? buddy('cheer', `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>! ${n - c.onCard} more to ${esc(cfg().reward?.label || 'a surprise')}.`) : c.ready ? buddy('cheer', `Surprise! Something from the kitchen is waiting for you. Tick <b>Use my Joy Card reward</b> on your next pre-order.`) : buddy(c.onCard ? 'happy' : 'wow', `<b>${n - c.onCard} more stamp${n - c.onCard > 1 ? 's' : ''}</b> to ${esc(cfg().reward?.label || 'a surprise')}.`)}</section>
+    <section class="sec joy-next">${joyNext(c, n, orders)}</section>
     <section class="sec" id="orders">
       <div class="sec-h"><h3>My orders</h3>${orders.length ? `<small>${orders.length} in total</small>` : ''}</div>
       ${myOrders()}
@@ -1643,12 +1654,32 @@
     <details class="sec panel how">
       <summary>How the Joy Card works</summary>
       <div>One collected pre-order, one stamp. It appears once we’ve handed your bag over.</div>
-      <div>${n} stamps = ${c.ready ? 'a surprise 🎁' : esc(cfg().reward?.label || 'a surprise')}.</div>
-      <div>Rate your food after pick-up. Be honest; we can take it (just about).</div>
+      <div>${n} stamps = a 🎁 surprise. We won’t say what; that’s rather the point.</div>
+      <div>When your card is full, tick <b>Use my Joy Card reward</b> at checkout. We sort it out at pick-up, then your card starts again.</div>
+      <div>Rate your food after pick-up. Be honest; we can take it (just about). You can change your rating later.</div>
     </details>
     ${accountPanel()}`;
   }
 
+  // The obvious next step under the card: how many to go, what earns a stamp, and what to tap.
+  function joyNext(c, n, orders) {
+    const waiting = orders.filter((o) => OPEN_STATUSES.includes(o.status)), ready = waiting.filter((o) => o.status === 'ready').length;
+    const asked = waiting.find((o) => o.useReward);
+    const got = S.fresh ? `You earned <b>${S.fresh === 1 ? 'a new stamp' : S.fresh + ' new stamps'}</b>. ` : '';
+    if (c.ready) {
+      if (asked) return buddy('cheer', `${got}<b>🎁 Surprise</b> asked for on <b>${esc(asked.code)}</b>. We sort it out when you pick up.`);
+      return buddy('cheer', `${got}<b>🎁 Surprise!</b> Your Joy Card is full. Tick <b>Use my Joy Card reward</b> when you check out your next pre-order.${isOpen() ? '' : ' Next batch, then. It keeps.'}`)
+        + (isOpen() ? `<div class="joy-cta"><button class="btn" data-act="tab" data-v="order" data-reward="1">Use it on my next order</button></div>` : '');
+    }
+    const left = `<b>${stampsLeft(c, n)}</b> to your 🎁 surprise.`;
+    const how = ready ? ` Your order${ready > 1 ? 's are' : ' is'} ready: collect ${ready > 1 ? 'them' : 'it'} and the stamp${ready > 1 ? 's' : ''} land${ready > 1 ? '' : 's'} here.`
+      : waiting.length ? ` ${waiting.length} order${waiting.length > 1 ? 's' : ''} on the way: each one earns a stamp when you collect it.`
+      : ' Every pre-order you collect earns one.';
+    if (!c.stamps && !orders.length) return buddy('wow', `Your card’s empty. Very minimalist. Every pre-order you collect earns a stamp; ${n} get you a 🎁 surprise.`)
+      + (isOpen() ? `<div class="joy-cta"><button class="btn" data-act="tab" data-v="order">Order this batch</button></div>` : '');
+    return buddy(got ? 'cheer' : c.onCard ? 'happy' : 'wow', got + left + how)
+      + (isOpen() && !waiting.length ? `<div class="joy-cta"><button class="btn ghost" data-act="tab" data-v="order">Order this batch</button></div>` : '');
+  }
   function myOrders() {
     if (!S.authUser) return signIn('Sign in to see your orders');
     if (!S.meLoaded) return skeleton();
@@ -1669,28 +1700,41 @@
         <div class="h"><span class="code">${esc(o.code)}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
         ${timeline(o)}
         <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}`).join(' · ')}</div>
-        <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}${o.useReward ? ' · Joy reward requested' : ''}</dd></div></dl>
+        <dl class="ometa"><div><dt>Pick-up</dt><dd>${esc(o.pickup)}</dd></div><div><dt>Total</dt><dd>${money(o.total)}${o.useReward ? ' · 🎁 Surprise requested' : ''}</dd></div></dl>
         ${payPanel(o)}
         ${o.status === 'new' ? `<div><button class="btn small ghost" data-act="cancel" data-id="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button></div>` : ''}
         ${o.status !== 'cancelled' ? `<div><button class="btn small ghost" data-act="invoice-open" data-o="${esc(o.id)}">Invoice</button></div>` : ''}
         ${o.status === 'collected' || o.status === 'cancelled' ? `<div><button class="btn small" data-act="reorder" data-id="${esc(o.id)}">Order this again</button></div>` : ''}
-        ${o.status === 'collected' && r ? `<div class="hint">You rated this <span class="stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</div>${(r.stars || 0) >= 4 ? `<div><button class="btn small ghost" data-act="share" data-k="review" data-id="${esc(o.id)}">Share your review</button></div>` : ''}` : ''}
+        ${o.status === 'collected' && r && !draft?.edit ? `<div class="rated"><span class="rated-ok">✓ Rating saved</span><span class="hint">You rated this <span class="stars" aria-label="${r.stars || 0} stars">${'★'.repeat(r.stars || 0)}</span>${r.comment ? ` · “${esc(r.comment)}”` : ''}</span></div>
+          <div class="row"><button class="btn small ghost" data-act="rate-edit" data-id="${esc(o.id)}">Change rating</button>${(r.stars || 0) >= 4 ? `<button class="btn small ghost" data-act="share" data-k="review" data-id="${esc(o.id)}">Share your review</button>` : ''}</div>` : ''}
         ${['new', 'confirmed', 'ready'].includes(o.status) ? `<div><button class="btn small ghost" data-act="share" data-k="order" data-id="${esc(o.id)}">Tell a friend</button></div>` : ''}
-        ${o.status === 'collected' && !r ? rateForm(o, draft) : ''}
+        ${o.status === 'collected' && (!r || draft?.edit) ? rateForm(o, draft, r) : ''}
       </article>`;
     }).join('')}</div>`;
   }
   function stars(name, val, id) {
     return `<span class="rate" role="radiogroup" aria-label="${esc(name)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${val === n}" aria-label="${n} star${n > 1 ? 's' : ''}" class="${val >= n ? 'on' : ''}" data-act="star" data-o="${esc(id.o)}" data-k="${esc(id.k)}" data-n="${n}">★</button>`).join('')}</span>`;
   }
-  function rateForm(o, d) {
+  // Star taps repaint in place: the stars of that row, the Send button and the save bar.
+  function paintRate(oid) {
+    const d = S.rate[oid]; if (!d) return;
+    document.querySelectorAll(`#main [data-act="star"][data-o="${CSS.escape(oid)}"]`).forEach((el) => {
+      const v = el.dataset.k === '_' ? d.stars : d.dishes[el.dataset.k] || 0, n = +el.dataset.n;
+      el.classList.toggle('on', v >= n); el.setAttribute('aria-checked', String(v === n));
+    });
+    const send = document.querySelector(`#main [data-act="rate"][data-id="${CSS.escape(oid)}"]`);
+    if (send) send.disabled = S.busy || !d.stars || (d.edit && !rateChanged(oid, d));
+    paintDirty();
+  }
+  function rateForm(o, d, saved) {
     d = d || { stars: 0, dishes: {}, comment: '' };
-    return `<div class="panel" style="display:grid;gap:10px;background:var(--paper)">
-      <b>Go on, then: how was it?</b>
+    const canSend = d.stars && (!saved || rateChanged(o.id, d));
+    return `<div class="panel rate-form" style="display:grid;gap:10px;background:var(--paper)">
+      <b>${saved ? 'Change your rating' : 'Go on, then: how was it?'}</b>
       <div class="row" style="justify-content:space-between"><span>Overall</span>${stars('Overall', d.stars, { o: o.id, k: '_' })}</div>
       ${(o.lines || []).map((l) => `<div class="row" style="justify-content:space-between"><span>${esc(l.name)}</span>${stars(l.name, d.dishes[l.id] || 0, { o: o.id, k: l.id })}</div>`).join('')}
       <label class="f">Anything we should cook next, or do better?<textarea id="rc-${esc(o.id)}" data-rc="${esc(o.id)}" maxlength="1000">${esc(d.comment)}</textarea></label>
-      <div><button class="btn small" data-act="rate" data-id="${esc(o.id)}" ${!d.stars || S.busy ? 'disabled' : ''}>Send rating</button></div>
+      <div class="row"><button class="btn small" data-act="rate" data-id="${esc(o.id)}" ${!canSend || S.busy ? 'disabled' : ''}>${saved ? 'Save changes' : 'Send rating'}</button>${saved ? `<button class="btn small ghost" data-act="rate-cancel" data-id="${esc(o.id)}">Keep my old rating</button>` : ''}</div>
     </div>`;
   }
 
@@ -1709,8 +1753,8 @@
     const picked = Object.values(w.wishes).filter(Boolean).length;
     return hero + `
     <section class="sec">
-      <div class="sec-h"><h3>Dishes</h3><small>${picked}/5 picked</small></div>
-      <div class="wishes">${list.map((d) => `<button class="wish" data-act="wish" data-v="${esc(d)}" aria-pressed="${!!w.wishes[d]}">${esc(d)}</button>`).join('')}</div>
+      <div class="sec-h"><h3>Dishes</h3><small id="w-count">${picked}/5 picked</small></div>
+      ${list.length ? `<div class="wishes">${list.map((d) => `<button class="wish" data-act="wish" data-v="${esc(d)}" aria-pressed="${!!w.wishes[d]}">${esc(d)}</button>`).join('')}</div>` : '<div class="empty"><b>Nothing on the ballot yet</b>The kitchen’s still arguing about it. Tell us yours under Something else.</div>'}
     </section>
     <section class="sec panel" style="display:grid;gap:12px">
       <label class="f">Something else? <span class="h">e.g. Soto Banjar, Coto Makassar</span><input type="text" id="w-other" data-w="other" value="${esc(w.other)}" maxlength="200"></label>
@@ -1718,7 +1762,7 @@
         <label class="f">Your connection to Indonesian food<select id="w-home" data-w="hometown"><option value="">Choose…</option>${PROVINCES.map((p) => `<option ${w.hometown === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
         <label class="f">Which bit of London are you in?<select id="w-area" data-w="area"><option value="">Choose…</option>${AREAS.map((p) => `<option ${w.area === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
       </div>
-      <div class="row" style="justify-content:space-between"><span class="hint">Only our kitchen sees your answers. We’re discreet like that.</span><button class="btn" data-act="save-wish" ${S.busy ? 'disabled' : ''}>Save my picks</button></div>
+      <div class="row" style="justify-content:space-between"><span class="hint">Only our kitchen sees your answers. We’re discreet like that.</span><span class="row"><span id="w-state" class="w-state" role="status">${wishState()}</span><button class="btn" data-act="save-wish" ${S.busy || !wishDiff() ? 'disabled' : ''}>Save my picks</button></span></div>
     </section>`;
   }
 
@@ -2421,7 +2465,17 @@
     return a.filter((x) => !b.includes(x)).length + b.filter((x) => !a.includes(x)).length
       + (String(w.other || '').trim() !== String(me?.wishOther || '').trim()) + ((w.hometown || '') !== (me?.hometown || '')) + ((w.area || '') !== (me?.area || ''));
   }
-  const rateDrafts = () => Object.entries(S.rate || {}).filter(([, d]) => d && (d.stars || String(d.comment || '').trim() || Object.values(d.dishes || {}).some(Boolean)));
+  // A rating being changed counts only when it differs from the saved one; a new one as soon as anything is filled in.
+  function rateChanged(id, d) {
+    const r = (S.me?.ratings || {})[id]; if (!r) return true;
+    const dishes = (x) => JSON.stringify(Object.entries(x || {}).filter(([, v]) => +v).map(([k, v]) => [k, +v]).sort());
+    return +d.stars !== +r.stars || String(d.comment || '').trim() !== String(r.comment || '').trim() || dishes(d.dishes) !== dishes(r.dishes);
+  }
+  const rateDrafts = () => Object.entries(S.rate || {}).filter(([id, d]) => d && (d.edit ? rateChanged(id, d) : (d.stars || String(d.comment || '').trim() || Object.values(d.dishes || {}).some(Boolean))));
+  function wishState() {
+    if (wishDiff()) return 'Not saved yet';
+    return S.me && (picksOf(S.me.wishes).length || S.me.wishOther) ? '✓ Saved. The kitchen can see your picks.' : '';
+  }
   const FORMS = [
     { id: 'menu', tab: 'menu', here: () => S.view === 'kitchen' && S.ktab === 'menu', count: () => (S.draft ? draftDiff().count : 0),
       note: 'Not live yet', saveLabel: 'Save & publish', save: () => publishDraft(false), discard: () => { dropDraft(); toast('Changes discarded.'); },
@@ -2481,6 +2535,8 @@
     if (S.view === 'customer' && S.tab === 'vote' && S.wish) {
       const me = S.me || {};
       document.querySelectorAll('#main [data-w]').forEach((el) => { const k = el.dataset.w, now = String(S.wish[k] || '').trim(), was = String((k === 'other' ? me.wishOther : me[k]) || '').trim(); el.closest('.f')?.classList.toggle('changed', now !== was); });
+      const st = $('#w-state'), txt = wishState(); if (st && st.textContent !== txt) { st.textContent = txt; st.classList.toggle('dirty', !!wishDiff()); }
+      const sv = document.querySelector('#main [data-act="save-wish"]'); if (sv) sv.disabled = S.busy || !wishDiff();
     }
     FORMS.forEach((f) => { const tab = document.querySelector(`#tabs [data-v="${f.tab}"]`); if (tab) tab.classList.toggle('unsaved', f.count() > 0); });
     // A form with bar: false (the kitchen's order for a customer) keeps the leave prompt but not the bar:
@@ -2565,8 +2621,9 @@
     }, 'Saved. Terima kasih!');
     return ok;
   }
-  async function sendRatings() {
-    const drafts = rateDrafts(), ready = drafts.filter(([, d]) => d.stars);
+  async function sendRatings(only) {
+    const drafts = rateDrafts().filter(([id]) => !only || id === only), ready = drafts.filter(([, d]) => d.stars);
+    if (!drafts.length) return true;
     if (ready.length < drafts.length) {
       const [id] = drafts.find(([, d]) => !d.stars);
       document.querySelector(`[data-act="star"][data-o="${CSS.escape(id)}"]`)?.closest('.order')?.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
@@ -2575,9 +2632,26 @@
     }
     let ok = false;
     await run(async () => {
-      for (const [id, d] of ready) { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: String(d.comment || '').trim() })); delete S.rate[id]; }
-      await Promise.all([loadMe(), loadSummary()]); ok = true; keepForms();
-    }, ready.some(([, d]) => d.stars >= 4) ? 'Thanks for rating. Feeling generous? Share your review.' : 'Thanks for rating. Noted, and taken to heart.');
+      let msg = '';
+      try {
+        for (const [id, d] of ready) {
+          const row = { stars: d.stars, dishes: d.dishes || {}, comment: String(d.comment || '').trim() };
+          if ((S.me?.ratings || {})[id]) {
+            // Changing a rating: the database must allow it (see "change own rating" in schema.sql).
+            const res = await S.sb.from('ratings').update(row).eq('order_id', id).select();
+            if (res.error?.code === '42501' || (!res.error && Array.isArray(res.data) && !res.data.length)) { msg = 'Ratings can’t be changed just yet. Your first one still stands.'; delete S.rate[id]; continue; }
+            must(res); msg ||= 'Rating changed. Saved.';
+          } else {
+            const res = await S.sb.from('ratings').insert({ order_id: id, ...row });
+            // Already rated (another tab, a second tap that got through): keep what's saved and say so.
+            if (res.error?.code === '23505') { msg = 'You’d already rated that one. Here’s what we have.'; delete S.rate[id]; continue; }
+            must(res); msg ||= d.stars >= 4 ? 'Thanks for rating. Feeling generous? Share your review.' : 'Thanks for rating. Noted, and taken to heart.';
+          }
+          delete S.rate[id];
+        }
+      } finally { keepForms(); await Promise.all([loadMe(), loadSummary()]).catch(() => {}); }
+      ok = true; if (msg) toast(msg);
+    });
     return ok;
   }
   async function publishDraft(nb) {
@@ -3124,6 +3198,8 @@
     if (S.suppressClick) { S.suppressClick = false; if (b && b.closest('.tab-order')) return; }
     if (!b || b.disabled || b.tagName === 'SELECT') return;
     const a = b.dataset.act;
+    // "Use it on my next order" on the Joy Card: tick the reward for checkout, then go to the menu.
+    if (b.dataset.reward && card(S.me).ready) { S.form.useReward = true; toast('Ticked: Use my Joy Card reward. Pick your dishes.'); }
     // Leaving the menu editor (another kitchen tab, the customer view, or log out) with unsaved changes asks first.
     const form = activeForm();
     if (a === 'ce-cancel') { if (custEditCount()) { guardLeave(activeForm(), () => { S.custEdit = null; keepForms(true); render(); }); } else { S.custEdit = null; keepForms(true); render(); } return; }
@@ -3264,17 +3340,23 @@
       const o = b.dataset.o, k = b.dataset.k, n = +b.dataset.n;
       const d = S.rate[o] || (S.rate[o] = { stars: 0, dishes: {}, comment: '' });
       if (k === '_') d.stars = n; else d.dishes[k] = n;
-      keepForms(); render();
+      keepForms(); paintRate(o);
     }
-    else if (a === 'rate') {
-      const id = b.dataset.id, d = S.rate[id];
-      if (!d?.stars) return;
-      run(async () => { must(await S.sb.from('ratings').insert({ order_id: id, stars: d.stars, dishes: d.dishes, comment: d.comment.trim() })); delete S.rate[id]; keepForms(); await Promise.all([loadMe(), loadSummary()]); }, d.stars >= 4 ? 'Thanks for rating. Feeling generous? Share your review.' : 'Thanks for rating. Noted, and taken to heart.');
+    else if (a === 'rate') { if (S.rate[b.dataset.id]?.stars) sendRatings(b.dataset.id); }
+    else if (a === 'rate-edit') {
+      const r = (S.me?.ratings || {})[b.dataset.id]; if (!r) return;
+      S.rate[b.dataset.id] = { stars: +r.stars || 0, dishes: { ...(r.dishes || {}) }, comment: r.comment || '', edit: true }; render();
+      setTimeout(() => document.querySelector(`[data-act="rate"][data-id="${CSS.escape(b.dataset.id)}"]`)?.closest('.rate-form')?.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }), 30);
     }
+    else if (a === 'rate-cancel') { delete S.rate[b.dataset.id]; keepForms(); render(); }
     else if (a === 'wish') {
       const w = S.wish, v = b.dataset.v;
       if (!w.wishes[v] && Object.values(w.wishes).filter(Boolean).length >= 5) return toast('Five’s the limit. Untick one first.');
-      w.wishes[v] = !w.wishes[v]; keepForms(); render();
+      w.wishes[v] = !w.wishes[v]; keepForms();
+      // Repaint in place: the chip, the count and the save bar, without rebuilding the page.
+      b.setAttribute('aria-pressed', String(!!w.wishes[v]));
+      const cnt = $('#w-count'); if (cnt) cnt.textContent = `${Object.values(w.wishes).filter(Boolean).length}/5 picked`;
+      paintDirty();
     }
     else if (a === 'save-wish') saveWish();
     else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
@@ -3304,7 +3386,7 @@
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; keepForms(); paintDirty(); if (['name', 'phone', 'phone2', 'social', 'email'].includes(el.dataset.ce)) { const d = document.getElementById('ce-dupe'); if (d) d.innerHTML = dupeNote(); } }
     else if (el.dataset.mem) { S.memQ = val; render(); }
     else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
-    else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintDirty(); }
+    else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintRate(el.dataset.rc); }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; keepForms(); paintDirty(); }
     else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); if (el.type === 'checkbox') render(); else paintChecks(); }
     else if (el.dataset.m && S.draft) {

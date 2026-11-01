@@ -4,8 +4,8 @@ Pre-order site for **Stirring Up Joy**, home-cooked Indonesian food in London ([
 It is for Indonesians living in London and for anyone in London who loves, or wants to try, Indonesian food.
 
 - **Pre-order:** the current batch's menu, the £1 off for 3+ items deal, a pick-up point (Imperial, UCL, N12) and a ready-made WhatsApp message.
-- **Joy Card:** a stamp card. Each collected order adds one stamp, and 6 stamps earn a free portion.
-- **Ratings:** customers rate each dish after pick-up. Average ratings show on the menu.
+- **Joy Card:** a stamp card. Each collected order adds one stamp, and 6 stamps earn a reward. Customers only ever see it as a **🎁 Surprise** (never "free"); the kitchen sets what it actually is in Menu & batch.
+- **Ratings:** customers rate each dish after pick-up, and can change their rating later. Average ratings show on the menu.
 - **What should we cook next?:** customers vote for up to 5 dishes and say where they're from (or that they're new fans), so the kitchen knows what to cook next.
 - **Allergies:** "Any allergies? Tell us once" on Home, the menu and checkout. Customers pick from the UK's 14 allergens; for now the kitchen's allergen list (Menu & batch → Allergens) applies to every dish, so clashing dishes are flagged, checkout asks them to confirm, and the order note starts with `ALLERGIES:` for the kitchen. **Check the kitchen list is right before the next batch.**
 - **Sharing:** customers can share the batch, their Joy Card, their order ("Dinner's sorted") and their 4–5 star reviews as picture cards with a link that opens the menu. Pasted links show a proper preview.
@@ -131,6 +131,7 @@ The browser cannot be trusted, so the database enforces the rules (see `supabase
 | No orders when the batch is closed, past its close date, or for sold-out dishes | `price_order()` trigger |
 | Customers see and change only their own profile and orders; they can only cancel a `new` order | row level security + column grants |
 | Customers rate only their own collected orders | `ratings` insert policy |
+| Customers change only their own rating (stars, dishes, comment) | `ratings` update policy "change own rating" and its column grant |
 | Only admins change order status, edit the menu, upload photos or mark rewards used | `is_admin()` policies, `redeem_reward()` |
 | Ratings are public only as an average per dish | `dish_rating_summary()` |
 

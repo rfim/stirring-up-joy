@@ -29,6 +29,17 @@
     ctx.closePath(); ctx.fillStyle = on ? '#f3c45a' : 'rgba(43,29,22,.15)'; ctx.fill(); ctx.restore();
   }
 
+  // The last stamp on a Joy Card: a little drawn gift box over the word "Surprise" (drawn, so no emoji font is needed).
+  function gift(ctx, cx, cy, r) {
+    const k = K(), w = r * 0.62, h = r * 0.42, x = cx - w / 2, y = cy - r * 0.42;
+    ctx.save(); ctx.strokeStyle = '#f3c45a'; ctx.lineWidth = Math.max(3, r * 0.07); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#f3c45a'; ctx.fillRect(x, y + h * 0.3, w, h * 0.7); ctx.fillRect(x - w * 0.08, y, w * 1.16, h * 0.32);
+    ctx.fillStyle = '#b8321c'; ctx.fillRect(cx - w * 0.08, y, w * 0.16, h);
+    ctx.strokeStyle = '#f3c45a'; ctx.lineWidth = Math.max(2, r * 0.06); [-1, 1].forEach((sd) => { ctx.beginPath(); ctx.ellipse(cx + sd * w * 0.2, y - h * 0.12, w * 0.2, h * 0.16, sd * 0.4, 0, Math.PI * 2); ctx.stroke(); });
+    ctx.restore();
+    k.text(ctx, 'Surprise', cx, cy + r * 0.38, { size: r * 0.3, weight: 900, color: '#fff', align: 'center', base: 'middle' });
+  }
+
   const CARDS = {
     // This batch's menu: for the kitchen and for anyone recommending it.
     menu(ctx, a, d) {
@@ -61,10 +72,11 @@
       for (let i = 0; i < n; i++) {
         const cx = x + 56 + gap * (i % cols) + gap / 2, cy = y + 340 + Math.floor(i / cols) * 130;
         if (i < d.stamps) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); if (a.logo) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r - 6, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(a.logo, cx - r + 6, cy - r + 6, (r - 6) * 2, (r - 6) * 2); ctx.restore(); } }
-        else { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.setLineDash([12, 9]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); if (i === n - 1) k.text(ctx, 'SURPRISE', cx, cy + 2, { size: r * 0.3, font: k.DISPLAY, color: '#fff', align: 'center', base: 'middle' }); }
+        else { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 5; ctx.setLineDash([12, 9]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); if (i === n - 1) gift(ctx, cx, cy, r); }
       }
       k.text(ctx, `${d.stamps} of ${n} stamps.`, 64, 940, { size: 84, font: k.DISPLAY, color: k.C.ink });
-      k.text(ctx, d.left > 0 ? `${d.left} more to ${d.reward}.` : 'A surprise, earned.', 64, 1010, { size: 38, weight: 800, maxW: W - 128 });
+      // The reward is a surprise (owner's decision): never "free", never the kitchen's label.
+      k.text(ctx, d.left > 0 ? `${d.left} more to a surprise.` : 'Surprise, earned.', 64, 1010, { size: 38, weight: 800, maxW: W - 128 });
       k.chip(ctx, 'Loyalty, rewarded in sambal.', 64, 1060, { bg: 'rgba(255,255,255,.92)', color: k.C.ink, size: 34 });
     },
     // "Dinner's sorted": what someone just ordered, minus anything private (no code, price or phone).

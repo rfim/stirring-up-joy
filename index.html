@@ -1410,7 +1410,6 @@ input:disabled { opacity: .5; }
 .mem-acts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .mem-hero .mem-acts .btn { margin: 0; justify-content: center; text-align: center; }
 .dr-stamps { grid-template-columns: repeat(var(--n, 6), minmax(0, 72px)); justify-content: start; }
-.ds.gift { font-size: clamp(14px, 4.5vw, 24px); }
 @media (min-width: 700px) { .mem-hero { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; } .mem-acts { grid-column: auto; margin-top: 0; display: flex; } }
 
 /* ---------- Kitchen phone bar: Cook is the raised, steaming middle button (like the customer's Order) ---------- */
@@ -1501,6 +1500,26 @@ label.f.bad input, label.f.bad textarea { border-color: var(--sambal); box-shado
 .kd-top h4 { margin: 2px 0; font-size: 22px; }
 .kd-top p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .kdone .row { flex-wrap: wrap; gap: 8px; }
+
+/* ===== Joy Card, rewards, votes and ratings (customer side) ===== */
+.stamp.gift, .ds.gift { display: grid; place-items: center; align-content: center; line-height: 1; text-align: center; overflow: hidden; }
+.stamp.gift span { font-size: clamp(18px, 6vw, 30px); }
+.stamp.gift small { font-family: inherit; font-size: clamp(9px, 2.6vw, 12px); font-weight: 900; letter-spacing: .02em; color: #f3c45a; margin-top: 3px; }
+.ds.gift { font-size: 14px; }
+.ds.gift span { font-size: 15px; }
+.ds.gift small { font-size: 7px; font-weight: 900; color: #f3c45a; margin-top: 1px; }
+.joy-cta { margin: 10px 0 0; padding-left: 58px; }
+.dr-next b { color: #f3c45a; }
+.dr-use { margin-top: 8px; justify-self: start; }
+.rated { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.rated-ok, .w-state { font-size: 13px; font-weight: 800; color: var(--pandan); }
+.w-state.dirty { color: var(--sambal); }
+.rate-form .row { gap: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The reward moment: once, after the last stamp lands (the class is only there on that first draw). */
+  .joy .ready.unlock { animation: joy-unlock .5s cubic-bezier(.22, 1, .36, 1) .9s both; }
+  @keyframes joy-unlock { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+}
 </style>
 </head>
 <body>
