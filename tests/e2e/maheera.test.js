@@ -19,7 +19,7 @@ let p = await open('window.__mhDelay=900');
 console.log('kitchen tabs:', (await p.locator('#tabs button .short').allTextContents()).join(', '));
 await p.click('#mhbtn'); await p.waitForTimeout(200);
 await p.click('[data-act=ktab-sub][data-v=insights]'); await p.waitForTimeout(300);
-console.log('insights inside Maheera:', await p.locator('[data-act=ktab-sub][data-v=insights][aria-selected=true]').count(), '| Maheera button lit:', await p.getAttribute('#mhbtn', 'aria-pressed'), '| bottom tabs:', await p.$$eval('#tabs button', (b) => b.map((x) => x.dataset.v).join(',')), '| icon only:', (await p.textContent('#mhbtn')).trim() === '', '| glowing:', await p.$eval('#mhbtn .mh-mark', (e) => getComputedStyle(e).filter.includes('drop-shadow')), '| top left:', await p.$eval('#mhbtn', (e) => { const r = e.getBoundingClientRect(); return r.left < 40 && r.top < 80; }));
+console.log('insights inside Maheera:', await p.locator('[data-act=ktab-sub][data-v=insights][aria-selected=true]').count(), '| Maheera button lit:', await p.getAttribute('#mhbtn', 'aria-pressed'), '| bottom tabs:', await p.$$eval('#tabs button', (b) => b.map((x) => x.dataset.v).join(',')), '| icon only:', (await p.textContent('#mhbtn')).trim() === '', '| glowing:', await p.$eval('#mhbtn .mh-mark', (e) => getComputedStyle(e).filter.includes('drop-shadow')), '| top right:', await p.$eval('#mhbtn', (e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth - 60 && r.top < 80; }));
 await p.screenshot({ path: OUT + '/kitchen-tabs-insights.png' });
 await p.click('[data-act=ktab-sub][data-v=maheera]'); await p.waitForTimeout(200);
 console.log('loading shown:', await p.isVisible('.skel'), '| refresh disabled while loading:', await p.isDisabled('[data-act=mh-refresh]'));

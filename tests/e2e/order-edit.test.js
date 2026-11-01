@@ -10,7 +10,7 @@ const KIT = `try{localStorage.setItem('suj.welcomed','1');localStorage.setItem('
   await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock }));
   await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await p.goto('http://localhost:8765/?as=admin'); await p.waitForTimeout(1200);
-  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
   await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(400);
   console.log('Edit on open orders:', await p.locator('[data-act=order-edit]').count(), 'of', await p.locator('.order').count(), 'orders');
   await p.locator('.order:has-text("Sari") [data-act=order-edit]').click(); await p.waitForTimeout(400);

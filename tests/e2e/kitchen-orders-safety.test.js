@@ -13,7 +13,7 @@ async function open(b, opts, errs, extra = '') {
   await p.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'application/javascript', body: mock + extra }));
   await p.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await p.goto(URL); await p.waitForTimeout(1200);
-  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
   await p.evaluate(() => document.querySelector('#tabs [data-v=orders]')?.click()); await p.waitForTimeout(700);
   return { ctx, p };
 }
@@ -47,7 +47,7 @@ async function open(b, opts, errs, extra = '') {
   await card.locator('[data-s=ready]').click(); await p.waitForTimeout(400);
   const kept = p.locator(`.order:has-text("${c1}")`);
   console.log('ready:', await status(c1), '| card still shown under Confirmed:', await kept.count(), '| scroll kept:', (await p.evaluate(() => scrollY)) === y0, '| card moved px:', Math.round((await kept.evaluate((e) => e.getBoundingClientRect().top)) - top0), '| toast:', await toastText());
-  await p.click('#toast [data-act=k-undo]'); await p.waitForTimeout(400);
+  await p.click('#toast .toast-act'); await p.waitForTimeout(400);
   console.log('after Undo:', await status(c1), '| toast:', await toastText());
   await p.click('[data-act=kfilter][data-v=""]'); await p.waitForTimeout(200);
 
@@ -73,7 +73,7 @@ async function open(b, opts, errs, extra = '') {
   console.log('Keep it:', await status(c4), '| dialog gone:', !(await p.locator('#kc-t').count()));
   await xc.locator('[data-act=order-cancel]').click(); await p.click('[data-kc=go]'); await p.waitForTimeout(400);
   console.log('cancelled:', await status(c4), '| toast:', await toastText());
-  await p.click('#toast [data-act=k-undo]'); await p.waitForTimeout(400); console.log('undo cancel:', await status(c4));
+  await p.click('#toast .toast-act'); await p.waitForTimeout(400); console.log('undo cancel:', await status(c4));
 
   // Record payment: short amount shown while typing, saved, then undone (payment cleared)
   const pc = p.locator('.order:has([data-act=pay-open])').first(), c5 = await pc.locator('.h .code').innerText();
@@ -84,7 +84,7 @@ async function open(b, opts, errs, extra = '') {
   await p.click('#ps-go'); await p.waitForTimeout(500);
   const paid = await p.evaluate((c) => { const o = window.__db.orders.find((x) => x.code === c); return [o.status, o.paid_amount, !!o.paid_at]; }, c5);
   console.log('paid:', JSON.stringify(paid), '| sheet closed:', await p.locator('#paysheet').isHidden(), '| card says:', (await p.locator(`.order:has-text("${c5}") .paid-claim`).first().innerText()).replace(/\s+/g, ' '), '| toast:', await toastText());
-  await p.click('#toast [data-act=k-undo]'); await p.waitForTimeout(400);
+  await p.click('#toast .toast-act'); await p.waitForTimeout(400);
   console.log('undo payment:', JSON.stringify(await p.evaluate((c) => { const o = window.__db.orders.find((x) => x.code === c); return [o.status, o.paid_amount ?? null, !!o.paid_at]; }, c5)));
 
   // Edit sheet: adjustment needs a reason; nothing changed closes quietly; saved says what changed
@@ -115,6 +115,10 @@ async function open(b, opts, errs, extra = '') {
     console.log('pay sheet warns:', await q.locator('#paysheet .post-warn').innerText());
     await q.screenshot({ path: `${OUT}/kitchen-orders-postage-pay.png` });
     await q.click('[data-act=pay-close]'); await q.waitForTimeout(150);
+    await q.locator(`.order:has-text("${tc}") [data-act=order-edit]`).click(); await q.waitForTimeout(300);
+    const edSum = (await q.locator('.ed-sum').innerText()).replace(/\s+/g, ' ');
+    console.log('edit sheet, postage to set:', edSum, '| says to confirm:', /Postage to confirm/.test(edSum), '| no £ postage:', !/Postage £/.test(edSum));
+    await q.click('[data-ed-act=close]'); await q.waitForTimeout(150);
     await q.selectOption(`.order:has-text("${tc}") select[data-act-change=postsize]`, 'medium'); await q.waitForTimeout(600);
     console.log('after Medium box: tag', await q.locator('.k-tag.tbc').count(), '| bar', await q.locator('.k-tbc-bar').count(), '| db', JSON.stringify(await q.evaluate((cd) => { const o = window.__db.orders.find((x) => x.code === cd); return [o.post_size, o.post_fee]; }, tc)));
     await c.close(); }
@@ -122,7 +126,7 @@ async function open(b, opts, errs, extra = '') {
   for (const [name, opts] of [['desktop', { viewport: { width: 1440, height: 950 } }], ['desktop-dark', { viewport: { width: 1440, height: 950 }, colorScheme: 'dark' }], ['phone-dark', { ...devices['iPhone 13'], colorScheme: 'dark' }]]) {
     const { ctx: c, p: q } = await open(b, opts, errs);
     await q.locator('.order:has([data-s=ready])').first().locator('[data-s=ready]').click(); await q.waitForTimeout(300);
-    console.log(name, 'undo toast visible:', await q.locator('#toast [data-act=k-undo]').isVisible(), '| no sideways scroll:', await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    console.log(name, 'undo toast visible:', await q.locator('#toast .toast-act').isVisible(), '| no sideways scroll:', await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await q.screenshot({ path: `${OUT}/kitchen-orders-${name}.png` }); await c.close();
   }
   console.log('errors', errs); await b.close(); })();

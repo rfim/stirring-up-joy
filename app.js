@@ -373,7 +373,80 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tickKitchen(); });
   ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, (e) => { if (kitchenOpen() && !e.target.closest?.('[data-act="klock"]')) touchKitchen(); }, true));
 
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('has-undo'); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+  // One toast at a time. act = { label, fn } adds a button (Retry) and keeps the toast up longer.
+  function toast(msg, act) {
+    const t = $('#toast'); clearTimeout(toastT);
+    t.textContent = msg;
+    if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = act.label || 'Retry'; b.addEventListener('click', () => { t.hidden = true; act.fn(); }); t.append(b); }
+    t.classList.toggle('has-act', !!act);
+    t.hidden = false; placeToast();
+    toastT = setTimeout(() => (t.hidden = true), act ? 8000 : 3200);
+  }
+  // Wide screens show the toast at the bottom: keep it above the dock, the cart pill and the save bar.
+  function placeToast() {
+    const t = $('#toast'); if (!t || t.hidden) return;
+    t.style.bottom = '';
+    if (matchMedia('(max-width: 899px)').matches) return;
+    let top = innerHeight;
+    for (const el of [$('#tabs'), $('#cartbar'), $('#savebar')]) { if (!el || el.hidden) continue; const r = el.getBoundingClientRect(); if (r.height && r.top > innerHeight / 2) top = Math.min(top, r.top); }
+    if (top < innerHeight) t.style.bottom = Math.round(innerHeight - top + 12) + 'px';
+  }
+
+  // ---------- network ----------
+  // Every Supabase request gives up after a while, so nothing spins forever. Photo uploads get longer.
+  const NET_WAIT = +window.__sujNetWait || 20e3;
+  function netFetch(url, opts = {}) {
+    const ctl = new AbortController(), ms = /\/storage\/v1\/object\//.test(String(url)) ? NET_WAIT * 4 : NET_WAIT;
+    const t = setTimeout(() => { try { ctl.abort(new DOMException('No reply in time', 'TimeoutError')); } catch { ctl.abort(); } }, ms);
+    if (opts.signal) { if (opts.signal.aborted) ctl.abort(opts.signal.reason); else opts.signal.addEventListener('abort', () => ctl.abort(opts.signal.reason), { once: true }); }
+    return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+  }
+  // What kind of failure: 'offline', 'slow' (no reply in time), 'session' (signed out or expired), 'server', or '' (anything else).
+  function netKind(e) {
+    if (!e) return '';
+    const m = [e.message, e.name, e.context?.name, e.context?.message, e.code].filter(Boolean).join(' '), st = +(e.status || e.context?.status || 0);
+    if (/TimeoutError|AbortError|timed out|statement timeout/i.test(m) || e.code === '57014') return 'slow';
+    if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed|network request failed|FetchError|Failed to send a request/i.test(m)) return 'offline';
+    if (e.code === 'PGRST301' || e.code === 'PGRST303' || st === 401 || /JWT expired|invalid JWT|not_signed_in|session_not_found|Auth session missing/i.test(m)) return 'session';
+    if (st >= 500 || /FunctionsRelayError|Bad Gateway|Service Unavailable|upstream connect/i.test(m)) return 'server';
+    return '';
+  }
+  const NET_MSG = {
+    offline: 'You’re offline. Check your signal, then try again.',
+    slow: 'No reply in time. It may have gone through, so check before trying again.',
+    server: 'Our server’s having a moment. Try again in a minute.',
+  };
+  const sessionMsg = () => S.view === 'kitchen' ? 'The kitchen has logged out. Open it again with the PIN.' : 'You’ve been signed out. Sign in again to carry on.';
+  // Loads never throw: a failed read keeps what was on screen and remembers why, for the banner and Retry.
+  function loadOk(key, ...res) {
+    const bad = res.find((r) => r && r.error);
+    if (bad) { console.error(bad.error); S.loadErrs = { ...S.loadErrs, [key]: bad.error }; return false; }
+    if (S.loadErrs && S.loadErrs[key]) { const { [key]: _, ...rest } = S.loadErrs; S.loadErrs = rest; }
+    return true;
+  }
+  const loadErr = () => (S.loadErrs ? Object.values(S.loadErrs)[0] : null) || null;
+  async function retryLoads() {
+    if (S.retrying) return;
+    S.retrying = true; paintNet(); render();
+    try { await refresh(); } finally { S.retrying = false; render(); }
+    if (loadErr()) toast(navigator.onLine ? 'Still can’t reach the kitchen. Try again in a minute.' : NET_MSG.offline);
+  }
+  // A strip above the page while offline or when data couldn’t load. Painted in place, never animated on redraw.
+  function paintNet() {
+    const el = $('#netbar'); if (!el) return;
+    const err = loadErr(), off = !navigator.onLine, inPage = !!document.querySelector('#main .net-err');
+    // The page already says "Couldn’t load this" with Try again: no second message on top.
+    const msg = inPage && !off ? '' : off ? 'You’re offline. Showing what we had; we’ll catch up when you’re back.' : err ? (netKind(err) === 'session' ? sessionMsg() : 'Couldn’t reach the kitchen. Some of this may be out of date.') : '';
+    const key = msg + (S.retrying ? '1' : '0');
+    if (el.dataset.k === key) return;
+    el.dataset.k = key;
+    const was = !el.hidden; el.hidden = !msg;
+    if (!msg) { el.innerHTML = ''; return; }
+    el.innerHTML = `<span>${esc(msg)}</span>${!off && err && netKind(err) !== 'session' ? `<button type="button" class="btn small" data-act="net-retry" ${S.retrying ? 'disabled' : ''}>${S.retrying ? 'Trying…' : 'Retry'}</button>` : ''}`;
+    if (!was && !REDUCED) { el.classList.remove('slide-in'); void el.offsetWidth; el.classList.add('slide-in'); }
+  }
+  window.addEventListener('offline', () => paintNet());
+  window.addEventListener('online', () => { paintNet(); if (S.sb) refreshSoon(); });
 
   // ---------- derived data ----------
   const cfg = () => S.config || {};
@@ -437,7 +510,7 @@
 
   // ---------- rows -> page shapes ----------
   function toOrder(o) {
-    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', adjust: +o.adjust || 0, adjustReason: o.adjust_reason || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
+    return { id: o.id, paidClaimedAt: o.paid_claimed_at || null, paidAt: o.paid_at || null, paidMethod: o.paid_method || '', paidAmount: o.paid_amount == null ? null : +o.paid_amount, code: o.code, batch: o.batch, batchTitle: o.batch_title, lines: o.lines || [], subtotal: +o.subtotal, discount: +o.discount, total: +o.total, pickupId: o.pickup_id, pickup: o.pickup, fulfilment: o.fulfilment || 'pickup', postFee: +o.post_fee || 0, postSize: o.post_size || 'normal', address: o.address || null, kitchenNote: o.kitchen_note || '', packedAt: o.packed_at || null, adjust: +o.adjust || 0, adjustReason: o.adjust_reason || '', note: o.note, useReward: o.use_reward, status: o.status, name: o.name, createdAt: o.created_at };
   }
   function toCustomer(p, os, rs) {
     return {
@@ -451,7 +524,9 @@
 
   // ---------- loading ----------
   async function loadConfig() {
-    const { data } = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
+    const res = await S.sb.from('menu_config').select('data').eq('id', 1).maybeSingle();
+    if (!loadOk('config', res)) return;
+    const { data } = res;
     S.config = data?.data || null; S.configLoaded = true;
     if (!S.form.pickup && S.config?.pickups?.[0]) S.form.pickup = S.config.pickups[0].id;
     if (!S.cartRestored) {
@@ -460,16 +535,20 @@
     }
   }
   async function loadSummary() {
-    const { data } = await S.sb.rpc('dish_rating_summary');
+    const res = await S.sb.rpc('dish_rating_summary');
+    if (!loadOk('summary', res)) return;
+    const { data } = res;
     S.summary = Object.fromEntries((data || []).map((r) => [r.dish_id, { avg: +r.avg_stars, n: r.ratings }]));
   }
   async function loadMe() {
-    if (!S.uid) { S.me = null; S.profile = null; S.meLoaded = true; return; }
+    if (!S.uid) { S.me = null; S.profile = null; S.meLoaded = true; loadOk('me'); return; }
     const [p, o, r] = await Promise.all([
       S.sb.from('profiles').select('*').eq('id', S.uid).maybeSingle(),
       S.sb.from('orders').select('*').eq('user_id', S.uid).order('created_at', { ascending: false }),
       S.sb.from('ratings').select('*').eq('user_id', S.uid),
     ]);
+    // A failed read must not look like "no profile, no orders" (that would ask them to start again).
+    if (!loadOk('me', p, o, r)) return;
     S.profile = p.data || null;
     const metaName = (S.authUser?.user_metadata?.name || '').trim();
     if (!S.profile && metaName) {
@@ -491,13 +570,15 @@
     if (S.me && !S.prefilled) { S.prefilled = true; if (!S.form.name) S.form.name = S.me.name || ''; if (!S.form.phone) S.form.phone = S.me.phone || ''; fillAddr(S.me.address); }
   }
   async function loadAdmin() {
-    if (!S.admin) return;
+    if (!S.admin) { loadOk('admin'); return; }
     const [p, o, r] = await Promise.all([
       S.sb.from('profiles').select('*'),
       S.sb.from('orders').select('*').order('created_at', { ascending: false }).limit(5000),
       S.sb.from('ratings').select('*'),
     ]);
+    if (!loadOk('admin', p, o, r)) return;
     const os = o.data || [], rs = r.data || [];
+    S.packDb = os.some((x) => 'packed_at' in x); // packing ticks live in the database once its packed_at column exists
     S.customers = (p.data || []).map((pr) => toCustomer(pr, os.filter((x) => x.user_id === pr.id), rs.filter((x) => x.user_id === pr.id)));
     // Emails and sign-up dates come from an admin-only function; people who signed up but never ordered get a stub.
     S.kitchenCust = null;
@@ -708,8 +789,9 @@
     }
     p.busy = false; p.code = '';
     if (!error && data === 'ok') {
-      S.pin = null; S.admin = true; touchKitchen(); S.view = 'kitchen'; S.ktab = 'cook'; S.enter = true;
-      render(); await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
+      S.pin = null; S.admin = true; touchKitchen(); S.ktab = 'cook';
+      viewSplash('kitchen', null, () => { S.view = 'kitchen'; S.enter = true; render(); window.scrollTo({ top: 0 }); });
+      await loadAdmin(); render(); toast('Selamat datang di dapur! Welcome to the kitchen.');
       return;
     }
     p.shake = true;
@@ -722,6 +804,26 @@
   // Page changes animate through the #main entrance only; a second cross-fade on top made them feel slow.
   function withTransition(fn) {
     fn();
+  }
+  // Customer <-> Kitchen: a colour wash grows from the switch that was tapped, the kitchen's steaming bowl
+  // (or our logo, going back to the shop) rises in, the new view is drawn underneath, then it all fades away.
+  // Transform and opacity only; with reduced motion the view simply changes.
+  function viewSplash(to, from, swap) {
+    const el = $('#vsplash');
+    if (REDUCED || !el || S.splashing) { swap(); return; }
+    S.splashing = true;
+    const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
+    const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2;
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const blob = el.querySelector('.vs-blob');
+    Object.assign(blob.style, { width: `${R * 2}px`, height: `${R * 2}px`, left: `${x - R}px`, top: `${y - R}px` });
+    el.querySelector('.vs-mark').innerHTML = to === 'kitchen'
+      ? `<svg viewBox="0 0 48 48" class="vs-bowl" aria-hidden="true"><path class="steam s1" d="M18 14c-3-4 3-6 0-10"/><path class="steam s2" d="M24 15c-3-4 3-6 0-10"/><path class="steam s3" d="M30 14c-3-4 3-6 0-10"/><path d="M8 22h32c0 10-7 17-16 17S8 32 8 22z" fill="#ef6a43"/><rect x="6" y="19" width="36" height="5" rx="2.5" fill="#f3c45a"/></svg><b>Dapur</b><small>The kitchen</small>`
+      : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Back to the shop</small>`;
+    el.className = `to-${to}`; el.hidden = false;
+    void el.offsetWidth; el.classList.add('go');
+    setTimeout(() => { swap(); el.classList.add('out'); }, 520);
+    setTimeout(() => { el.hidden = true; el.className = ''; S.splashing = false; }, 860);
   }
   function afterRender() {
     const main = $('#main');
@@ -736,6 +838,26 @@
     }
     S.enter = false;
     S.bumpId = null;
+    keepMotion();
+    paintNet(); placeToast();
+  }
+  // render() rebuilds the page, which restarts every CSS animation on it. Two fixes, so a redraw is invisible:
+  // looping ones (the bobbing Order button, hero blobs, pulses) run on one shared clock, so a rebuilt copy
+  // carries on from where the old one was; open-once ones (an editor section unfolding) finish at once
+  // when the same thing was already open before the redraw.
+  const ONCE = '#main .me-body, #main .dish-ed';
+  let onceSeen = new Set();
+  const onceKey = (el) => { const a = el.parentElement && el.parentElement.closest('[id], [data-i]'); return el.className.split(' ')[0] + '|' + (a ? a.id || 'i' + a.dataset.i : ''); };
+  function keepMotion() {
+    if (REDUCED || !document.getAnimations) return;
+    const now = new Set();
+    document.querySelectorAll(ONCE).forEach((el) => { const k = onceKey(el); now.add(k); if (onceSeen.has(k)) el.getAnimations().forEach((a) => { try { a.finish(); } catch {} }); });
+    onceSeen = now;
+    for (const a of document.getAnimations()) {
+      if (a.startTime === 0) continue;
+      const t = a.effect && a.effect.getTiming && a.effect.getTiming();
+      if (t && t.iterations === Infinity) try { a.startTime = 0; } catch {}
+    }
   }
   function countUp(root) {
     root.querySelectorAll('[data-count]').forEach((el) => {
@@ -854,7 +976,10 @@
     const left = dealLeft(t.qty);
     bar.innerHTML = `<div class="in"><span class="cb"><b>${money(t.total)}</b><small>${t.qty} item${t.qty > 1 ? 's' : ''}${t.discount ? ` · ${money(t.discount)} off` : ''}${+deal().off && left > 0 && !t.discount ? ` · ${left} more for ${money(deal().off)} off` : ''}</small></span><button class="btn small" data-act="goto-checkout">Checkout</button></div>`;
   }
-  const skeleton = () => `<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  // While loading: placeholders. If the load failed: say so, with Retry, instead of placeholders forever.
+  const skeleton = () => loadErr() && !S.retrying
+    ? `<div class="empty net-err">${mascot('sleepy', 64)}<p><b>Couldn’t load this.</b><br>${navigator.onLine ? 'The connection’s having a moment.' : 'You’re offline.'} Check your signal and try again.</p><button class="btn small" data-act="net-retry">Try again</button></div>`
+    : `<div class="list" aria-busy="true"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
 
   // Joy, the sambal-bowl mascot. Moods: happy, wow, cheer, sleepy.
   function mascot(mood = 'happy', size = 56) {
@@ -1497,6 +1622,28 @@
   function reelCard() {
     return `<button class="reel-card" data-act="reel-open"><span class="rcd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg></span><span><b>Make an Instagram reel</b><small>A 36 s London-flavoured video of this batch, with music. Ready to post.</small></span></button>`;
   }
+  // What the kitchen should do next for this batch, worked out from the orders: who to chase for payment, bags still
+  // to pack, packed bags to mark ready, ready bags to hand over. Each one opens the page where it gets done.
+  // On the Cook list (the kitchen's home page) the packing steps jump down to the bags instead of opening a page.
+  function nextSteps(os, onCook) {
+    const live = os.filter((o) => o.status !== 'cancelled'), open = live.filter((o) => o.status === 'new' || o.status === 'confirmed');
+    const unpaid = live.filter((o) => o.status === 'new'), claimed = unpaid.filter((o) => o.paidClaimedAt).length;
+    const toPack = open.filter((o) => !isPacked(o)), algPack = toPack.filter((o) => orderNotes(o).alg).length;
+    const toReady = live.filter((o) => o.status === 'confirmed' && isPacked(o)).length, toHand = live.filter((o) => o.status === 'ready').length;
+    const s = (n, one, many) => (n === 1 ? one : many);
+    const steps = [
+      claimed && ['pay', 'kstatus', 'new', claimed, s(claimed, 'says they’ve paid', 'say they’ve paid'), 'Check the bank, then record it'],
+      unpaid.length - claimed && ['unpaid', 'kstatus', 'new', unpaid.length - claimed, 'not paid yet', 'A friendly WhatsApp nudge'],
+      toPack.length && ['pack', onCook ? '#bag-' + [...toPack].sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg)[0].id : 'cook-go', '', toPack.length, s(toPack.length, 'bag to pack', 'bags to pack'), algPack ? `${algPack} with allergies` : onCook ? 'Tick each one below' : 'Tick them on the Cook list'],
+      toReady && ['ready', onCook ? '#cook-bags' : 'cook-go', '', toReady, s(toReady, 'packed bag to mark ready', 'packed bags to mark ready'), onCook ? 'Mark them ready below' : 'On the Cook list'],
+      toHand && ['hand', 'kstatus', 'ready', toHand, 'ready to hand over', 'Message them, then mark collected'],
+    ].filter(Boolean);
+    if (!live.length) return '';
+    return `<section class="sec rc-next" aria-labelledby="rc-next-h"><div class="sec-h"><h3 id="rc-next-h">Next up</h3><small>${S.batchFilter === 'all' ? 'all batches' : 'this batch'}</small></div>
+      ${steps.length ? `<div class="rc-steps">${steps.map(([k, act, v, n, label, hint]) => { const inner = `<b data-count="${n}">${n}</b><span>${label}</span><small>${esc(hint)}</small>`, cls = `rc-step rs-${k} ${k === 'pack' && algPack ? 'has-alg' : ''}`; return act[0] === '#' ? `<a class="${cls}" href="${esc(act)}">${inner}</a>` : `<button class="${cls}" data-act="${act}" ${v ? `data-v="${v}"` : ''}>${inner}</button>`; }).join('')}</div>`
+        : `<div class="rc-clear">${mascot('happy', 44)}<span><b>All caught up.</b> Everything’s paid, packed and out of the door. Put the kettle on.</span></div>`}
+    </section>`;
+  }
   function recap() {
     const os = batchOrders(), live = os.filter((o) => o.status !== 'cancelled');
     const sum = (a) => a.reduce((x, o) => x + (+o.total || 0), 0);
@@ -1516,7 +1663,7 @@
     const st = (k) => os.filter((o) => o.status === k).length;
     const dish = new Map(); for (const o of live) for (const l of o.lines || []) dish.set(l.name, (dish.get(l.name) || 0) + l.qty);
     const pick = new Map(); for (const o of live) { const k = String(o.pickup || '').split(' · ')[0]; const e = pick.get(k) || [0, 0]; e[0]++; e[1] += +o.total || 0; pick.set(k, e); }
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${reelCard()}<button class="btn small ghost" style="margin:-4px 0 14px" data-act="share" data-k="menu">Share this batch as a picture</button>
+    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">${esc(closesText())}</span></div>${nextSteps(os)}${reelCard()}<button class="btn small ghost" style="margin:-4px 0 14px" data-act="share" data-k="menu">Share this batch as a picture</button>
     <section class="rc-hero">
       <small>Revenue${S.batchFilter === 'all' ? ', all batches' : ', this batch'}</small>
       <b data-count="${sum(live)}" data-money="1">${money(sum(live))}</b>
@@ -1615,13 +1762,6 @@
     if (REDUCED) return;
     requestAnimationFrame(() => document.querySelector(`#main .order[data-oid="${CSS.escape(id)}"]`)?.classList.add('k-flash'));
   }
-  // A toast with an Undo button. Only the newest one can be undone.
-  function undoToast(msg, undo) {
-    const t = $('#toast'); S.kUndo = undo;
-    t.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-undo" data-act="k-undo">Undo</button>`;
-    t.hidden = false; t.classList.add('has-undo'); clearTimeout(toastT);
-    toastT = setTimeout(() => { t.hidden = true; t.classList.remove('has-undo'); S.kUndo = null; }, 7000);
-  }
   // Changes an order's status only if nobody else has moved it meanwhile (another phone, a double tap).
   // Undo puts back the old status (and the payment, if stepping back from Confirmed cleared it).
   async function setOrderStatus(id, to, opts = {}) {
@@ -1644,7 +1784,7 @@
       ready: `${o.code} is ready. Send ${first} a message.`, cancelled: `${o.code} cancelled.`, confirmed: `${o.code} back to Confirmed.`,
       new: from === 'cancelled' ? `${o.code} restored.` : patch.paid_at === null ? `${o.code} back to New. Payment cleared.` : `${o.code} back to New.`,
     }[to] || 'Updated';
-    undoToast(msg, async () => {
+    toast(msg, { label: 'Undo', fn: async () => {
       const back = { status: from };
       if ('paid_at' in patch) Object.assign(back, { paid_at: prev.paid_at, paid_method: prev.paid_method, paid_amount: prev.paid_amount });
       let ok = false;
@@ -1656,7 +1796,7 @@
       }).catch(() => {});
       if (ok) { flashOrder(id); toast(`Undone. ${o.code} is ${K_STEP[from]} again.`); }
       else if (findOrder(id)?.status !== to) toast(`Couldn’t undo: ${o.code} has moved on since.`);
-    });
+    } });
   }
   function confirmCancel(id) {
     const o = findOrder(id); if (!o || S.busy) return;
@@ -1707,6 +1847,56 @@
     const n = orderNotes(o);
     return `${n.alg ? `<div class="cn cn-alg">${ALG_ICON}<b>Allergies</b><span>${esc(n.alg)}</span></div>` : ''}${n.req ? `<div class="cn cn-req"><b>Request</b><span>${esc(n.req)}</span></div>` : ''}${n.kn ? `<div class="cn cn-kn"><b>Kitchen</b><span>${esc(n.kn)}</span></div>` : ''}`;
   }
+  // ===== packing (Cook list) =====
+  // Bags are ticked as packed in the database (orders.packed_at through set_packed()), so every kitchen phone sees
+  // the same ticks live; the database clears the tick when what's in the bag, where it goes or its note changes, or
+  // the order is cancelled. Until that column exists (migration not applied yet), ticks are kept on this device,
+  // tied to the bag's contents so an edited order comes back unticked here too.
+  const bagSig = (o) => { const s = JSON.stringify([(o.lines || []).map((l) => [l.id, l.qty, !!l.frozen]), o.fulfilment, o.pickupId, (o.address || {}).postcode || '', o.note || '']); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); };
+  function devicePacks() { try { return JSON.parse(store.get('suj.packed') || '{}') || {}; } catch { return {}; } }
+  function isPacked(o) {
+    if (o.status === 'ready' || o.status === 'collected') return true;
+    if (S.packPending && o.id in S.packPending) return S.packPending[o.id];
+    return S.packDb ? !!o.packedAt : devicePacks()[o.id] === bagSig(o);
+  }
+  // Redraw without the page jumping: the control that was tapped stays where it was on screen.
+  function cookStay(sel, fn) {
+    const el = sel && document.querySelector(sel), y = el ? el.getBoundingClientRect().top : null;
+    fn();
+    const again = y !== null && document.querySelector(sel);
+    if (again) { const dy = again.getBoundingClientRect().top - y; if (Math.abs(dy) > 1) window.scrollBy(0, dy); }
+  }
+  async function togglePacked(id) {
+    const o = findOrder(id), sel = `[data-act="pack"][data-o="${id}"]`;
+    if (!o || (S.packPending && id in S.packPending) || o.status === 'cancelled' || o.status === 'ready' || o.status === 'collected') return;
+    const to = !isPacked(o);
+    // An allergy bag needs a second tap: the first asks whether the allergy label is on.
+    if (to && orderNotes(o).alg && S.packAsk !== id) {
+      S.packAsk = id; cookStay(sel, render);
+      clearTimeout(S.packAskT); S.packAskT = setTimeout(() => { if (S.packAsk === id) { S.packAsk = null; if (S.view === 'kitchen' && S.ktab === 'cook') cookStay(sel, render); } }, 6000);
+      return;
+    }
+    S.packAsk = null;
+    try { navigator.vibrate && !REDUCED && navigator.vibrate(8); } catch {}
+    if (!S.packDb) {
+      const m = devicePacks(), live = new Set(allOrders().map((x) => x.id));
+      if (to) m[id] = bagSig(o); else delete m[id];
+      for (const k of Object.keys(m)) if (!live.has(k)) delete m[k];
+      store.set('suj.packed', JSON.stringify(m)); cookStay(sel, render); return;
+    }
+    S.packPending = { ...(S.packPending || {}), [id]: to }; cookStay(sel, render);
+    try {
+      const at = must(await S.sb.rpc('set_packed', { target: id, packed: to }));
+      for (const c of [...S.customers, ...(S.kitchenCust ? [S.kitchenCust] : [])]) if (c.orders?.[id]) c.orders[id].packedAt = to ? at || new Date().toISOString() : null;
+    } catch (e) { console.error(e); toast(/could not find the function|set_packed/i.test(e?.message || '') ? 'Couldn’t save that tick: the packing update isn’t on the database yet.' : explain(e)); }
+    finally { delete S.packPending[id]; if (S.view === 'kitchen' && S.ktab === 'cook') cookStay(sel, render); }
+  }
+  function packBtn(o) {
+    if (o.status === 'collected') return `<span class="bag-pack on fixed"><span class="bp-box" aria-hidden="true">✓</span>Collected</span>`;
+    if (o.status === 'ready') return `<span class="bag-pack on fixed"><span class="bp-box" aria-hidden="true">✓</span>Packed · ready</span>`;
+    const on = isPacked(o), ask = S.packAsk === o.id, wait = S.packPending && o.id in S.packPending;
+    return `<button type="button" class="bag-pack ${on ? 'on' : ''} ${ask ? 'ask' : ''}" data-act="pack" data-o="${esc(o.id)}" role="checkbox" aria-checked="${on}" ${wait || S.busy ? 'disabled' : ''}><span class="bp-box" aria-hidden="true">${on ? '✓' : ''}</span>${ask ? 'Allergy label on the bag? Tap again' : on ? 'Packed' : 'Tick when packed'}</button>`;
+  }
   function cookList() {
     const all = batchOrders().filter((o) => o.status !== 'cancelled');
     const way = S.cookWay || 'all', isPost = (o) => o.fulfilment === 'post';
@@ -1715,6 +1905,7 @@
     // Bags at a pick-up point that's no longer in the settings (an older batch) still get a group.
     for (const o of os) if (!isPost(o) && !places.some((p) => p.id === o.pickupId)) places.push({ id: o.pickupId, label: String(o.pickup || o.pickupId).split(' · ')[0], when: '' });
     const at = (o) => (isPost(o) ? 'post' : o.pickupId);
+    const qty = (o, f) => (o.lines || []).filter(f || (() => true)).reduce((a, l) => a + (+l.qty || 0), 0);
     // One card per dish (level 1), split into fresh / frozen (level 2), then where it goes (level 3), and the
     // portions that sit in orders with a special request kept apart with the requests themselves (level 4).
     // Drill-down: count only fresh, only frozen, only portions in orders with a special request, or with any note.
@@ -1732,18 +1923,25 @@
       byItem.set(l.id, row);
     }
     const focusCount = (f) => os.reduce((a, o) => a + (o.lines || []).filter((l) => { const n = orderNotes(o); return f === 'frozen' ? l.frozen : f === 'fresh' ? !l.frozen : f === 'req' ? !!n.req : f === 'notes' ? !!(n.req || n.kn || n.alg) : true; }).reduce((b2, l) => b2 + l.qty, 0), 0);
-    const rows = [...byItem.values()].sort((a, b) => b.total - a.total);
-    const portions = rows.reduce((a, r) => a + r.total, 0);
-    const frozenN = os.reduce((a, o) => a + (o.lines || []).filter((l) => l.frozen).reduce((b2, l) => b2 + l.qty, 0), 0);
+    const rows = [...byItem.values()].sort((a, b) => b.total - a.total || String(a.name).localeCompare(String(b.name)));
+    // The tiles always count every bag shown (the chips below only narrow the dish cards), so they add up:
+    // portions = fresh + frozen = the sum of every bag's lines.
+    const portions = os.reduce((a, o) => a + qty(o), 0), frozenN = os.reduce((a, o) => a + qty(o, (l) => l.frozen), 0);
     const reqN = os.filter((o) => orderNotes(o).req).length, algN = os.filter((o) => orderNotes(o).alg).length;
+    const packedN = os.filter(isPacked).length;
     const noted = os.filter(hasNotes).sort((a, b) => !!orderNotes(b).alg - !!orderNotes(a).alg);
     const count = (w) => (w === 'post' ? all.filter(isPost) : w === 'pickup' ? all.filter((o) => !isPost(o)) : all).length;
     const placeName = (id) => places.find((p) => p.id === id)?.label || id;
-    return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="hint">Cancelled orders left out</span></div>
+    // Bags in a steady order (by name, then code) so ticking one never moves the others; collected ones go last.
+    const bagOrder = (a, b) => (a.status === 'collected') - (b.status === 'collected') || String(a.name || '').localeCompare(String(b.name || ''), 'en-GB', { sensitivity: 'base' }) || String(a.code).localeCompare(String(b.code));
+    const wayLabel = { all: 'Everything', pickup: 'Pick up only', post: 'Post only' }[way];
+    return `<div class="row cook-top" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">Cancelled orders left out</span>${os.length ? '<button class="btn small ghost" data-act="cook-print">Print bag labels</button>' : ''}</span></div>
+    ${nextSteps(batchOrders(), true)}
+    <div class="cook-print-h">Stirring Up Joy · Cook list · ${esc(S.batchFilter === 'all' ? 'All batches' : cfg().title || '')} · ${wayLabel} · printed ${esc(new Date().toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>
     <div class="seg cook-seg" role="group" aria-label="Show">${[['all', 'All'], ['pickup', 'Pick up'], ['post', 'Post']].map(([k, l]) => `<button data-act="cookway" data-v="${k}" aria-pressed="${way === k}">${l} <small>${count(k)}</small></button>`).join('')}</div>
     ${!os.length ? `<div class="empty"><b>${way === 'all' ? 'Nothing to cook yet' : way === 'post' ? 'Nothing to post' : 'Nothing to hand over'}</b>${way === 'all' ? 'Portions per dish add up here as orders come in. Enjoy the calm while it lasts.' : 'Try another filter above.'}</div>` : `
     <div class="cook-tiles">
-      <div class="ct"><b data-count="${os.length}">${os.length}</b><span>bag${os.length === 1 ? '' : 's'}</span></div>
+      <a class="ct ct-bags" href="#cook-bags"><b data-count="${os.length}">${os.length}</b><span>bag${os.length === 1 ? '' : 's'} · <span class="ct-packed">${packedN} packed</span></span></a>
       <div class="ct"><b data-count="${portions}">${portions}</b><span>portions</span></div>
       <div class="ct ct-fresh"><b data-count="${portions - frozenN}">${portions - frozenN}</b><span>fresh</span></div>
       <div class="ct ct-frz"><b data-count="${frozenN}">${frozenN}</b><span>❄ frozen</span></div>
@@ -1757,7 +1955,7 @@
     <section class="sec"><div class="sec-h"><h3>What to cook</h3><small>${rows.length} dish${rows.length === 1 ? '' : 'es'} · tap one for its orders</small></div>
       <div class="chips cook-focus" role="group" aria-label="Count only">${[['all', 'All'], ['fresh', 'Fresh'], ['frozen', '❄ Frozen'], ['req', '⚑ Special requests'], ['notes', 'Any note']].map(([k2, l2]) => `<button data-act="cookfocus" data-v="${k2}" aria-pressed="${focus === k2}">${l2}<small>${focusCount(k2)}</small></button>`).join('')}</div>
       ${!rows.length ? `<div class="empty"><b>Nothing ${focus === 'frozen' ? 'frozen' : focus === 'fresh' ? 'fresh' : focus === 'req' ? 'with a special request' : 'with a note'} here</b>Pick another filter above.</div>` : ''}
-      <div class="cook-items">${rows.map((r) => { const open = (S.cookOpen || []).includes(r.id); return `<div class="cook-item ${r.alg ? 'has-alg' : ''} ${open ? 'open' : ''}">
+      <div class="cook-items">${rows.map((r) => { const open = (S.cookOpen || []).includes(r.id); return `<div class="cook-item ${r.alg ? 'has-alg' : ''} ${open ? 'open' : ''}" data-dish="${esc(r.id)}">
         <button type="button" class="ci-tap" data-act="cookopen" data-v="${esc(r.id)}" aria-expanded="${open}" aria-label="${esc(r.name)}: ${open ? 'hide' : 'show'} its orders"></button>
         <div class="ci-n"><b>${esc(r.name)}</b>${r.alg ? '<span class="ci-alg">allergy order</span>' : ''}<span class="ci-more" aria-hidden="true">${open ? '▴' : '▾'}</span></div>
         <b class="ci-t" data-count="${r.total}">${r.total}</b>
@@ -1768,18 +1966,25 @@
           <div class="cio-m">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))} · ${esc(l.frozen ? 'Frozen' : l.prep || 'Fresh')} · ${STATUS[o.status] || esc(o.status)}</div>${notesBlock(o)}</li>`).join('')}</ul>` : ''}
       </div>`; }).join('')}</div>
     </section>
-    ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), nBags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk).length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags} bag${nBags === 1 ? '' : 's'} ${wh}</span></div>
+    <div id="cook-bags"></div>
+    ${[['pickup', '📍 Pick up', 'to hand over'], ['post', '📦 Post', 'to pack and send']].map(([wk, wl, wh]) => { const group = places.filter((p) => (p.id === 'post') === (wk === 'post')), bags = os.filter((o) => (isPost(o) ? 'post' : 'pickup') === wk), nBags = bags.length, nDone = bags.filter((o) => o.status === 'collected').length; if (!nBags) return ''; return `<section class="sec way-sec way-${wk}"><div class="way-h"><h3>${wl}</h3><span>${nBags - nDone} bag${nBags - nDone === 1 ? '' : 's'} ${wh}${nDone ? ` · ${nDone} ${wk === 'post' ? 'sent' : 'collected'}` : ''}</span></div>
       ${group.map((p) => {
-        const list = os.filter((o) => at(o) === p.id);
+        const list = os.filter((o) => at(o) === p.id).sort(bagOrder);
         if (!list.length) return '';
-        const toReady = list.filter((o) => o.status === 'confirmed').map((o) => o.id);
-        return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} ${p.id === 'post' ? 'packed' : 'ready'}</button>` : ''}</div>
-          <div class="list">${list.map((o) => { const wa = (o.phone || '').replace(/[^\d]/g, ''), a = o.address || {}; return `<article class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${orderNotes(o).alg ? 'has-alg' : ''}">
+        const packed = list.filter(isPacked).length;
+        const toReady = list.filter((o) => o.status === 'confirmed' && isPacked(o)).map((o) => o.id);
+        const unpacked = list.filter((o) => (o.status === 'confirmed' || o.status === 'new') && !isPacked(o)).length;
+        return `<div class="bag-group"><div class="bag-gh"><span><b>${p.id === 'post' ? 'By courier' : esc(p.label)}</b> <span class="hint">${p.id === 'post' ? '' : esc(p.when || '')}${p.when && p.id !== 'post' ? ' · ' : ''}${list.length} bag${list.length === 1 ? '' : 's'}</span></span>${toReady.length ? `<button class="btn small" data-act="ready-all" data-ids="${esc(toReady.join(','))}" ${S.busy ? 'disabled' : ''}>Mark ${toReady.length} packed bag${toReady.length === 1 ? '' : 's'} ${p.id === 'post' ? 'ready to post' : 'ready'}</button>` : ''}</div>
+          <div class="bag-prog" role="progressbar" aria-label="${esc(p.id === 'post' ? 'By courier' : p.label)}: bags packed" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${packed}"><span class="bp-bar"><i style="transform:scaleX(${list.length ? packed / list.length : 0})"></i></span><small>${packed === list.length ? 'All packed' : `${packed} of ${list.length} packed${unpacked ? ' · tick each bag as it’s packed' : ''}`}</small></div>
+          <div class="list">${list.map((o) => { const a = o.address || {}, n = orderNotes(o), q = qty(o), fz = qty(o, (l) => l.frozen); return `<article id="bag-${esc(o.id)}" class="bag-card ${isPost(o) ? 'w-post' : 'w-pick'} ${hasNotes(o) ? 'noted' : ''} ${n.alg ? 'has-alg' : ''} ${isPacked(o) ? 'is-packed' : ''} ${o.status === 'collected' ? 'done' : ''}" data-bag="${esc(o.id)}">
             <div class="bag-way">${isPost(o) ? '📦 POST' : '📍 PICK UP · ' + esc(String(o.pickup || '').split(' · ')[0])}</div>
             <div class="bag-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
-            <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
             ${notesBlock(o)}
+            <ul class="bag-lines">${(o.lines || []).map((l) => `<li><b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}</li>`).join('')}</ul>
+            <div class="bag-n">${q} portion${q === 1 ? '' : 's'} in this bag${fz ? ` · ${fz} frozen` : ''}</div>
+            ${o.status === 'new' ? `<div class="bag-unpaid">Not paid yet. Check before it leaves the kitchen.</div>` : ''}
             ${isPost(o) ? `<div class="bag-addr"><span>${esc(addrText(a) || 'Address to confirm')}${a.safe ? ` · Safe place: ${esc(a.safe)}` : ''}${a.note ? ` · <b>Postage note:</b> ${esc(a.note)}` : ''}</span>${addrText(a) ? `<button type="button" class="copy-btn" data-act="copyval" data-v="${esc([o.name, a.line1, a.line2, a.city, a.postcode, a.phone].filter(Boolean).join('\n'))}">Copy</button>` : ''}</div>` : ''}
+            ${packBtn(o)}
             ${o.status === 'ready' ? `<button class="btn small ok" data-act="msg-open" data-o="${esc(o.id)}">Tell ${esc((o.name || '').split(' ')[0] || 'them')} it’s ${isPost(o) ? 'on its way' : 'ready'}</button>` : ''}
           </article>`; }).join('')}</div></div>`;
       }).join('')}
@@ -2501,10 +2706,12 @@
     const el = document.createElement('div'); el.id = 'editdlg'; el.className = 'just-open';
     const priceOf = (l) => { const m = menu().find((x) => x.id === l.id); return m ? (l.frozen && m.freeze !== false ? frozenPrice(m) : +m.price) : l.price; };
     const est = () => { const qty = st.lines.reduce((s2, l) => s2 + (+l.qty || 0), 0), sub = st.lines.reduce((s2, l) => s2 + (+l.qty || 0) * priceOf(l), 0), d = deal(), disc = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), sub) : 0;
-      const fee = st.way === 'post' ? (o.fulfilment === 'post' ? o.postFee : +postage().sizes.normal || 0) : 0; return { sub, disc, fee, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
+      // Like admin_edit_order: an order switched to Post, or still 'tbc', has postage to confirm (£0) until the kitchen picks a box.
+      const tbc = st.way === 'post' && !(o.fulfilment === 'post' && o.postSize !== 'tbc');
+      const fee = st.way === 'post' && !tbc ? o.postFee : 0; return { sub, disc, fee, tbc, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
     const pickups = [...(cfg().pickups || []), ...(o.fulfilment === 'pickup' && !(cfg().pickups || []).some((p) => p.id === o.pickupId) ? [{ id: o.pickupId, label: String(o.pickup).split(' · ')[0], when: 'older batch' }] : [])];
     const inp = (k, label, extra = '') => `<label class="f">${label}<input type="text" data-ed="${k}" value="${esc(st[k])}" ${extra}></label>`;
-    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div><span>Postage</span><span>${money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>New total</span><span>${money(t.total)}</span></div></div>`; };
+    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div class="ed-post${t.tbc ? ' tbc' : ''}"><span>Postage</span><span>${t.tbc ? 'to confirm' : money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>${t.tbc ? 'New total, before postage' : 'New total'}</span><span>${money(t.total)}</span></div></div>`; };
     const paint = () => {
       el.innerHTML = `<div class="pin-card msg-card edit-card" role="dialog" aria-modal="true" aria-labelledby="ed-t">
         <h2 id="ed-t">Edit ${esc(o.code)}</h2><p class="hint" style="margin:0">${esc(o.name)} · prices come from the current menu</p>
@@ -2591,7 +2798,9 @@
 
   // ---------- actions ----------
   function explain(e) {
-    const m = (e && e.message) || '';
+    const m = (e && e.message) || '', k = netKind(e);
+    if (k === 'session') return sessionMsg();
+    if (k) return NET_MSG[k];
     if (/closed|not available|quantity|no dishes|pick-up|reward|admins|adjustment|open orders|postage address/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
     if (/rate limit|too many/i.test(m)) return 'Too many tries. Give it a minute.';
@@ -2606,7 +2815,14 @@
     if (S.busy) return;
     S.busy = true; render();
     try { await fn(); if (okMsg) toast(okMsg); }
-    catch (e) { console.error(e); toast(explain(e)); }
+    catch (e) {
+      console.error(e);
+      const k = netKind(e);
+      // Offline or a server hiccup: nothing went through, so offer Retry. No reply in time: it may have,
+      // so refresh what's on screen instead and let them check.
+      toast(explain(e), k === 'offline' || k === 'server' ? { label: 'Retry', fn: () => run(fn, okMsg) } : null);
+      if (k === 'slow') refreshSoon();
+    }
     finally { S.busy = false; render(); }
   }
   async function saveProfile(fields) {
@@ -2721,6 +2937,7 @@
         return;
       }
     }
+    if (a === 'net-retry') { retryLoads(); return; }
     if (a === 'pin-emergency') { emergencyPin(b.dataset.id); return; }
     if (a === 'share') { openShare(b.dataset.k, b.dataset.id); return; }
     if (a === 'allergy-open') { openAllergies(); return; }
@@ -2729,7 +2946,7 @@
     if (a === 'klock') { lockKitchen(false); return; }
     if (a === 'reel-open') { openReel(); return; }
     if (a === 'view' && b.dataset.v === 'kitchen' && !kitchenOpen()) { openKitchenPad(); return; }
-    if (a === 'view') { S.view = b.dataset.v; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
+    if (a === 'view') { const to = b.dataset.v; viewSplash(to, b, () => { S.view = to; S.enter = true; render(); window.scrollTo({ top: 0 }); }); }
     else if (a === 'tab') {
       S.drawer = false;
       if (S.tab === 'card' && S.fresh && S.uid) { store.set('suj.stamps.' + S.uid, String(card(S.me).stamps)); S.fresh = 0; }
@@ -2774,9 +2991,12 @@
     else if (a === 'menu-export') exportMenu();
     else if (a === 'orders-export') exportOrders();
     else if (a === 'order-edit') openOrderEdit(b.dataset.o);
-    else if (a === 'cookfocus') { S.cookFocus = b.dataset.v; render(); }
-    else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }
-    else if (a === 'cookway') { S.cookWay = b.dataset.v; render(); }
+    else if (a === 'cookfocus') { const v = b.dataset.v; cookStay(`[data-act="cookfocus"][data-v="${v}"]`, () => { S.cookFocus = v; render(); }); }
+    else if (a === 'cookopen') { const v = b.dataset.v, cur = S.cookOpen || []; cookStay(`[data-act="cookopen"][data-v="${CSS.escape(v)}"]`, () => { S.cookOpen = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; render(); }); }
+    else if (a === 'cookway') { const v = b.dataset.v; cookStay(`[data-act="cookway"][data-v="${v}"]`, () => { S.cookWay = v; render(); }); }
+    else if (a === 'pack') togglePacked(b.dataset.o);
+    else if (a === 'cook-print') { document.body.classList.add('printing-cook'); const done = () => document.body.classList.remove('printing-cook'); window.addEventListener('afterprint', done, { once: true }); try { window.print(); } finally { setTimeout(done, 1500); } }
+    else if (a === 'cook-go') { S.ktab = 'cook'; S.enter = true; withTransition(render); window.scrollTo({ top: 0 }); }
     else if (a === 'frzset') { S.frozen[b.dataset.id] = b.dataset.v === '1'; render(); }
     else if (a === 'frz') { S.frozen[b.dataset.id] = !S.frozen[b.dataset.id]; render(); }
     else if (a === 'ship') { S.form.ship = b.dataset.v; if (b.dataset.v === 'post' && !forCustomer()) fillAddr(S.me?.address); render(); }
@@ -2858,7 +3078,6 @@
     else if (a === 'status') setOrderStatus(b.dataset.o, b.dataset.s);
     else if (a === 'order-cancel') confirmCancel(b.dataset.o);
     else if (a === 'k-jump') { const el = document.querySelector(`#main .order[data-oid="${CSS.escape(b.dataset.o)}"]`); if (el) { if (el.classList.contains('k-hide')) { S.kQ = ''; const qi = $('#k-q'); if (qi) qi.value = ''; paintOrderSearch(); } el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); flashOrder(b.dataset.o); } else { S.kStatus = ''; S.kKeep = []; S.kQ = ''; render(); setTimeout(() => { document.querySelector(`#main .order[data-oid="${CSS.escape(b.dataset.o)}"]`)?.scrollIntoView({ block: 'start' }); flashOrder(b.dataset.o); }, 30); } }
-    else if (a === 'k-undo') { const u = S.kUndo; S.kUndo = null; const t = $('#toast'); t.hidden = true; t.classList.remove('has-undo'); if (u) u(); }
     else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
     else if (a === 'me-sec') { const v = b.dataset.v, o = meOpen(); S.meOpen = o.includes(v) ? o.filter((x) => x !== v) : [...o, v]; store.set('suj.meOpen', JSON.stringify(S.meOpen)); render(); }
@@ -2945,7 +3164,7 @@
   S.form.phone = store.get('suj.phone') || '';
   const conf = window.SUJ_CONFIG || {};
   if (!conf.supabaseUrl || !conf.supabaseAnonKey || !window.supabase) { S.noConfig = true; render(); return; }
-  S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey);
+  S.sb = window.supabase.createClient(conf.supabaseUrl, conf.supabaseAnonKey, { global: { fetch: netFetch } });
   render();
   Promise.all([loadConfig(), loadSummary()]).then(() => {
     S.enter = true; if (S.config && !store.get('suj.welcomed') && !location.hash.includes('access_token')) S.welcome = 0; render(); });
@@ -3026,7 +3245,7 @@
         } else if (p.get('code')) {
           const { error } = await S.sb.auth.exchangeCodeForSession(p.get('code'));
           toast(error ? 'That sign-in link has expired. Ask for a new one.' : 'You’re in.');
-        } else if (p.get('error_description')) toast(p.get('error_description'));
+        } else if (p.get('error_description')) toast('That sign-in link has expired or was already used. Ask for a new one.');
       } catch (e) { console.error(e); }
     });
   }

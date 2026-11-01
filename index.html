@@ -1299,6 +1299,31 @@ input:disabled { opacity: .5; }
 .me-check li.mc-tip { color: var(--muted); }
 .me-check li .linkish { flex: none; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .me-body, .dish-ed { animation: none; } .me-chev, .me-switch .sw, .me-switch .sw::after { transition: none; } }
+/* ===== Smoothness, errors and polish (shared layer) ===== */
+/* Offline / couldn't-load strip above the page, and the error state that replaces placeholders. */
+.netbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--butter); color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1.35; }
+.netbar[hidden] { display: none; }
+.netbar .btn { flex: none; }
+.net-err .mascot { margin: 0 auto 6px; }
+.net-err .btn { margin-top: 10px; }
+/* Toast with an action (Retry). */
+#toast[hidden] { display: none; }
+#toast.has-act { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 22px; width: max-content; line-height: 1.3; }
+.toast-act { position: relative; flex: none; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--sambal); color: var(--sambal-ink); font: inherit; font-weight: 800; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .netbar.slide-in { animation: net-in .3s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes net-in { from { opacity: 0; transform: translateY(-6px); } }
+}
+/* Touch screens: every control gets at least a 44 px tap area. Small pills keep their look and grow an
+   invisible hit area instead (::before is free on all of these); position only applies where nothing else sets it. */
+@media (pointer: coarse) {
+  :where(.btn, .seg button, .chips button, .catnav button, .wish, .copy-btn, .ktimer, .joybtn, .pop-add, .ps-minus, .linkish, .alg, .me-switch, .step button, .toast-act, .switch button) { position: relative; }
+  :is(.btn, .seg button, .chips button, .catnav button, .wish, .copy-btn, .ktimer, .joybtn, .pop-add, .ps-minus, .linkish, .alg, .me-switch, .step button, .toast-act)::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  /* Rows that scroll sideways clip what sticks out, so give them room above and below without moving anything. */
+  .chips { padding-block: 5px; margin-top: -5px; margin-bottom: 9px; }
+  .switch button { min-height: 44px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select { min-height: 44px; }
+}
 
 /* ---------- Maheera tab: Maheera's mark with a warm glow; Maheera | Insights switch ---------- */
 .ti.mh-mark { color: #E0A526; filter: drop-shadow(0 0 3px rgba(224, 165, 38, .55)) drop-shadow(0 0 8px rgba(224, 165, 38, .35)); animation: mh-glow 3.2s ease-in-out infinite; }
@@ -1308,6 +1333,59 @@ input:disabled { opacity: .5; }
 .mh-seg button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { .ti.mh-mark { animation: none; } }
 
+/* ---------- Cook list & Recap: packing ticks, bag labels, printable view, next steps ---------- */
+.ct-bags .ct-packed { color: var(--pandan); }
+.bag-card { position: relative; }
+.bag-card .cn-alg { border: 1.5px solid var(--sambal); }
+.bag-n { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.bag-unpaid { font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: var(--butter); color: var(--ink); }
+.bag-pack { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 14px; border: 1.5px dashed var(--line); background: var(--paper); color: var(--ink); font: inherit; font-weight: 800; font-size: 15px; text-align: left; cursor: pointer; transition: transform .12s cubic-bezier(.22, 1, .36, 1); }
+.bag-pack:active:not(:disabled) { transform: scale(.98); transition-duration: 0s; }
+.bag-pack:disabled { opacity: .6; cursor: progress; }
+.bag-pack:focus-visible { outline: 2px solid var(--sambal); outline-offset: 2px; }
+.bp-box { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 2px solid var(--muted); background: var(--card); font-size: 16px; line-height: 1; }
+.bag-pack.on { border-style: solid; border-color: transparent; background: color-mix(in srgb, var(--pandan) 18%, var(--card)); }
+.bag-pack.on .bp-box { background: var(--pandan); border-color: var(--pandan); color: var(--card); }
+.bag-pack.ask { border: 2px solid var(--sambal); background: color-mix(in srgb, var(--sambal) 10%, var(--card)); color: var(--sambal); }
+.bag-pack.fixed { cursor: default; font-size: 14px; min-height: 40px; }
+.bag-card.is-packed:not(.done) { border-left-style: double; }
+.bag-card.done { opacity: .62; }
+.bag-prog { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.bp-bar { flex: 0 0 96px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bp-bar i { display: block; height: 100%; background: var(--pandan); border-radius: inherit; transform-origin: 0 50%; transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
+.cook-print-h { display: none; }
+.rc-next { margin-top: 0; margin-bottom: 14px; }
+.rc-steps { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.rc-step { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: baseline; text-align: left; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: transform .12s cubic-bezier(.22, 1, .36, 1); }
+.rc-step { text-decoration: none; }
+.bag-card { scroll-margin-top: 90px; }
+.rc-step:active { transform: scale(.98); transition-duration: 0s; }
+.rc-step b { grid-row: 1 / span 2; font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; align-self: center; }
+.rc-step span { font-weight: 800; font-size: 14.5px; }
+.rc-step small { color: var(--muted); font-size: 12.5px; }
+.rc-step.rs-pay, .rc-step.rs-unpaid { background: var(--butter); border-color: transparent; }
+.rc-step.rs-pack { background: var(--peach); border-color: transparent; }
+.rc-step.rs-ready { background: var(--mint); border-color: transparent; }
+.rc-step.rs-hand { background: var(--sky); border-color: transparent; }
+.rc-step.has-alg { border: 1.5px solid var(--sambal); }
+.rc-step.has-alg small { color: var(--sambal); font-weight: 700; }
+.rc-clear { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: var(--mint); color: var(--ink); font-size: 14.5px; }
+@media (prefers-reduced-motion: reduce) { .bp-bar i, .bag-pack, .rc-step { transition: none; } }
+@media print {
+  body.printing-cook { background: #fff !important; color: #000; }
+  body.printing-cook::before, body.printing-cook > *:not(#wrap), body.printing-cook #wrap > *:not(#main) { display: none !important; }
+  body.printing-cook #main .cook-top, body.printing-cook #main .rc-next, body.printing-cook #main .cook-seg, body.printing-cook #main .cook-focus, body.printing-cook #main .ci-tap, body.printing-cook #main .ci-more,
+  body.printing-cook #main .bag-gh .btn, body.printing-cook #main .bag-card .btn, body.printing-cook #main .copy-btn, body.printing-cook #main .bp-bar { display: none !important; }
+  body.printing-cook .cook-print-h { display: block; font-weight: 800; font-size: 13px; margin-bottom: 8px; }
+  body.printing-cook #main * { color: #000 !important; background: #fff !important; box-shadow: none !important; animation: none !important; }
+  body.printing-cook .ct, body.printing-cook .cook-item, body.printing-cook .cn-card, body.printing-cook .bag-card { border: 1px solid #000 !important; break-inside: avoid; }
+  body.printing-cook .bag-card { border-width: 2px !important; opacity: 1; }
+  body.printing-cook .bag-card.has-alg, body.printing-cook .cn-card.has-alg { border-width: 4px !important; }
+  body.printing-cook .cn-alg { border: 2px solid #000 !important; font-weight: 800; text-transform: uppercase; }
+  body.printing-cook .way-sec { padding: 0; }
+  body.printing-cook .bag-pack { border: 0 !important; min-height: 0; padding: 0; }
+  body.printing-cook .bp-box { border: 2px solid #000 !important; }
+}
 /* ---------- Joy Card: the last stamp is a surprise ---------- */
 .stamp.gift { display: grid; place-items: center; align-content: center; gap: 0; line-height: 1.1; }
 .stamp.gift span { font-size: 20px; }
@@ -1363,6 +1441,27 @@ input:disabled { opacity: .5; }
 .post-warn { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--butter); font-size: 13px; font-weight: 700; }
 .pay.wait { background: var(--butter); }
 
+/* ---------- Switching between Customer and Kitchen: a colour wash from the tapped switch, a mark, then the new view ---------- */
+#vsplash { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: auto; }
+#vsplash[hidden] { display: none; }
+#vsplash .vs-blob { position: absolute; border-radius: 50%; transform: scale(0); will-change: transform; }
+#vsplash.to-kitchen .vs-blob { background: radial-gradient(circle at 50% 50%, #3a2318 0, #2a1a12 55%, #1d140f 100%); }
+#vsplash.to-customer .vs-blob { background: radial-gradient(circle at 50% 50%, #fff6ea 0, #f8dfc4 60%, #f3c9a8 100%); }
+#vsplash .vs-mark { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; opacity: 0; transform: translateY(10px) scale(.96); }
+#vsplash .vs-mark svg.vs-bowl { width: 96px; height: 96px; overflow: visible; }
+#vsplash .vs-mark img { width: 104px; height: 104px; border-radius: 50%; box-shadow: 0 12px 30px rgba(110, 26, 14, .25); }
+#vsplash .vs-mark b { font-family: var(--script); font-weight: 400; font-size: 40px; line-height: 1; }
+#vsplash .vs-mark small { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+#vsplash.to-kitchen .vs-mark { color: #fbeedd; }
+#vsplash.to-customer .vs-mark { color: #6e1a0e; }
+#vsplash .steam { fill: none; stroke: #fbeedd; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 14; }
+#vsplash.go .vs-blob { transform: scale(1); transition: transform .42s cubic-bezier(.22, 1, .36, 1); }
+#vsplash.go .vs-mark { opacity: 1; transform: none; transition: opacity .24s ease-out .14s, transform .34s cubic-bezier(.22, 1, .36, 1) .14s; }
+#vsplash.go .steam { animation: steam 1.1s ease-in-out infinite; }
+#vsplash.go .steam.s2 { animation-delay: .2s; } #vsplash.go .steam.s3 { animation-delay: .4s; }
+#vsplash.out { opacity: 0; transition: opacity .3s ease-out; }
+#vsplash.out .vs-mark { transform: translateY(-8px) scale(1.02); transition: transform .3s ease-out; }
+
 /* ---------- Kitchen Orders: search, unpaid and allergy flags, undo, flash after a change ---------- */
 .k-search { max-width: 420px; margin-bottom: 4px; }
 .k-search input { width: 100%; background: var(--card); border: 1.5px solid var(--line); }
@@ -1383,10 +1482,6 @@ input:disabled { opacity: .5; }
 .ps-diff { margin: 0; width: 100%; text-align: left; }
 .ps-diff.warn { color: var(--warn); font-weight: 700; }
 .ed-bad input, .ed-bad textarea { border-color: var(--sambal) !important; }
-#toast.has-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 18px; width: min(480px, calc(100% - 32px)); text-align: left; }
-#toast[hidden] { display: none; }
-.toast-undo { flex: none; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 800; background: var(--paper); color: var(--ink); cursor: pointer; }
-.toast-undo:active { transform: scale(.95); transition-duration: 0s; }
 .order.k-flash { position: relative; }
 .order.k-flash::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid var(--pandan); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1404,15 +1499,16 @@ input:disabled { opacity: .5; }
 <body>
 <div class="wrap" id="wrap">
   <header class="top">
-    <button class="mh-btn" id="mhbtn" data-act="ktab-sub" data-v="maheera" aria-label="Maheera and insights" title="Maheera & insights" hidden></button>
     <img class="logo" src="icon-192.png" alt="Stirring Up Joy logo" width="58" height="58">
     <div class="brand">
       <h1>Stirring Up Joy</h1>
       <p>Indonesian home cooking · London · Pre-order only</p>
     </div>
+    <button class="mh-btn" id="mhbtn" data-act="ktab-sub" data-v="maheera" aria-label="Maheera and insights" title="Maheera & insights" hidden></button>
     <div class="acct" id="acct"></div>
   </header>
   <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="netbar" id="netbar" role="status" hidden></div>
   <main id="main"></main>
   <footer class="hint" style="margin-top:40px;text-align:center">Follow <a href="https://www.instagram.com/stirringup_joy/" target="_blank" rel="noopener" style="color:inherit">@StirringUp_Joy</a> for the next batch · Halal · Made in London, best eaten on the nearest bench</footer>
 </div>
@@ -1420,6 +1516,7 @@ input:disabled { opacity: .5; }
 <div class="savebar" id="savebar" role="region" aria-label="Unsaved menu changes" aria-live="polite" hidden></div>
 <div id="toast" role="status" hidden></div>
 <div id="welcome" hidden></div>
+<div id="vsplash" hidden aria-hidden="true"><div class="vs-blob"></div><div class="vs-mark"></div></div>
 <div id="pinpad" hidden></div>
 <div id="pwdlg" hidden></div>
 <div id="drawer" hidden></div>
