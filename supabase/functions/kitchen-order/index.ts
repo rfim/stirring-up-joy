@@ -118,6 +118,8 @@ Deno.serve(async (req: Request) => {
     user_id: memberId, placed_by: me.user.id, lines, pickup_id: String(b.pickup_id ?? ''), name,
     fulfilment: b.fulfilment === 'post' ? 'post' : 'pickup', address: b.fulfilment === 'post' ? { ...address, note: postNote } : null,
     note: String(b.note ?? '').slice(0, 500), kitchen_note: String(b.kitchen_note ?? '').slice(0, 500), use_reward: b.use_reward === true,
+    // The box the kitchen picked at its checkout (price_order charges it); otherwise postage stays to confirm.
+    post_size: b.fulfilment === 'post' && ['normal', 'medium', 'large'].includes(String(b.post_size)) ? String(b.post_size) : 'tbc',
   }).select().single();
   if (oErr) return fail(oErr.message);
   // A discount the kitchen gave at its checkout: saved as the order's adjustment with its reason, and the
