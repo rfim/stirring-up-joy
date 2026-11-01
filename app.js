@@ -911,12 +911,21 @@
       <button type="button" class="wl-skip" data-act="pay-close">Close</button>
       <h2 id="ps-title">Record payment</h2>
       <p class="hint" style="margin:0"><span class="code">${esc(o.code)}</span> · ${esc(o.name || '')} · total ${money(o.total)}</p>
+      ${postTbc(o) ? '<div class="post-warn" style="width:100%">Postage isn’t set yet, so this total has no postage in it. Set the box on the order first if you can.</div>' : ''}
       ${o.paidClaimedAt ? `<div class="paid-claim" style="width:100%"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))}</div>` : ''}
       <div class="pay-methods" role="radiogroup" aria-label="Payment method">${Object.entries(PAY_METHODS).map(([k, l]) => `<button type="button" role="radio" aria-checked="${f.method === k}" data-act="pay-method" data-v="${k}">${l}</button>`).join('')}</div>
       <label class="f" style="width:100%">Amount received (£)<input type="number" id="ps-amount" data-ps="amount" min="0" step="0.01" value="${esc(f.amount)}" inputmode="decimal"></label>
-      <button class="btn" type="submit" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : 'Record payment & confirm'}</button>
+      <p class="hint ps-diff" id="ps-diff" aria-live="polite">${payDiffText(o, f.amount)}</p>
+      <button class="btn" type="submit" id="ps-go" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Saving…' : payGoText(f.amount)}</button>
     </form>`;
   }
+  // The pay sheet says when the amount doesn't match the total, while typing (repainted in place).
+  function payDiffText(o, v) {
+    const a = parseFloat(v); if (!(a >= 0)) return 'Enter the amount that landed.';
+    const d = Math.round((a - o.total) * 100) / 100;
+    return !d ? 'Matches the total.' : d < 0 ? `${money(-d)} short of the ${money(o.total)} total. Record it anyway if that’s what landed.` : `${money(d)} more than the ${money(o.total)} total.`;
+  }
+  const payGoText = (v) => (parseFloat(v) >= 0 ? `Record ${money(parseFloat(v))} & confirm` : 'Record payment & confirm');
   function invoiceText(o) {
     const p = cfg().payment || {};
     return [`INVOICE ${o.code} · Stirring Up Joy`, `Date: ${fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`, `Bill to: ${o.name || ''}`, '',
@@ -1880,22 +1889,32 @@
     </section>`;
   }
   function kOrders() {
-    const all = batchOrders();
-    const os = S.kStatus ? all.filter((o) => o.status === S.kStatus) : all;
+    const all = batchOrders(), keep = S.kKeep || [], q = S.kQ || '';
+    // A card that just changed status stays where it is until the filter changes, so the list never jumps under a thumb.
+    const os = S.kStatus ? all.filter((o) => o.status === S.kStatus || keep.includes(o.id)) : all;
+    const unpaid = all.filter((o) => o.status === 'new' && !o.paidAt), owed = unpaid.reduce((x, o) => x + (+o.total || 0), 0), says = unpaid.filter((o) => o.paidClaimedAt).length;
+    const shown = os.filter((o) => orderHit(o, q)).length;
+    const tbc = all.filter((o) => postTbc(o) && o.status !== 'cancelled');
     return `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">${batchSelect()}<span class="row" style="gap:10px"><span class="hint">${esc(closesText())}</span><button class="btn small ghost" data-act="orders-export" ${all.length ? '' : 'disabled'}>Export to Excel</button></span></div>
+    <label class="f k-search">Find an order<input type="text" id="k-q" data-kq="1" role="searchbox" value="${esc(q)}" placeholder="Name, code or phone" autocomplete="off" enterkeyhint="search"></label>
+    <p class="hint k-qinfo" id="k-qinfo" aria-live="polite">${orderHitText(q, shown)}</p>
+    ${tbc.length ? `<div class="k-tbc-bar" role="status"><b>${tbc.length} posted order${tbc.length > 1 ? 's need' : ' needs'} postage set</b><span>Pick a box or amount before sending payment details:</span><span class="k-tbc-codes">${tbc.map((o) => `<button type="button" class="linkish" data-act="k-jump" data-o="${esc(o.id)}">${esc(o.code)} · ${esc(firstName(o.name))}</button>`).join('')}</span></div>` : ''}
+    ${unpaid.length ? `<button class="k-unpaid-bar" data-act="kfilter" data-v="new"><b>${unpaid.length} unpaid · ${money(owed)} to come in</b><span>${says ? `${says} say${says > 1 ? '' : 's'} they’ve paid. Check the bank, then record it.` : 'Record each payment when it lands.'}</span></button>` : ''}
     <div class="chips" role="group" aria-label="Filter by status">${[['', 'All'], ['new', 'New'], ['confirmed', 'Confirmed'], ['ready', 'Ready'], ['collected', 'Collected'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-act="kfilter" data-v="${k}" aria-pressed="${S.kStatus === k}">${l}<small>${k ? all.filter((o) => o.status === k).length : all.length}</small></button>`).join('')}</div>
     <section class="sec"><div class="list">
       ${!os.length ? S.kStatus ? `<div class="empty"><b>No ${STATUS[S.kStatus].toLowerCase()} orders</b>Pick another status above.</div>` : `<div class="empty"><b>No orders in this batch yet</b>Share the link on Instagram and WhatsApp, then put the kettle on. New pre-orders land here.</div>` : os.map((o) => {
         const cc = card(o.customer);
         const wa = (o.phone || '').replace(/[^\d]/g, '');
-        return `<article class="order">
-          <div class="h"><span><span class="code">${esc(o.code)}</span> · <b>${esc(o.name)}</b> ${wa ? `<a class="hint" href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(o.phone)}</a>` : ''}</span><span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></div>
+        const isUnpaid = o.status === 'new' && !o.paidAt, alg = orderNotes(o).alg;
+        const back = { confirmed: 'new', ready: 'confirmed', collected: 'ready', cancelled: 'new' }[o.status];
+        return `<article class="order${isUnpaid ? ' k-unpaid' : ''}${alg ? ' k-alg' : ''}${orderHit(o, q) ? '' : ' k-hide'}" data-oid="${esc(o.id)}" data-find="${esc(orderKey(o))}">
+          <div class="h"><span><span class="code">${esc(o.code)}</span> · <b>${esc(o.name)}</b> ${wa ? `<a class="hint" href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(o.phone)}</a>` : ''}</span><span class="k-tags">${alg ? `<span class="k-tag alg">${ALG_ICON}Allergies</span>` : ''}${postTbc(o) && o.status !== 'cancelled' ? '<span class="k-tag tbc">Postage to set</span>' : ''}${isUnpaid ? `<span class="k-tag unpaid">${o.paidClaimedAt ? 'Says paid' : 'Unpaid'}</span>` : ''}<span class="pill ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span></span></div>
           <div class="lines">${(o.lines || []).map((l) => `<b>${l.qty}×</b> ${esc(l.name)}${l.prep && l.prep !== 'Fresh' ? ` <span class="frz">${l.frozen ? '❄ ' : ''}${esc(l.prep)}</span>` : ''}`).join(' · ')}</div>
           ${o.fulfilment === 'post' ? postBlock(o) : ''}
           ${kitchenNote(o)}
           <div class="row hint"><span>${esc(o.pickup)}</span><span>·</span><b style="color:var(--ink)">${money(o.total)}</b>${o.discount ? `<span>(${money(o.discount)} deal)</span>` : ''}${o.fulfilment === 'post' ? `<span>${postTbc(o) ? '+ postage, to confirm' : `(incl. ${o.postFee ? money(o.postFee) : 'free'} postage)`}</span>` : ''}${o.adjust ? `<span class="adj">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))} ${esc(o.adjustReason || (o.adjust < 0 ? 'discount' : 'adjustment'))}</span>` : ''}<span>·</span><span>${fmtDate(o.createdAt)}</span></div>
           ${o.note ? `<div class="quote ${/^ALLERGIES:/.test(o.note) ? 'alg-quote' : ''}">${/^ALLERGIES:/.test(o.note) ? ALG_ICON : ''}${esc(o.note)}</div>` : ''}
-          ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}</div>` : ''}
+          ${o.paidAt ? `<div class="paid-claim"><b>Paid ${money(o.paidAmount ?? o.total)}</b> · ${PAY_METHODS[o.paidMethod] || 'payment'} · ${esc(fmtDate(o.paidAt))}${o.paidAmount != null && Math.abs(o.paidAmount - o.total) >= 0.01 ? ` · <b class="k-diff">${o.paidAmount < o.total ? `${money(o.total - o.paidAmount)} short` : `${money(o.paidAmount - o.total)} over`}</b>` : ''}</div>` : ''}
           ${o.status === 'new' && o.paidClaimedAt ? `<div class="paid-claim"><b>Customer says paid</b> · ${esc(fmtDate(o.paidClaimedAt))} · check for reference <span class="code">${esc(o.code)}</span></div>` : ''}
           ${o.status === 'ready' ? `<button class="btn small ok wa-ready" data-act="msg-open" data-o="${esc(o.id)}">${o.fulfilment === 'post' ? 'Message: it’s on its way' : 'Message: your order is ready'}</button>` : ''}
           ${o.useReward ? `<div class="hint warn"><b>Joy Card reward requested</b> · ${cc.ready ? `${cc.ready} ready` : 'already used'}${cc.ready ? ` <button class="btn small ok" data-act="redeem" data-id="${esc(o.cid)}" ${S.busy ? 'disabled' : ''}>Mark reward used</button>` : ''}</div>` : ''}
@@ -1907,12 +1926,92 @@
             ${!o.kitchenNote && !(S.kn && S.kn.id === o.id) ? `<button class="btn small ghost" data-act="kn-open" data-o="${esc(o.id)}">Kitchen note</button>` : ''}
             ${o.status === 'confirmed' ? `<button class="btn small" data-act="status" data-o="${esc(o.id)}" data-s="ready" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Packed, ready to post' : 'Ready for pick-up'}</button>` : ''}
             ${o.status === 'confirmed' || o.status === 'ready' ? `<button class="btn small ok" data-act="status" data-o="${esc(o.id)}" data-s="collected" ${S.busy ? 'disabled' : ''}>${o.fulfilment === 'post' ? 'Posted · give stamp' : 'Collected · give stamp'}</button>` : ''}
-            ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="cancelled" ${S.busy ? 'disabled' : ''}>Cancel</button>` : ''}
-            ${o.status !== 'new' ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="${{ confirmed: 'new', ready: 'confirmed', collected: 'ready', cancelled: 'new' }[o.status]}" ${S.busy ? 'disabled' : ''}>Undo</button>` : ''}
+            ${OPEN_STATUSES.includes(o.status) ? `<button class="btn small ghost k-cancel" data-act="order-cancel" data-o="${esc(o.id)}" ${S.busy ? 'disabled' : ''}>Cancel order</button>` : ''}
+            ${back ? `<button class="btn small ghost" data-act="status" data-o="${esc(o.id)}" data-s="${back}" ${S.busy ? 'disabled' : ''}>${o.status === 'cancelled' ? 'Restore order' : `Back to ${K_STEP[back]}`}</button>` : ''}
           </div>
         </article>`;
       }).join('')}
     </div></section>`;
+  }
+  // ---------- Orders: find one fast, change status safely ----------
+  const K_STEP = { new: 'New', confirmed: 'Confirmed', ready: 'Ready', collected: 'Collected', cancelled: 'Cancelled' };
+  const digitsOf = (s) => String(s || '').replace(/\D/g, '');
+  // What the search box looks through: code, names, Instagram, and the phone numbers as digits (07… and 447… both match).
+  function orderKey(o) {
+    const c = o.customer || {}, ph = [o.phone, c.phone2, o.address?.phone].map(digitsOf).filter(Boolean);
+    return [o.code, String(o.code || '').replace(/^SUJ-/i, ''), o.name, c.name, o.social, ...ph, ...ph.map((d) => d.replace(/^44/, '0'))].filter(Boolean).join(' ').toLowerCase();
+  }
+  function orderHit(o, q, key) {
+    q = String(q || '').trim().toLowerCase(); if (!q) return true;
+    key = key || orderKey(o);
+    if (q.split(/\s+/).every((w) => key.includes(w))) return true;
+    const d = digitsOf(q);
+    return d.length >= 3 && (key.includes(d) || key.includes(d.replace(/^44/, '0')));
+  }
+  function orderHitText(q, n) {
+    if (!String(q || '').trim()) return '';
+    return n ? `${n} order${n > 1 ? 's' : ''} found` : 'Nothing matches. Try part of the name, the code, or the last digits of the phone.';
+  }
+  // Typing in the search box hides cards in place: no redraw, so focus and scroll stay put.
+  function paintOrderSearch() {
+    let n = 0;
+    document.querySelectorAll('#main .order[data-find]').forEach((el) => { const hit = orderHit(null, S.kQ, el.dataset.find); el.classList.toggle('k-hide', !hit); if (hit) n++; });
+    const info = $('#k-qinfo'); if (info) info.textContent = orderHitText(S.kQ, n);
+  }
+  function flashOrder(id) {
+    if (REDUCED) return;
+    requestAnimationFrame(() => document.querySelector(`#main .order[data-oid="${CSS.escape(id)}"]`)?.classList.add('k-flash'));
+  }
+  // Changes an order's status only if nobody else has moved it meanwhile (another phone, a double tap).
+  // Undo puts back the old status (and the payment, if stepping back from Confirmed cleared it).
+  async function setOrderStatus(id, to, opts = {}) {
+    const o = findOrder(id); if (!o || S.busy) return;
+    const from = o.status, prev = { status: from, paid_at: o.paidAt, paid_method: o.paidMethod || null, paid_amount: o.paidAmount };
+    const patch = { status: to, ...(opts.patch || {}) };
+    if (from === 'confirmed' && to === 'new' && o.paidAt) Object.assign(patch, { paid_at: null, paid_method: null, paid_amount: null });
+    S.kKeep = [...new Set([...(S.kKeep || []), id])];
+    let done = false;
+    await run(async () => {
+      const rows = must(await S.sb.from('orders').update(patch).eq('id', id).eq('status', from).select());
+      if (Array.isArray(rows) && !rows.length) { await Promise.all([loadAdmin(), loadMe()]); throw new Error('stale'); }
+      await Promise.all([loadAdmin(), loadMe()]); done = true;
+    }).catch(() => {});
+    if (!done) { if (findOrder(id)?.status !== from) toast(`${o.code} was already changed, maybe on another phone. Here’s how it stands now.`); return; }
+    flashOrder(id);
+    const first = firstName(o.name) || 'them';
+    const msg = opts.msg || {
+      collected: o.fulfilment === 'post' ? `${o.code} posted. Stamp added for ${first}.` : `${o.code} collected. Stamp added for ${first}.`,
+      ready: `${o.code} is ready. Send ${first} a message.`, cancelled: `${o.code} cancelled.`, confirmed: `${o.code} back to Confirmed.`,
+      new: from === 'cancelled' ? `${o.code} restored.` : patch.paid_at === null ? `${o.code} back to New. Payment cleared.` : `${o.code} back to New.`,
+    }[to] || 'Updated';
+    toast(msg, { label: 'Undo', fn: async () => {
+      const back = { status: from };
+      if ('paid_at' in patch) Object.assign(back, { paid_at: prev.paid_at, paid_method: prev.paid_method, paid_amount: prev.paid_amount });
+      let ok = false;
+      await run(async () => {
+        const rows = must(await S.sb.from('orders').update(back).eq('id', id).eq('status', to).select());
+        await Promise.all([loadAdmin(), loadMe()]);
+        if (Array.isArray(rows) && !rows.length) throw new Error('stale');
+        ok = true;
+      }).catch(() => {});
+      if (ok) { flashOrder(id); toast(`Undone. ${o.code} is ${K_STEP[from]} again.`); }
+      else if (findOrder(id)?.status !== to) toast(`Couldn’t undo: ${o.code} has moved on since.`);
+    } });
+  }
+  function confirmCancel(id) {
+    const o = findOrder(id); if (!o || S.busy) return;
+    const first = firstName(o.name) || 'the customer';
+    const el = sheet(`<div class="pin-card" role="alertdialog" aria-modal="true" aria-labelledby="kc-t" aria-describedby="kc-d">
+      ${mascot('wow', 64)}<h2 id="kc-t">Cancel ${esc(o.code)}?</h2>
+      <p id="kc-d" class="pin-msg">${esc(o.name || '')} · ${money(o.total)} · ${esc((o.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', '))}<br>${o.paidAt ? `Already paid ${money(o.paidAmount ?? o.total)}: sort out the refund with ${esc(first)}. ` : ''}${esc(first)} isn’t told automatically. Send a message after.</p>
+      <div class="lv-btns"><button class="btn" data-kc="go">Cancel the order</button><button class="btn ghost" data-kc="no">Keep it</button></div></div>`);
+    el.querySelector('[data-kc="no"]').focus();
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kc]');
+      if (!b) { if (e.target === el) el.remove(); return; }
+      el.remove();
+      if (b.dataset.kc === 'go') setOrderStatus(id, 'cancelled');
+    });
   }
   function postBlock(o) {
     const a = o.address || {}, p = postage(), sizeOpts = [...(o.postSize === 'tbc' ? [['tbc', 'Choose postage…']] : []), ...SIZES.map(([k, l]) => [k, `${l} · ${money(p.sizes[k])}`]), ['custom', o.postSize === 'custom' ? `Custom · ${money(o.postFee)}` : 'Custom amount…']];
@@ -2907,10 +3006,12 @@
     const el = document.createElement('div'); el.id = 'editdlg'; el.className = 'just-open';
     const priceOf = (l) => { const m = menu().find((x) => x.id === l.id); return m ? (l.frozen && m.freeze !== false ? frozenPrice(m) : +m.price) : l.price; };
     const est = () => { const qty = st.lines.reduce((s2, l) => s2 + (+l.qty || 0), 0), sub = st.lines.reduce((s2, l) => s2 + (+l.qty || 0) * priceOf(l), 0), d = deal(), disc = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), sub) : 0;
-      const fee = st.way === 'post' ? (o.fulfilment === 'post' ? o.postFee : +postage().sizes.normal || 0) : 0; return { sub, disc, fee, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
+      // Like admin_edit_order: an order switched to Post, or still 'tbc', has postage to confirm (£0) until the kitchen picks a box.
+      const tbc = st.way === 'post' && !(o.fulfilment === 'post' && o.postSize !== 'tbc');
+      const fee = st.way === 'post' && !tbc ? o.postFee : 0; return { sub, disc, fee, tbc, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
     const pickups = [...(cfg().pickups || []), ...(o.fulfilment === 'pickup' && !(cfg().pickups || []).some((p) => p.id === o.pickupId) ? [{ id: o.pickupId, label: String(o.pickup).split(' · ')[0], when: 'older batch' }] : [])];
     const inp = (k, label, extra = '') => `<label class="f">${label}<input type="text" data-ed="${k}" value="${esc(st[k])}" ${extra}></label>`;
-    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div><span>Postage</span><span>${money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>New total</span><span>${money(t.total)}</span></div></div>`; };
+    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div class="ed-post${t.tbc ? ' tbc' : ''}"><span>Postage</span><span>${t.tbc ? 'to confirm' : money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>${t.tbc ? 'New total, before postage' : 'New total'}</span><span>${money(t.total)}</span></div></div>`; };
     const paint = () => {
       el.innerHTML = `<div class="pin-card msg-card edit-card" role="dialog" aria-modal="true" aria-labelledby="ed-t">
         <h2 id="ed-t">Edit ${esc(o.code)}</h2><p class="hint" style="margin:0">${esc(o.name)} · prices come from the current menu</p>
@@ -2930,7 +3031,7 @@
     };
     paint(); document.body.appendChild(el);
     const close = () => { if (JSON.stringify({ ...st, busy: false }) !== start && !confirm('Discard your changes to this order?')) return; el.remove(); };
-    el.addEventListener('input', (e) => { const k = e.target.dataset.ed; if (!k) return; st[k] = e.target.value; if (k === 'adj' || k === 'why') { const box = el.querySelector('.ed-sum'); if (box) box.outerHTML = sumHtml(); } });
+    el.addEventListener('input', (e) => { const k = e.target.dataset.ed; if (!k) return; st[k] = e.target.value; if (e.target.hasAttribute('aria-invalid')) { e.target.removeAttribute('aria-invalid'); e.target.closest('.f')?.classList.remove('ed-bad'); } if (k === 'adj' || k === 'why') { const box = el.querySelector('.ed-sum'); if (box) box.outerHTML = sumHtml(); } });
     el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.edAct === 'add' && t.value) { const m = menu().find((x) => x.id === t.value), ex = st.lines.find((l) => l.id === t.value && !l.frozen); if (ex) ex.qty++; else st.lines.push({ id: m.id, name: m.name, qty: 1, frozen: false, price: +m.price }); paint(); } else if (t.dataset.ed === 'pickup') st.pickup = t.value; });
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-ed-act]'); if (!b) { if (e.target === el) close(); return; }
@@ -2942,18 +3043,42 @@
       else if (act === 'way') { st.way = b.dataset.v; if (st.way === 'post' && !st.a1) { const ad = (o.customer || {}).address || {}; Object.assign(st, { a1: ad.line1 || '', a2: ad.line2 || '', aCity: ad.city || '', aPc: ad.postcode || '' }); } paint(); }
       else if (act === 'save') {
         if (st.way === 'post' && !(st.a1.trim() && st.aCity.trim() && st.aPc.trim())) return toast('Add the address, town and postcode.');
-        const adj = st.adj === '' ? 0 : Math.round(parseFloat(st.adj) * 100) / 100;
-        if (Number.isNaN(adj)) return toast('The adjustment should be an amount in pounds.');
+        const adj = String(st.adj).trim() === '' ? 0 : Math.round(parseFloat(st.adj) * 100) / 100;
+        const bad = (k, msg) => { const f = el.querySelector(`[data-ed="${k}"]`); if (f) { f.setAttribute('aria-invalid', 'true'); f.focus(); f.closest('.f')?.classList.add('ed-bad'); } toast(msg); };
+        if (Number.isNaN(adj)) return bad('adj', 'The adjustment should be an amount in pounds.');
+        if (Math.abs(adj) > 1000) return bad('adj', 'Adjustments stop at £1,000 either way.');
+        if (adj && !String(st.why || '').trim()) return bad('why', 'Add a reason for the adjustment. It shows on the invoice.');
+        if (!st.lines.length) return toast('An order needs at least one dish. Cancel the order instead.');
+        const changed = editChanges(o, st, adj);
+        if (!changed.length) { el.remove(); toast('Nothing changed.'); return; }
+        const before = o.total;
         st.busy = true; paint();
         try {
           must(await S.sb.rpc('admin_edit_order', { target: o.id, lines: st.lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })),
             note: [st.alg.trim() ? 'ALLERGIES: ' + st.alg.trim() : '', st.req.trim()].filter(Boolean).join('\n'), kitchen_note: st.kn.trim(),
             fulfilment: st.way, pickup_id: st.way === 'post' ? null : st.pickup, address: st.way === 'post' ? { line1: st.a1, line2: st.a2, city: st.aCity, postcode: st.aPc, phone: st.aPhone, safe: st.aSafe, note: st.aNote } : null,
             adjust: adj, adjust_reason: st.why.trim() }));
-          el.remove(); await loadAdmin(); render(); toast('Order updated. Totals recalculated.');
+          el.remove(); S.kKeep = [...new Set([...(S.kKeep || []), o.id])]; await loadAdmin(); render(); flashOrder(o.id);
+          const after = findOrder(o.id)?.total;
+          toast(`${o.code} saved: ${changed.join(', ')}.${after != null && Math.abs(after - before) >= 0.01 ? ` Total ${money(before)} → ${money(after)}.` : ''}${o.paidAt && after != null && Math.abs(after - (o.paidAmount ?? before)) >= 0.01 ? ' Settle the difference.' : ''}`);
         } catch (err) { console.error(err); st.busy = false; paint(); toast(explain(err)); }
       }
     });
+  }
+  // What the Edit sheet changed, in words for the toast after saving.
+  function editChanges(o, st, adj) {
+    const n = orderNotes(o), a = o.address || {}, out = [];
+    const ln = (ls) => JSON.stringify(ls.map((l) => [l.id, +l.qty, !!l.frozen]).sort());
+    if (ln(o.lines || []) !== ln(st.lines)) out.push('dishes');
+    const way = o.fulfilment === 'post' ? 'post' : 'pickup';
+    if (way !== st.way) out.push(st.way === 'post' ? 'now posted' : 'now picked up');
+    else if (st.way === 'pickup' && st.pickup !== o.pickupId) out.push('pick-up point');
+    else if (st.way === 'post' && [['a1', 'line1'], ['a2', 'line2'], ['aCity', 'city'], ['aPc', 'postcode'], ['aPhone', 'phone'], ['aSafe', 'safe'], ['aNote', 'note']].some(([k, f]) => String(st[k] || '').trim() !== String(a[f] || '').trim())) out.push('address');
+    if (st.alg.trim() !== n.alg.trim()) out.push('allergies');
+    if (st.req.trim() !== n.req.trim()) out.push('request');
+    if (st.kn.trim() !== n.kn.trim()) out.push('kitchen note');
+    if (adj !== (+o.adjust || 0) || (adj && String(st.why || '').trim() !== String(o.adjustReason || '').trim())) out.push('adjustment');
+    return out;
   }
   function draftToConfig(d, newBatch) {
     const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'p';
@@ -2976,7 +3101,7 @@
     const m = (e && e.message) || '', k = netKind(e);
     if (k === 'session') return sessionMsg();
     if (k) return NET_MSG[k];
-    if (/closed|not available|quantity|no dishes|pick-up|reward|admins/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
+    if (/closed|not available|quantity|no dishes|pick-up|reward|admins|adjustment|open orders|postage address/i.test(m)) return m.replace(/: [a-z0-9-]+$/i, '') + '.';
     if (e && (e.code === '42501' || /row-level security|permission/i.test(m))) return 'You don’t have permission to do that.';
     if (/rate limit|too many/i.test(m)) return 'Too many tries. Give it a minute.';
     if (/invalid login credentials/i.test(m)) return 'Wrong email or PIN.';
@@ -3186,11 +3311,11 @@
     else if (f === 'record-pay') {
       e.preventDefault();
       const ps = S.paySheet, amount = Math.round(parseFloat(ps.amount) * 100) / 100;
-      if (!(amount >= 0)) { toast('Enter the amount received.'); return; }
-      run(async () => {
-        must(await S.sb.from('orders').update({ status: 'confirmed', paid_method: ps.method, paid_amount: amount, paid_at: new Date().toISOString() }).eq('id', ps.id));
-        S.paySheet = null; await Promise.all([loadAdmin(), loadMe()]);
-      }, 'Payment recorded. Order confirmed.');
+      if (!(amount >= 0) || String(ps.amount).trim() === '') { toast('Enter the amount received.'); document.getElementById('ps-amount')?.focus(); return; }
+      const o = findOrder(ps.id); if (!o || S.busy) return;
+      const diff = Math.round((amount - o.total) * 100) / 100;
+      setOrderStatus(ps.id, 'confirmed', { patch: { paid_method: ps.method, paid_amount: amount, paid_at: new Date().toISOString() },
+        msg: `${o.code} paid ${money(amount)}${diff ? ` (${money(Math.abs(diff))} ${diff < 0 ? 'short' : 'over'})` : ''}. Confirmed.` }).then(() => { if (findOrder(ps.id)?.status !== 'new') { S.paySheet = null; render(); } });
     }
   });
   document.addEventListener('click', (e) => {
@@ -3245,8 +3370,8 @@
       if (d > 0) askAllergiesOnce();
     }
     else if (a === 'ktab-sub') { S.ktab = b.dataset.v; render(); if (S.ktab === 'maheera') openMaheera(); }
-    else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
-    else if (a === 'kfilter') { S.kStatus = b.dataset.v; render(); }
+    else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.kKeep = []; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }
+    else if (a === 'kfilter') { S.kStatus = b.dataset.v; S.kKeep = []; render(); }
     else if (a === 'mh-refresh') loadMaheera();
     else if (a === 'copy-recap') { const el = document.getElementById('recaptext'), txt = el?.textContent || ''; const sel = () => { const r = document.createRange(); r.selectNodeContents(el); const g = getSelection(); g.removeAllRanges(); g.addRange(r); toast('Selected. Copy it with your keyboard or a long-press.'); }; try { navigator.clipboard.writeText(txt).then(() => toast('Recap copied'), sel); } catch { sel(); } }
     else if (a === 'pin-key') { pinKey(b.dataset.v); }
@@ -3359,7 +3484,9 @@
       paintDirty();
     }
     else if (a === 'save-wish') saveWish();
-    else if (a === 'status') run(async () => { must(await S.sb.from('orders').update({ status: b.dataset.s }).eq('id', b.dataset.o)); await Promise.all([loadAdmin(), loadMe()]); }, b.dataset.s === 'collected' ? 'Collected. Stamp added.' : 'Updated');
+    else if (a === 'status') setOrderStatus(b.dataset.o, b.dataset.s);
+    else if (a === 'order-cancel') confirmCancel(b.dataset.o);
+    else if (a === 'k-jump') { const el = document.querySelector(`#main .order[data-oid="${CSS.escape(b.dataset.o)}"]`); if (el) { if (el.classList.contains('k-hide')) { S.kQ = ''; const qi = $('#k-q'); if (qi) qi.value = ''; paintOrderSearch(); } el.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' }); flashOrder(b.dataset.o); } else { S.kStatus = ''; S.kKeep = []; S.kQ = ''; render(); setTimeout(() => { document.querySelector(`#main .order[data-oid="${CSS.escape(b.dataset.o)}"]`)?.scrollIntoView({ block: 'start' }); flashOrder(b.dataset.o); }, 30); } }
     else if (a === 'ready-all') { const ids = b.dataset.ids.split(',').filter(Boolean); run(async () => { must(await S.sb.from('orders').update({ status: 'ready' }).in('id', ids).eq('status', 'confirmed')); await Promise.all([loadAdmin(), loadMe()]); }, `${ids.length} order${ids.length > 1 ? 's' : ''} marked ready`); }
     else if (a === 'redeem') run(async () => { must(await S.sb.rpc('redeem_reward', { target: b.dataset.id })); await Promise.all([loadAdmin(), loadMe()]); }, 'Reward marked as used');
     else if (a === 'me-sec') { const v = b.dataset.v, o = meOpen(); S.meOpen = o.includes(v) ? o.filter((x) => x !== v) : [...o, v]; store.set('suj.meOpen', JSON.stringify(S.meOpen)); render(); }
@@ -3383,9 +3510,10 @@
     if (el.classList.contains('pin-input')) { const d = String(val).replace(/\D/g, '').slice(0, 6); if (d !== val) el.value = d; S.form[el.dataset.f] = d; return; }
     if (el.dataset.f) { S.form[el.dataset.f] = val; if (el.dataset.f === 'name' || el.dataset.f === 'phone') store.set('suj.' + el.dataset.f, val); if (el.type === 'radio' || el.type === 'checkbox') render(); else if (['cName', 'cPhone', 'cEmail', 'cSocial'].includes(el.dataset.f)) paintKOrder(); else if (el.closest('#checkout')) paintCheckout(); if (forCustomer() && KF_KEYS.includes(el.dataset.f)) { if (el.dataset.f === 'aPc') paintKOrder(); keepForms(); paintDirty(); } }
     else if (el.dataset.kn && S.kn) { S.kn.v = val; }
+    else if (el.dataset.kq) { S.kQ = val; paintOrderSearch(); }
     else if (el.dataset.ce && S.custEdit) { S.custEdit.f[el.dataset.ce] = val; keepForms(); paintDirty(); if (['name', 'phone', 'phone2', 'social', 'email'].includes(el.dataset.ce)) { const d = document.getElementById('ce-dupe'); if (d) d.innerHTML = dupeNote(); } }
     else if (el.dataset.mem) { S.memQ = val; render(); }
-    else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; }
+    else if (el.dataset.ps && S.paySheet) { S.paySheet[el.dataset.ps] = val; const o = findOrder(S.paySheet.id), d = $('#ps-diff'), g = $('#ps-go'); if (o && d) { d.textContent = payDiffText(o, val); d.classList.toggle('warn', Math.abs((parseFloat(val) || 0) - o.total) >= 0.01); } if (g && !S.busy) g.textContent = payGoText(val); }
     else if (el.dataset.rc) { (S.rate[el.dataset.rc] ||= { stars: 0, dishes: {}, comment: '' }).comment = val; keepForms(); paintRate(el.dataset.rc); }
     else if (el.dataset.w && S.wish) { S.wish[el.dataset.w] = val; keepForms(); paintDirty(); }
     else if (el.dataset.d && S.draft) { S.draft[el.dataset.d] = val; keepDraft(); paintDirty(); if (el.type === 'checkbox') render(); else paintChecks(); }
@@ -3405,7 +3533,7 @@
   document.addEventListener('focusout', (e) => { const el = e.target; if (el.dataset?.f && el.closest?.('#checkout') && String(el.value || '').trim()) { (S.touched ||= {})[el.id] = true; if (tapping) paintAfterTap = true; else paintCheckout(); } });
   document.addEventListener('change', async (e) => {
     const el = e.target;
-    if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; render(); }
+    if (el.dataset.actChange === 'batch') { S.batchFilter = el.value; S.kKeep = []; render(); }
     if (el.dataset.actChange === 'memsort') { S.memSort = el.value; render(); }
     // Leaving a number or postcode field in the kitchen's customer forms tidies it and flags a postcode that isn't one.
     const kf = forCustomer() && ['cPhone', 'aPhone', 'aPc'].includes(el.dataset.f) ? el.dataset.f : '', ce = S.custEdit && ['phone', 'phone2', 'aPhone', 'aPc'].includes(el.dataset.ce) ? el.dataset.ce : '';

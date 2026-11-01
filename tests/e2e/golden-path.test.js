@@ -231,7 +231,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
     db = await carry(p); const ay = order(db, t.code);
     console.log('Ayu to post: sheet', edAyu, '| saved', JSON.stringify({ size: ay.post_size, fee: ay.post_fee, total: ay.total }));
     check('Ayu now posted, postage to confirm, total still £8', ay.fulfilment === 'post' && ay.post_size === 'tbc' && ay.post_fee === 0 && ay.total === 8, JSON.stringify(ay));
-    known('edit sheet (pick-up -> post) shows the total that gets saved', edAyu.includes(money(ay.total)) && !/Postage £\d/.test(edAyu), edAyu);
+    check('edit sheet (pick-up -> post) shows the total that gets saved', edAyu.includes(money(ay.total)) && !/Postage £\d/.test(edAyu), edAyu);
 
     // ---------- 7. Recap and Orders agree ----------
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);

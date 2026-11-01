@@ -83,7 +83,7 @@
         db[table].push(row); out = [row];
         if (table === 'orders' && window.__orderFail === 'lost') { window.__orderFail = ''; return { data: null, error: { message: 'TypeError: Failed to fetch' } }; }
       } else if (op === 'update' && table === 'ratings' && window.__noRateEdit) { return { data: null, error: { code: '42501', message: 'permission denied for table ratings' } }; // before "change own rating" is applied
-      } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => { const before = JSON.parse(JSON.stringify(r)); Object.assign(r, payload); if (table === 'orders') unpack(r, before); }); }
+      } else if (op === 'update') { window.__updates = (window.__updates || []).concat({ table, payload }); out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => { const before = JSON.parse(JSON.stringify(r)); Object.assign(r, payload); if (table === 'orders') unpack(r, before); }); }
       else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }
       else out = rows().filter((r) => filters.every((f) => f(r)));
       if (op !== 'select') save();
@@ -102,6 +102,7 @@
       if (name === 'unlock_admin') return { data: args.pin === '135790' ? 'ok' : 'wrong', error: null };
       if (name === 'dish_rating_summary') return { data: [{ dish_id: 'cilok', avg_stars: 5, ratings: 1 }], error: null };
       if (name === 'admin_edit_order') { const o = db.orders.find((x) => x.id === args.target), cfg = db.menu_config[0].data;
+        if (+args.adjust && !String(args.adjust_reason || '').trim()) return { data: null, error: { message: 'Give a reason for the price adjustment' } }; // schema.sql: orders_adjust_reason
         const lines = args.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id), fr = !!l.frozen && m.freeze !== false; return { id: m.id, name: m.name, price: fr && m.frozenPrice != null && m.frozenPrice !== '' ? +m.frozenPrice : m.price, qty: l.qty, frozen: fr, prep: fr ? 'Frozen' : m.prep || 'Fresh' }; });
         const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), n = lines.reduce((a, l) => a + l.qty, 0), disc = Math.min(Math.floor(n / 3), sub), post = args.fulfilment === 'post', fee = post ? (o.fulfilment === 'post' ? o.post_fee : 0) : 0;
         const p = post ? null : cfg.pickups.find((x) => x.id === args.pickup_id) || { label: String(o.pickup).split(' · ')[0], when: '' };

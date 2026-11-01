@@ -1588,3 +1588,21 @@ create policy "change own rating" on public.ratings for update to authenticated
     and exists (select 1 from public.orders o
                 where o.id = order_id and o.user_id = (select auth.uid()) and o.status = 'collected')
   );
+
+-- ---------- a price adjustment always says why (kitchen Orders) ----------
+-- The Edit order sheet asks for a reason before saving an adjustment; this makes it a rule, because the
+-- reason is what the customer reads on the invoice. Rows saved before this keep working until they are next
+-- changed. Safe to run twice.
+create or replace function public.guard_adjust_reason() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if coalesce(new.adjust, 0) <> 0 and btrim(coalesce(new.adjust_reason, '')) = ''
+     and (new.adjust is distinct from old.adjust or new.adjust_reason is distinct from old.adjust_reason) then
+    raise exception 'Give a reason for the price adjustment';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_adjust_reason() from public, anon, authenticated;
+drop trigger if exists orders_adjust_reason on public.orders;
+create trigger orders_adjust_reason before update on public.orders
+  for each row execute function public.guard_adjust_reason();
