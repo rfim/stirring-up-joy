@@ -43,6 +43,15 @@
   const fnFail = (name) => { const f = netFail(name, true); if (!f) return null;
     const ctx = window.__net === 'offline' ? new TypeError('Failed to fetch') : window.__net === 'slow' ? new DOMException('No reply in time', 'TimeoutError') : { status: f.status };
     return { data: null, error: { name: /offline|slow/.test(window.__net) ? 'FunctionsFetchError' : 'FunctionsHttpError', message: /offline|slow/.test(window.__net) ? 'Failed to send a request to the Edge Function' : 'Edge Function returned a non-2xx status code', context: ctx } }; };
+  // ?persist=1 keeps orders in sessionStorage so a test can reload the page and find what it saved.
+  const PERSIST = !!params.get('persist');
+  if (PERSIST) { try { const kept = JSON.parse(sessionStorage.getItem('__mockdb') || 'null'); if (kept) { db.orders = kept; window.__restored = true; } } catch (e) {} }
+  const save = window.__saveDb = () => { if (PERSIST) try { sessionStorage.setItem('__mockdb', JSON.stringify(db.orders)); } catch (e) {} };
+  // Packing ticks (orders.packed_at, set_packed()). ?nopack=1 = the column and function aren't on the database yet.
+  const PACK = !params.get('nopack');
+  if (PACK) db.orders.forEach((o) => { if (!('packed_at' in o)) o.packed_at = null; });
+  // Like the database trigger: what's in the bag, where it goes, its note or a cancel clears the tick.
+  const unpack = (o, before) => { if (!PACK) return; if (JSON.stringify(o.lines) !== JSON.stringify(before.lines) || o.pickup_id !== before.pickup_id || o.fulfilment !== before.fulfilment || JSON.stringify(o.address) !== JSON.stringify(before.address) || (o.note || '') !== (before.note || '') || o.status === 'cancelled') o.packed_at = null; };
   function q(table) {
     let rows = () => db[table]; const filters = []; let op = 'select', payload, single = false, maybe = false;
     const b = {
@@ -64,9 +73,10 @@
         if (table === 'profiles') row = { hometown: '', area: '', wishes: [], wish_other: '', redeemed: 0, address: {}, ...row };
         if (table === 'ratings') row = { user_id: UID, created_at: new Date().toISOString(), ...row }; // the real table defaults user_id to auth.uid()
         db[table].push(row); out = [row];
-      } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => Object.assign(r, payload)); }
+      } else if (op === 'update') { out = rows().filter((r) => filters.every((f) => f(r))); out.forEach((r) => { const before = JSON.parse(JSON.stringify(r)); Object.assign(r, payload); if (table === 'orders') unpack(r, before); }); }
       else if (op === 'upsert') { const ex = rows().find((r) => r.id === payload.id); if (ex) Object.assign(ex, payload); else rows().push(payload); out = [payload]; }
       else out = rows().filter((r) => filters.every((f) => f(r)));
+      if (op !== 'select') save();
       out = JSON.parse(JSON.stringify(out));
       return { data: single || maybe ? (out[0] || null) : out, error: null };
     }
@@ -85,9 +95,15 @@
         const lines = args.lines.map((l) => { const m = cfg.menu.find((x) => x.id === l.id), fr = !!l.frozen && m.freeze !== false; return { id: m.id, name: m.name, price: fr && m.frozenPrice != null && m.frozenPrice !== '' ? +m.frozenPrice : m.price, qty: l.qty, frozen: fr, prep: fr ? 'Frozen' : m.prep || 'Fresh' }; });
         const sub = lines.reduce((a, l) => a + l.price * l.qty, 0), n = lines.reduce((a, l) => a + l.qty, 0), disc = Math.min(Math.floor(n / 3), sub), post = args.fulfilment === 'post', fee = post ? (o.fulfilment === 'post' ? o.post_fee : 0) : 0;
         const p = post ? null : cfg.pickups.find((x) => x.id === args.pickup_id) || { label: String(o.pickup).split(' · ')[0], when: '' };
+        const before = JSON.parse(JSON.stringify(o));
         Object.assign(o, { lines, subtotal: sub, discount: disc, fulfilment: post ? 'post' : 'pickup', pickup_id: post ? 'post' : args.pickup_id, pickup: post ? 'Post · ' + args.address.postcode.toUpperCase() : p.label + (p.when ? ' · ' + p.when : ''), address: post ? args.address : null, post_fee: fee, post_size: post ? (o.fulfilment === 'post' ? o.post_size : 'tbc') : 'normal', note: args.note, kitchen_note: args.kitchen_note, adjust: args.adjust, adjust_reason: args.adjust_reason, total: Math.max(0, sub - disc + fee + args.adjust) });
-        window.__edits = (window.__edits || []).concat(args); return { data: o.total, error: null }; }
+        unpack(o, before); save(); window.__edits = (window.__edits || []).concat(args); return { data: o.total, error: null }; }
       if (name === 'set_postage') { const o = db.orders.find((x) => x.id === args.target); const fee = args.size === 'custom' ? args.custom : { normal: 3, medium: 5, large: 8 }[args.size]; Object.assign(o, { post_size: args.size, post_fee: fee, total: Math.max(0, o.subtotal - o.discount + fee + (+o.adjust || 0)) }); /* like the real set_postage: keeps the kitchen's adjustment */ return { data: o.total, error: null }; }
+      if (name === 'set_packed') { if (!PACK) return { data: null, error: { message: 'Could not find the function public.set_packed(packed, target) in the schema cache' } };
+        if (role !== 'admin' && !window.__kitchen) return { data: null, error: { code: '42501', message: 'Only the kitchen can do that' } };
+        if (window.__packFail) return { data: null, error: { message: 'Network request failed' } };
+        const o = db.orders.find((x) => x.id === args.target && x.status !== 'cancelled'); if (!o) return { data: null, error: { message: 'Order not found or cancelled' } };
+        o.packed_at = args.packed ? o.packed_at || new Date().toISOString() : null; window.__packs = (window.__packs || 0) + 1; save(); return { data: o.packed_at, error: null }; }
       if (name === 'redeem_reward') { db.profiles.find((p) => p.id === args.target).redeemed++; return { data: 0, error: null }; }
     },
     auth: {
