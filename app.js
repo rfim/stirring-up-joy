@@ -451,7 +451,7 @@
   // ---------- derived data ----------
   const cfg = () => S.config || {};
   const menu = () => (cfg().menu || []);
-  const deal = () => cfg().deal || { minItems: 0, off: 0 };   // no automatic deal unless the kitchen sets one
+  const deal = () => ({ minItems: 0, off: 0 });   // no deals for customers; the kitchen discounts an order in Chef mode (Edit order)
   // Items still to add for the next deal.off (the deal repeats: £1 off every 3, £2 off every 6...).
   const dealLeft = (qty) => { const m = +deal().minItems || 0; return m ? m - (qty % m) : 0; };
   const dealText = () => { const d = deal(); return +d.off && +d.minItems ? `${money(d.off)} off every ${+d.minItems} items` : ''; };
@@ -2816,7 +2816,6 @@
     if (picks.some((r) => !r.when)) P.push(['warn', `${picks.filter((r) => !r.when).map((r) => r.label).join(', ')}: no day or time yet.`, { sec: 'pickups' }]);
     if (!String(d.payAcc || '').trim() && !/^https:\/\//.test(String(d.payLink || '').trim())) P.push(['warn', 'No bank details or payment link: customers will be told you’ll send them on WhatsApp.', { sec: 'payment' }]);
     if (!String(d.whatsapp || '').replace(/\D/g, '')) P.push(['warn', 'No WhatsApp number for customers to reach you.', { sec: 'batch' }]);
-    if (+d.off > 0 && !(+d.minItems > 0)) P.push(['warn', 'The deal has £ off but no “every N items”, so it never applies.', { sec: 'deal' }]);
     if (d.postOn && !(+d.postNormal >= 0)) P.push(['warn', 'Postage is on but the normal box has no price.', { sec: 'postage' }]);
     const noPhoto = named.filter((m) => m.available && !m.photo).length;
     if (noPhoto) P.push(['tip', `${noPhoto} dish${noPhoto === 1 ? '' : 'es'} on sale ${noPhoto === 1 ? 'has' : 'have'} no photo. Dishes with photos sell better.`, { sec: 'menu' }]);
@@ -2902,10 +2901,8 @@
       <div class="pk-rows">${picks.map((r, i) => `<div class="pk-row"><label class="f">Place<input type="text" data-pk="${i}" data-pf="label" value="${esc(r.label)}" placeholder="e.g. UCL"></label><label class="f">Day and time<input type="text" data-pk="${i}" data-pf="when" value="${esc(r.when)}" placeholder="e.g. Thu 5 Nov, 3–4 pm"></label><button type="button" class="pk-x" data-act="pk-del" data-i="${i}" aria-label="Remove ${esc(r.label || 'this pick-up point')}">✕</button></div>`).join('')}</div>
       <button type="button" class="btn small ghost" data-act="pk-add">+ Add pick-up point</button>
       <p class="hint" style="margin:0">Customers pick one at checkout. Renaming a place doesn’t change orders already placed.</p>`)}
-    ${meSec('deal', '🎁', 'Deal & Joy Card', esc(`${+d.off && +d.minItems ? `${money(d.off)} off every ${d.minItems}` : 'No deal'} · ${d.stamps} stamps = ${d.rewardLabel || 'a reward'}`), `
+    ${meSec('deal', '🎁', 'Joy Card', esc(`${d.stamps} stamps = ${d.rewardLabel || 'a reward'}`), `
       <div class="grid2">
-        <label class="f">Deal: every N items <span class="h">0 = no deal</span><input type="number" min="0" id="d-min" data-d="minItems" value="${esc(d.minItems)}"></label>
-        <label class="f">Deal: £ off each time<input type="number" min="0" step="0.5" id="d-off" data-d="off" value="${esc(d.off)}"></label>
         <label class="f">Stamps for a reward <span class="h">One stamp per collected order</span><input type="number" min="2" max="12" id="d-stamps" data-d="stamps" value="${esc(d.stamps)}"></label>
         <label class="f">The reward<input type="text" id="d-reward" data-d="rewardLabel" value="${esc(d.rewardLabel)}" placeholder="e.g. a free portion (up to £8)"></label>
       </div>`)}
@@ -3096,7 +3093,7 @@
     return {
       title: d.title.trim(), batchId: newBatch || !d.batchId ? 'b' + Date.now().toString(36) : d.batchId,
       open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
-      pickups, deal: { minItems: +d.minItems || 0, off: +d.off || 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
+      pickups, deal: { minItems: 0, off: 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
       templates: Object.fromEntries([['invoice', d.tplInvoice], ['confirm', d.tplConfirm], ['ready', d.tplReady], ['posted', d.tplPosted], ['thanks', d.tplThanks]].map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v)),

@@ -11,10 +11,10 @@ async function open(init = '') { const ctx = await b.newContext({ ...devices['iP
 let p = await open();
 console.log('clean: bar hidden', await p.isHidden('#savebar'));
 for (const k of ['batch','deal']) await p.click(`[data-act=me-sec][data-v=${k}]`); await p.click('[data-act=me-dish][data-i="0"]'); await p.waitForTimeout(200);
-await p.fill('#d-title', 'Rendang night'); await p.fill('#d-off', '2'); await p.fill('#m-price-0', '9');
+await p.fill('#d-title', 'Rendang night'); await p.fill('#d-stamps', '8'); await p.fill('#m-price-0', '9');
 console.log('bar:', (await p.textContent('#savebar .sb-t b')), '| focus kept:', await p.evaluate(() => document.activeElement.id));
 console.log('marks: fields', await p.$$eval('.f.changed', (e) => e.length), 'dishes', await p.$$eval('.edit-item.changed', (e) => e.length), 'tab dot', await p.$eval('#tabs [data-v=menu]', (e) => e.classList.contains('unsaved')));
-await p.fill('#d-off', '1'); console.log('undo one -> bar:', await p.textContent('#savebar .sb-t b'));
+await p.fill('#d-stamps', '6'); console.log('undo one -> bar:', await p.textContent('#savebar .sb-t b'));
 await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300); await p.screenshot({ path: OUT + '/save-top.png' });
 await p.click('#tabs [data-v=orders]'); await p.waitForTimeout(300);
 console.log('leave -> dialog', await p.isVisible('#leavedlg'), await p.textContent('#lv-d'));

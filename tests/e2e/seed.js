@@ -22,8 +22,8 @@ window.__seed={"payment":{"accountName":"Stirring Up Joy","sortCode":"04-00-04",
     }
   ],
   "deal": {
-    "minItems": 3,
-    "off": 1
+    "minItems": 0,
+    "off": 0
   },
   "reward": {
     "stamps": 6,
