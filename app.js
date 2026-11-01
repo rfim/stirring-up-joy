@@ -831,7 +831,8 @@
       : `<img src="icon-192.png" alt=""><b>Stirring Up Joy</b><small>Back to the shop</small>`;
     el.className = `to-${to}`; el.hidden = false;
     void el.offsetWidth; el.classList.add('go');
-    setTimeout(() => { swap(); el.classList.add('out'); }, 520);
+    // If the swap throws, still clear the splash: it holds taps while it shows.
+    setTimeout(() => { try { swap(); } finally { el.classList.add('out'); } }, 520);
     setTimeout(() => { el.hidden = true; el.className = ''; S.splashing = false; }, 860);
   }
   function afterRender() {
