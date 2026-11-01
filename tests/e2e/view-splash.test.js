@@ -1,5 +1,5 @@
 // Switching between Customer and Kitchen plays a short splash, then the new view; reduced motion skips it.
-// The Maheera mark sits at the top right of the kitchen header.
+// Cashier and Chef share one header: Maheera mark at the top right, then the timer, the switch and Instagram.
 const { chromium, devices } = require('playwright'); const fs = require('fs');
 const OUT = require('path').join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/mock.js', 'utf8');
@@ -22,12 +22,19 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
     check(!(await p.isVisible('#vsplash')) && await p.evaluate(() => document.body.dataset.view) === 'kitchen', `${n}: splash gone, kitchen showing`);
     const r = await p.$eval('#mhbtn', (e) => { const b = e.getBoundingClientRect(); return [b.right, innerWidth, b.top]; });
     check(r[0] > r[1] - 60 && r[2] < 90, `${n}: Maheera mark at the top right`);
-    await p.screenshot({ path: `${OUT}/kitchen-top-${n}.png` });
+    check(await p.isVisible('#acct .ig'), `${n}: Instagram in the Chef header`);
+    const row = () => p.evaluate(() => ['#mhbtn', '#acct .ktimer', '#acct .switch', '#acct .ig'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
+    const chefRow = await row();
+    await p.screenshot({ path: `${OUT}/kitchen-top-${n}.png`, clip: { x: 0, y: 0, width: 390, height: 140 } });
     await p.click('[data-act=view][data-v=customer]'); await p.waitForTimeout(330);
     check(/Stirring Up Joy/.test(await p.textContent('#vsplash')), `${n}: splash back to the shop`);
     await p.screenshot({ path: `${OUT}/splash-customer-${n}.png` });
     await p.waitForTimeout(700);
-    check(!(await p.isVisible('#vsplash')) && await p.evaluate(() => document.body.dataset.view) === 'customer' && !(await p.isVisible('#mhbtn')), `${n}: back in the shop, no Maheera mark`);
+    check(!(await p.isVisible('#vsplash')) && await p.evaluate(() => document.body.dataset.view) === 'customer' && await p.isVisible('#mhbtn'), `${n}: back in Cashier, Maheera mark still there`);
+    check(JSON.stringify(await row()) === JSON.stringify(chefRow), `${n}: Cashier header laid out exactly like Chef`);
+    await p.screenshot({ path: `${OUT}/cashier-top-${n}.png`, clip: { x: 0, y: 0, width: 390, height: 140 } });
+    await p.click('#mhbtn'); await p.waitForTimeout(1050);
+    check(await p.evaluate(() => document.body.dataset.view) === 'kitchen' && await p.getAttribute('#mhbtn', 'aria-pressed') === 'true' && await p.isVisible('.mh-seg [data-v=insights][aria-selected=true]'), `${n}: Maheera mark in Cashier opens Chef on Insights`);
   }
   const q = await open({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
   await q.click('[data-act=view][data-v=kitchen]'); await q.waitForTimeout(80);

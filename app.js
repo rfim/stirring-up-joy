@@ -644,9 +644,9 @@
   }
   function renderAccount() {
     const el = $('#acct');
-    // Maheera & insights: one glowing mark at the top left, kitchen only.
-    const mb = $('#mhbtn'), mOn = S.view === 'kitchen' && kitchenOpen() && !S.noConfig;
-    mb.hidden = !mOn; mb.dataset.v = 'insights'; if (mOn) { mb.innerHTML = KICONS.maheera; mb.setAttribute('aria-pressed', String(S.ktab === 'maheera' || S.ktab === 'insights')); }
+    // Maheera & insights: one glowing mark at the top right, for the kitchen in both Cashier and Chef.
+    const mb = $('#mhbtn'), mOn = kitchenOpen() && !S.noConfig;
+    mb.hidden = !mOn; mb.dataset.v = 'insights'; if (mOn) { mb.innerHTML = KICONS.maheera; mb.setAttribute('aria-pressed', String(S.view === 'kitchen' && (S.ktab === 'maheera' || S.ktab === 'insights'))); }
     if (S.noConfig) { el.innerHTML = ''; return; }
     const kt = kitchenOpen() ? `<button class="ktimer" data-act="klock" title="Logs out after 30 minutes without a tap. Tap to log out now." aria-label="Log out of the kitchen"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="kt-t">${mmss(S.kUntil - Date.now())}</span><span class="kt-out">Log out</span></button>` : '';
     el.innerHTML = `${kt}${kitchenOpen() ? `<div class="switch"><button data-act="view" data-v="customer" aria-pressed="${S.view === 'customer'}" title="Take orders at the counter, as customers see it">Cashier</button><button data-act="view" data-v="kitchen" aria-pressed="${S.view === 'kitchen'}" title="The kitchen: orders, cook list, menu">Chef</button></div>` : ''}
@@ -3510,6 +3510,11 @@
       if (d > 0) flyToCart(b, id);
       keepPlace(b, render);
       if (d > 0) askAllergiesOnce();
+    }
+    else if (a === 'ktab-sub' && S.view !== 'kitchen') {
+      // The Maheera mark in Cashier: leave for Chef (asking first if a form has unsaved changes), then open Insights.
+      const go = () => viewSplash('kitchen', b, () => { S.view = 'kitchen'; S.ktab = b.dataset.v; S.enter = true; render(); window.scrollTo({ top: 0 }); });
+      if (form) guardLeave(form, go); else go();
     }
     else if (a === 'ktab-sub') { S.ktab = b.dataset.v; render(); if (S.ktab === 'maheera') openMaheera(); }
     else if (a === 'kstatus') { S.kStatus = b.dataset.v; S.kKeep = []; S.ktab = 'orders'; render(); window.scrollTo({ top: 0 }); }

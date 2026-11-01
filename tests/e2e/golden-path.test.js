@@ -195,7 +195,7 @@ const { carry, startDb, PHONE, open, money, check, known, report } = require('./
 
     // ---------- 6. The kitchen orders for Tom (existing) and Ayu (new) ----------
     await p.evaluate(() => document.querySelector('[data-act=view][data-v=customer]')?.click()); await p.waitForTimeout(950);
-    check('kitchen in customer view: no Maheera button', !(await p.locator('#mhbtn').isVisible()));
+    check('kitchen in Cashier view: Maheera mark shown, same as Chef', await p.locator('#mhbtn').isVisible());
     await p.evaluate(() => document.querySelector('#tabs [data-v=order], .tab-order')?.click()); await p.waitForTimeout(600);
     await p.click('[data-act=qty][data-id=batagor][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.click('[data-act=qty][data-id=cilok][data-d="1"]'); await p.waitForTimeout(200);
     const sumT = await text(p, '#checkout .sum');
