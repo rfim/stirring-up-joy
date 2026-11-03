@@ -28,9 +28,17 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
+      - name: Sign with the app's fixed test key
+        # Android only installs an update signed with the same key as the copy on the phone. The key lives in the
+        # repository secret ANDROID_DEBUG_KEYSTORE (base64 of a debug.keystore), never in the repo itself.
+        # Without the secret, Gradle makes a new key each run and phones must uninstall before every update.
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then mkdir -p ~/.android && echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore && echo "Using the fixed test key"; else echo "::warning::ANDROID_DEBUG_KEYSTORE is not set: this APK will not install over the previous one"; fi
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon -PversionCode=$(( $(git log -1 --format=%ct) / 60 ))
       - uses: actions/upload-artifact@v4
         with:
           name: stirring-up-joy-debug-apk
