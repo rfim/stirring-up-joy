@@ -59,13 +59,14 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   await p.locator('[data-act=invoice-open]').first().click(); await p.waitForTimeout(400);
   await p.locator('[data-act=msg-open][data-k=invoice]').first().click(); await p.waitForTimeout(500);
   const msg = await p.locator('textarea').first().inputValue();
-  check(/\nName: .+\nSort code: .+\nAccount: \d+$/.test(msg) && !/reference/i.test(msg), 'Message: {pay} is Name / Sort code / Account on their own lines, no reference');
+  check(/\nName: .+\nSort code: .+\nAccount: \d+$/.test(msg) && !/reference|SUJ-/i.test(msg) && /pre-order\./.test(msg), 'Message: {pay} is Name / Sort code / Account on their own lines, no reference');
   // An unpaid order's invoice shows the same lines, without the order code
   await p.goto('http://localhost:8765/?as=admin&orders=1'); await p.waitForTimeout(1200);
   await p.evaluate(() => document.querySelector('[data-act=view][data-v=kitchen]')?.click()); await p.waitForTimeout(950);
   await tab('orders');
   const invOf = async () => { for (let i = 0; i < await p.locator('[data-act=invoice-open]').count(); i++) { await p.locator('[data-act=invoice-open]').nth(i).click(); await p.waitForTimeout(300); const t = await p.evaluate(() => document.querySelector('.inv-pay')?.innerText || ''); if (/UNPAID/.test(t)) return t; await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('[data-act=invoice-close]')?.click()); await p.waitForTimeout(200); } return ''; };
   const inv1 = await invOf();
+  check(await p.locator('.inv-no .code').count() === 0, 'Invoice: no order code at the top by default');
   check(/Name: .+\nSort code: .+\nAccount: \d+/.test(inv1) && !/Reference|SUJ-/.test(inv1), `Invoice: Name / Sort code / Account, no order code by default (${inv1.replace(/\s+/g, ' ')})`);
   await p.evaluate(() => document.querySelector('[data-act=invoice-close]')?.click()); await p.waitForTimeout(200);
 
@@ -78,5 +79,6 @@ const mock = fs.readFileSync(__dirname + '/seed.js', 'utf8') + '\n' + fs.readFil
   check(pay.accountName === 'Shinta Ajeng Mawarsri' && pay.showRef === true, `Payment saved (${pay.accountName}, showRef ${pay.showRef})`);
   await tab('orders');
   const inv2 = await invOf();
+  check(await p.locator('.inv-no .code').count() === 1, 'Invoice: order code back at the top with the switch on');
   check(/Name: Shinta Ajeng Mawarsri/.test(inv2) && /Reference: SUJ-/.test(inv2), `With the switch on, the invoice adds the order code (${inv2.replace(/\s+/g, ' ')})`);
   console.log('errors', errs); if (errs.length || fails) process.exitCode = 1; await b.close(); })();

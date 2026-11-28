@@ -116,7 +116,7 @@
     k.text(ctx, 'Stirring Up Joy', L + 112, 150, { size: 46, font: k.DISPLAY });
     k.text(ctx, 'Indonesian home cooking · London', L + 114, 190, { size: 24, weight: 800, color: k.C.soft });
     k.text(ctx, 'Invoice', R, 150, { size: 52, font: k.DISPLAY, color: k.C.sambal, align: 'right' });
-    k.text(ctx, d.code, R, 192, { size: 28, weight: 900, align: 'right' });
+    if (d.code) k.text(ctx, d.code, R, 192, { size: 28, weight: 900, align: 'right' });
     let y = 280;
     // Long values are cut with an ellipsis so the three columns never run into each other.
     const fit = (str, size, weight, maxW) => { ctx.font = `${weight} ${size}px ${k.BODY}`; let t = String(str || ''); if (ctx.measureText(t).width <= maxW) return t; while (t && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t.trimEnd() + '…'; };

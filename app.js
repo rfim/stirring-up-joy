@@ -974,7 +974,7 @@
         <header class="inv-h">
           <img src="icon-192.png" alt="" width="56" height="56">
           <div><b class="inv-brand">Stirring Up Joy</b><small>Indonesian home cooking · London</small></div>
-          <div class="inv-no"><h2 id="inv-title">Invoice</h2><span class="code">${esc(o.code)}</span></div>
+          <div class="inv-no"><h2 id="inv-title">Invoice</h2>${(cfg().payment || {}).showRef ? `<span class="code">${esc(o.code)}</span>` : ''}</div>
         </header>
         <div class="inv-meta">
           <div><small>Bill to</small><b>${esc(o.name || '')}</b>${o.phone ? `<span>${esc(o.phone)}</span>` : ''}</div>
@@ -1589,11 +1589,14 @@
     const p = cfg().payment || {};
     const pay = p.accountNumber ? payLines(p, o?.code).map(([k, x]) => `${k}: ${x}`).join('\n') : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
     const post = o?.fulfilment === 'post';
-    const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Batch deal -${money(o.discount)}\n` : '',
+    const showCode = !!p.showRef;   // Payment → Show the order code (off by default): {code} fills in nothing
+    const v = { name: first, code: showCode ? o?.code || '' : '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Batch deal -${money(o.discount)}\n` : '',
       postage: post ? `Postage ${o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
       address: addrText(o?.address) || addrText(c?.address), where: post ? `Posting to ${addrText(o.address)}` : o ? `Pick-up: ${o.pickup}` : '',
       pay, date: o?.createdAt ? fmtDate(o.createdAt, { day: 'numeric', month: 'short' }) : '', special_request: orderNotes(o || {}).req };
-    return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
+    // An empty {code} leaves no gap: “your pre-order {code}.” reads “your pre-order.”
+    const tt = showCode ? t : t.replace(/ ?\{code\}/g, '');
+    return tt.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
   }
   const defaultTpl = (o) => (!o ? 'custom' : o.status === 'new' ? 'invoice' : o.status === 'confirmed' ? 'confirm' : o.status === 'ready' ? (o.fulfilment === 'post' ? 'posted' : 'ready') : o.status === 'collected' ? 'thanks' : 'custom');
   // What an invoice picture shows (share.js draws it): the order as on the printed invoice.
@@ -1606,7 +1609,7 @@
     if (post) totals.push([`Postage${o.postSize && !['custom', 'tbc'].includes(o.postSize) ? ` (${o.postSize})` : ''}`, o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'Free']);
     if (o.adjust) totals.push([o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'), (o.adjust < 0 ? '−' : '+') + money(Math.abs(o.adjust))]);
     totals.push(['Total', money(o.total), true]);
-    return { code: o.code, name: o.name || '', phone: o.phone || '', date: fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }), batch: o.batchTitle || '', post,
+    return { code: p.showRef ? o.code : '', name: o.name || '', phone: o.phone || '', date: fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }), batch: o.batchTitle || '', post,
       where1: post ? (o.address?.line1 || '') : String(o.pickup || '').split(' · ')[0], where2: post ? [o.address?.city, o.address?.postcode].filter(Boolean).join(' ') : String(o.pickup || '').split(' · ').slice(1).join(' · '),
       lines: (o.lines || []).map((l) => ({ name: l.name, qty: l.qty, frozen: !!l.frozen, price: money(l.price), amount: money(l.qty * l.price) })), totals, paid,
       pay: paid ? (o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}. Cheers!` : 'Paid. Cheers!')
@@ -2998,7 +3001,7 @@
         <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Revolut"></label>
         <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
       </div>
-      ${sw('d-pref', 'payRef', d.payRef, '<b>Ask for the order code as reference</b><small>Off: messages and invoices show only Name, Sort code and Account</small>')}`)}
+      ${sw('d-pref', 'payRef', d.payRef, '<b>Show the order code</b><small>On invoices and as the payment reference. Off: they show only Name, Sort code and Account</small>')}`)}
     ${meSec('allergens', '⚠️', 'Allergens', esc(String(d.allergens || '').split(',').filter((x) => x.trim()).length + ' listed · apply to every dish'), `
       <label class="f">Allergens used in our kitchen <span class="h">Applies to every dish for now. Use the UK’s 14 names: ${ALLERGENS.join(', ')}</span><textarea id="d-alg" data-d="allergens" rows="2">${esc(d.allergens)}</textarea></label>`)}
     ${meSec('vote', '🗳️', 'Cook next? choices', esc(String(d.wishlist || '').split(',').filter((x) => x.trim()).length + ' dishes to vote for'), `
