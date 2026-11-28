@@ -987,7 +987,7 @@
         </table>
         <div class="inv-pay">
           <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
-          <div>${o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${esc(fmtDate(o.paidAt))}.` : paid ? 'Paid. Cheers!' : p.accountNumber ? `Please pay to <b>${esc(p.accountName || '')}</b> · sort code <b>${esc(p.sortCode || '')}</b> · account <b>${esc(p.accountNumber)}</b> · reference <b>${esc(o.code)}</b>.` : 'Payment details are sent on WhatsApp.'}</div>
+          <div>${o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${esc(fmtDate(o.paidAt))}.` : paid ? 'Paid. Cheers!' : p.accountNumber ? payLines(p, o.code).map(([k, x]) => `${k}: <b>${esc(x)}</b>`).join('<br>') : 'Payment details are sent on WhatsApp.'}</div>
         </div>
         <footer class="inv-f">Terima kasih! Follow @StirringUp_Joy so you don’t miss the next batch.</footer>
       </article>
@@ -1587,7 +1587,7 @@
     const first = String(o?.name || c?.name || '').trim();
     const items = (o?.lines || []).map((l) => `${l.qty}x ${l.name}${l.frozen ? ' (Frozen)' : ''}`).join('\n');
     const p = cfg().payment || {};
-    const pay = p.accountNumber ? `Name: ${p.accountName || ''}\nSort code: ${p.sortCode || ''}\nAccount: ${p.accountNumber}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
+    const pay = p.accountNumber ? payLines(p, o?.code).map(([k, x]) => `${k}: ${x}`).join('\n') : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
     const post = o?.fulfilment === 'post';
     const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Batch deal -${money(o.discount)}\n` : '',
       postage: post ? `Postage ${o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
@@ -1597,6 +1597,8 @@
   }
   const defaultTpl = (o) => (!o ? 'custom' : o.status === 'new' ? 'invoice' : o.status === 'confirmed' ? 'confirm' : o.status === 'ready' ? (o.fulfilment === 'post' ? 'posted' : 'ready') : o.status === 'collected' ? 'thanks' : 'custom');
   // What an invoice picture shows (share.js draws it): the order as on the printed invoice.
+  // Bank details as people copy them: Name / Sort code / Account, plus the order code only when the kitchen asks for it.
+  const payLines = (p, code) => p.accountNumber ? [['Name', p.accountName || ''], ['Sort code', p.sortCode || ''], ['Account', p.accountNumber], ...(p.showRef && code ? [['Reference', code]] : [])] : [];
   function invoiceData(o) {
     const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status), post = o.fulfilment === 'post';
     const totals = [['Subtotal', money(o.subtotal)]];
@@ -1608,7 +1610,7 @@
       where1: post ? (o.address?.line1 || '') : String(o.pickup || '').split(' · ')[0], where2: post ? [o.address?.city, o.address?.postcode].filter(Boolean).join(' ') : String(o.pickup || '').split(' · ').slice(1).join(' · '),
       lines: (o.lines || []).map((l) => ({ name: l.name, qty: l.qty, frozen: !!l.frozen, price: money(l.price), amount: money(l.qty * l.price) })), totals, paid,
       pay: paid ? (o.paidAt ? `Paid ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}. Cheers!` : 'Paid. Cheers!')
-        : p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o.code}` : 'Payment details are sent on WhatsApp.' };
+        : p.accountNumber ? payLines(p, o.code).map(([k, x]) => `${k}: ${x}`) : 'Payment details are sent on WhatsApp.' };
   }
   // One composer for every message: template, editable preview, optional pictures (their Joy Card, the
   // invoice), then WhatsApp / Instagram / Threads / Copy. WhatsApp links can't carry pictures, so with
@@ -2601,8 +2603,8 @@
   // The draft is compared with what is published, field by field, so the kitchen sees what changed,
   // gets a save bar that is always in reach, and is asked before leaving with unsaved changes.
   // The draft is also kept on the phone, so a logout or a closed tab doesn't lose it.
-  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote', 'tplInvoice', 'tplConfirm', 'tplReady', 'tplPosted', 'tplThanks'];
-  const norm = (k, v) => (k === 'open' || k === 'postOn' ? !!v : ['minItems', 'off', 'stamps', 'postNormal', 'postMedium', 'postLarge'].includes(k) ? +v || 0 : String(v ?? '').trim());
+  const DKEYS = ['open', 'title', 'closesAt', 'whatsapp', 'minItems', 'off', 'pickups', 'stamps', 'rewardLabel', 'wishlist', 'allergens', 'payName', 'paySort', 'payAcc', 'payLink', 'payLinkLabel', 'payNote', 'payRef', 'postOn', 'postNormal', 'postMedium', 'postLarge', 'postNote', 'tplInvoice', 'tplConfirm', 'tplReady', 'tplPosted', 'tplThanks'];
+  const norm = (k, v) => (k === 'open' || k === 'postOn' || k === 'payRef' ? !!v : ['minItems', 'off', 'stamps', 'postNormal', 'postMedium', 'postLarge'].includes(k) ? +v || 0 : String(v ?? '').trim());
   const itemKey = (m) => JSON.stringify([String(m.name || '').trim(), String(m.desc || '').trim(), +m.price || 0, String(m.unit || '').trim(), String(m.category || '').trim(), !!m.available, m.photo || '', m.freeze !== false, hasFrozenPrice(m) ? +m.frozenPrice : '', String(m.prep || '').trim() || 'Fresh', String(m.note || '').trim()]);
   function snapDraft(d) { return { fields: Object.fromEntries(DKEYS.map((k) => [k, norm(k, d[k])])), items: d.menu.map((m) => ({ id: m.id || '', key: itemKey(m) })) }; }
   function draftDiff() {
@@ -2851,7 +2853,7 @@
       allergens: (Array.isArray(c.allergens) && c.allergens.length ? c.allergens : KITCHEN_ALLERGENS).join(', '),
       wishlist: (c.wishlist || []).join(', '), menu: c.menu || [],
       payName: c.payment?.accountName || '', paySort: c.payment?.sortCode || '', payAcc: c.payment?.accountNumber || '',
-      payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '',
+      payLink: c.payment?.link || '', payLinkLabel: c.payment?.linkLabel || '', payNote: c.payment?.note || '', payRef: !!c.payment?.showRef,
       tplInvoice: c.templates?.invoice || '', tplConfirm: c.templates?.confirm || '', tplReady: c.templates?.ready || '', tplPosted: c.templates?.posted || '', tplThanks: c.templates?.thanks || '',
       postOn: c.postage?.enabled !== false, postNormal: c.postage?.sizes?.normal ?? 3, postMedium: c.postage?.sizes?.medium ?? 5, postLarge: c.postage?.sizes?.large ?? 8, postNote: c.postage?.note || '',
     };
@@ -2989,13 +2991,14 @@
       <label class="f">Note at checkout <span class="h">Optional: courier, when it’s sent</span><input type="text" id="d-pnote2" data-d="postNote" value="${esc(d.postNote)}" placeholder="Evri, insulated box, sent on pick-up day." maxlength="200"></label>`)}
     ${meSec('payment', '💷', 'Payment', d.payAcc ? esc(`Bank ••${String(d.payAcc).slice(-4)}${d.payLink ? ' · ' + (d.payLinkLabel || 'link') : ''}`) : d.payLink ? esc(d.payLinkLabel || 'Payment link') : 'Not set up', `
       <div class="grid2">
-        <label class="f">Account name<input type="text" id="d-pname" data-d="payName" value="${esc(d.payName)}"></label>
+        <label class="f">Account name <span class="h">Shown as “Name:” in messages and invoices</span><input type="text" id="d-pname" data-d="payName" value="${esc(d.payName)}" placeholder="e.g. Shinta Ajeng Mawarsri"></label>
         <label class="f">Sort code<input type="text" id="d-psort" data-d="paySort" value="${esc(d.paySort)}" placeholder="00-00-00" inputmode="numeric"></label>
         <label class="f">Account number<input type="text" id="d-pacc" data-d="payAcc" value="${esc(d.payAcc)}" inputmode="numeric"></label>
         <label class="f">Payment link <span class="h">Optional: Revolut, Monzo or PayPal (https://…)</span><input type="text" id="d-plink" data-d="payLink" value="${esc(d.payLink)}" placeholder="https://revolut.me/…"></label>
         <label class="f">Link button name<input type="text" id="d-plabel" data-d="payLinkLabel" value="${esc(d.payLinkLabel)}" placeholder="Revolut"></label>
         <label class="f">Note under the details <span class="h">Optional</span><input type="text" id="d-pnote" data-d="payNote" value="${esc(d.payNote)}" placeholder="Please pay within 24 hours to keep your order."></label>
-      </div>`)}
+      </div>
+      ${sw('d-pref', 'payRef', d.payRef, '<b>Ask for the order code as reference</b><small>Off: messages and invoices show only Name, Sort code and Account</small>')}`)}
     ${meSec('allergens', '⚠️', 'Allergens', esc(String(d.allergens || '').split(',').filter((x) => x.trim()).length + ' listed · apply to every dish'), `
       <label class="f">Allergens used in our kitchen <span class="h">Applies to every dish for now. Use the UK’s 14 names: ${ALLERGENS.join(', ')}</span><textarea id="d-alg" data-d="allergens" rows="2">${esc(d.allergens)}</textarea></label>`)}
     ${meSec('vote', '🗳️', 'Cook next? choices', esc(String(d.wishlist || '').split(',').filter((x) => x.trim()).length + ' dishes to vote for'), `
@@ -3240,7 +3243,7 @@
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
       templates: Object.fromEntries([['invoice', d.tplInvoice], ['confirm', d.tplConfirm], ['ready', d.tplReady], ['posted', d.tplPosted], ['thanks', d.tplThanks]].map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v)),
       postage: { enabled: !!d.postOn, sizes: { normal: Math.max(0, +d.postNormal || 0), medium: Math.max(0, +d.postMedium || 0), large: Math.max(0, +d.postLarge || 0) }, note: String(d.postNote || '').trim() },
-      payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim() },
+      payment: { accountName: d.payName.trim(), sortCode: d.paySort.trim(), accountNumber: d.payAcc.trim(), link: /^https:\/\//.test(d.payLink.trim()) ? d.payLink.trim() : '', linkLabel: d.payLinkLabel.trim(), note: d.payNote.trim(), showRef: !!d.payRef },
       menu: d.menu.filter((m) => m.name.trim()).map((m) => ({ id: m.id || slug(m.name) + '-' + Math.random().toString(36).slice(2, 5), name: m.name.trim(), desc: (m.desc || '').trim(), price: +m.price || 0, unit: (m.unit || '').trim(), category: (m.category || '').trim() || 'Menu', available: !!m.available, freeze: m.freeze !== false, ...(m.freeze !== false && hasFrozenPrice(m) ? { frozenPrice: Math.round(+m.frozenPrice * 100) / 100 } : {}), prep: String(m.prep || '').trim().slice(0, 40) || 'Fresh', note: String(m.note || '').trim().slice(0, 140), ...(m.photo ? { photo: m.photo } : {}) })),
     };
   }

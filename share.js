@@ -132,7 +132,7 @@
     y += 70;
     ctx.save(); ctx.translate(L + 110, y + 10); ctx.rotate(-0.06); ctx.strokeStyle = d.paid ? '#2f8a57' : k.C.sambal; ctx.lineWidth = 6; k.rr(ctx, -100, -42, 200, 70, 14); ctx.stroke();
     k.text(ctx, d.paid ? 'PAID' : 'UNPAID', 0, 8, { size: 40, font: k.DISPLAY, color: d.paid ? '#2f8a57' : k.C.sambal, align: 'center' }); ctx.restore();
-    if (d.pay) k.wrap(ctx, d.pay, R - L - 280, 26, k.BODY, 800).slice(0, 4).forEach((ln, i) => k.text(ctx, ln, L + 260, y - 6 + i * 36, { size: 26, weight: 800 }));
+    if (d.pay) (Array.isArray(d.pay) ? d.pay : k.wrap(ctx, d.pay, R - L - 280, 26, k.BODY, 800)).slice(0, 4).forEach((ln, i) => k.text(ctx, ln, L + 260, y - 6 + i * 36, { size: 26, weight: 800, maxW: R - L - 280 }));
     k.text(ctx, 'Terima kasih! Follow @StirringUp_Joy so you don’t miss the next batch.', W / 2, h - 96, { size: 24, weight: 800, color: k.C.soft, align: 'center', maxW: R - L });
   }
   async function card(kind, data, assets) {
