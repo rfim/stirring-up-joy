@@ -2,7 +2,7 @@ window.__seed={"payment":{"accountName":"Stirring Up Joy","sortCode":"04-00-04",
   "batchId": "b-2026-11-a",
   "title": "Street food, sambal & martabak manis",
   "open": true,
-  "closesAt": "2026-11-03T20:00:00.000Z",
+  "closesAt": "2099-11-03T20:00:00.000Z",
   "whatsapp": "",
   "pickups": [
     {

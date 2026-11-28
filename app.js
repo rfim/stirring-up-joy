@@ -453,7 +453,11 @@
   // ---------- derived data ----------
   const cfg = () => S.config || {};
   const menu = () => (cfg().menu || []);
-  const deal = () => ({ minItems: 0, off: 0 });   // no deals for customers; the kitchen discounts an order in Chef mode (Edit order)
+  const deal = () => ({ minItems: 0, off: 0 });   // no deal promotions for customers; the kitchen discounts an order in Chef mode (Edit order)
+  // The batch deal the kitchen sets in Menu & batch (e.g. £1 off every 3 portions). price_order charges it; here it only
+  // keeps the totals the same as the database's. Customers see it as a line in their total, never as a promotion.
+  const batchDeal = () => { const d = cfg().deal || {}, m = Math.floor(+d.minItems || 0), off = Math.round((+d.off || 0) * 100) / 100; return m >= 2 && off > 0 ? { minItems: m, off } : { minItems: 0, off: 0 }; };
+  const batchDealLabel = () => { const d = batchDeal(); return d.off ? `Batch deal (${money(d.off)} off every ${d.minItems})` : 'Batch deal'; };
   // Items still to add for the next deal.off (the deal repeats: £1 off every 3, £2 off every 6...).
   const dealLeft = (qty) => { const m = +deal().minItems || 0; return m ? m - (qty % m) : 0; };
   const dealText = () => { const d = deal(); return +d.off && +d.minItems ? `${money(d.off)} off every ${+d.minItems} items` : ''; };
@@ -512,7 +516,7 @@
   function totals(lines) {
     const qty = lines.reduce((a, l) => a + l.qty, 0);
     const subtotal = lines.reduce((a, l) => a + l.qty * l.price, 0);
-    const d = deal();
+    const d = batchDeal();
     const discount = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), subtotal) : 0;
     // Postage: the price of the box they picked (the database charges the same); 'let us choose' adds it later.
     const post = shipping() === 'post' && qty && boxSize() !== 'tbc' ? Math.max(0, +postage().sizes[boxSize()] || 0) : 0;
@@ -952,7 +956,7 @@
     const p = cfg().payment || {};
     return [`INVOICE ${o.code} · Stirring Up Joy`, `Date: ${fmtDate(o.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`, `Bill to: ${o.name || ''}`, '',
       ...(o.lines || []).map((l) => `${l.qty} x ${l.name}  ${money(l.qty * l.price)}`),
-      ...(o.discount ? [`Pre-order deal  -${money(o.discount)}`] : []), ...(o.fulfilment === 'post' ? [`Postage  ${o.postFee ? money(o.postFee) : 'free'}`] : []), ...(o.adjust ? [`${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')}  ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}`] : []), `TOTAL  ${money(o.total)}`, '',
+      ...(o.discount ? [`Batch deal  -${money(o.discount)}`] : []), ...(o.fulfilment === 'post' ? [`Postage  ${o.postFee ? money(o.postFee) : 'free'}`] : []), ...(o.adjust ? [`${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')}  ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}`] : []), `TOTAL  ${money(o.total)}`, '',
       o.paidAt ? `PAID ${money(o.paidAmount ?? o.total)} by ${PAY_METHODS[o.paidMethod] || 'payment'} on ${fmtDate(o.paidAt, { day: 'numeric', month: 'short' })}` : ['confirmed', 'ready', 'collected'].includes(o.status) ? 'PAID' : p.accountNumber ? `Please pay to ${p.accountName || ''} · ${p.sortCode || ''} · ${p.accountNumber} · reference ${o.code}` : 'Payment details on WhatsApp',
       o.fulfilment === 'post' ? `Post to: ${addrText(o.address)}` : `Pick-up: ${o.pickup}`].join('\n');
   }
@@ -979,7 +983,7 @@
         </div>
         <table class="inv-t"><thead><tr><th>Dish</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
           <tbody>${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.frozen ? ' (Frozen)' : ''}</td><td class="num">${l.qty}</td><td class="num">${money(l.price)}</td><td class="num">${money(l.qty * l.price)}</td></tr>`).join('')}</tbody>
-          <tfoot>${o.discount || o.adjust || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Pre-order deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize} box)` : ''}</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}${o.adjust ? `<tr><td colspan="3">${esc(o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'))}</td><td class="num">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
+          <tfoot>${o.discount || o.adjust || o.fulfilment === 'post' ? `<tr><td colspan="3">Subtotal</td><td class="num">${money(o.subtotal)}</td></tr>` : ''}${o.discount ? `<tr><td colspan="3">Batch deal</td><td class="num">−${money(o.discount)}</td></tr>` : ''}${o.fulfilment === 'post' ? `<tr><td colspan="3">Postage${o.postSize && o.postSize !== 'custom' ? ` (${o.postSize} box)` : ''}</td><td class="num">${o.postFee ? money(o.postFee) : 'Free'}</td></tr>` : ''}${o.adjust ? `<tr><td colspan="3">${esc(o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'))}</td><td class="num">${o.adjust < 0 ? '−' : '+'}${money(Math.abs(o.adjust))}</td></tr>` : ''}<tr class="inv-total"><td colspan="3">Total</td><td class="num">${money(o.total)}</td></tr></tfoot>
         </table>
         <div class="inv-pay">
           <span class="inv-stamp ${paid ? 'paid' : ''}">${paid ? 'PAID' : 'UNPAID'}</span>
@@ -1514,7 +1518,7 @@
           ${lines.map((l) => `<div class="sum-line"><span>${l.qty}× ${esc(l.name)}${l.canFreeze ? ` <button type="button" class="frz-t" data-act="frz" data-id="${esc(l.id)}" data-f="${l.frozen ? 1 : 0}" data-q="${l.qty}" aria-pressed="${l.frozen}" title="Frozen or ${esc(menu().find((m) => m.id === l.id)?.prep || 'Fresh')}">${l.frozen ? '❄ Frozen' : esc(l.prep)}</button>` : l.prep !== 'Fresh' ? ` <span class="frz">${esc(l.prep)}</span>` : ''}${l.off ? ` <span class="so-tag">Sold out</span> <button type="button" class="linkish" data-act="cart-drop" data-id="${esc(l.id)}">Remove</button>` : ''}</span><span>${money(l.qty * l.price)}</span></div>`).join('')}
           ${ferr('soldout', probs)}
           ${lines.some((l) => l.canFreeze) ? '<div class="hint"><span>Want some fresh and some frozen? Use the Fresh and ❄ Frozen counts on the dish.</span></div>' : ''}
-          ${t.discount ? `<div class="deal"><span>Pre-order deal (${dealText()})</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
+          ${t.discount ? `<div class="deal"><span>${esc(batchDealLabel())}</span><span>−${money(t.discount)}</span></div>` : ''}${+d.off && +d.minItems ? `<div class="hint"><span>Add ${dealLeft(t.qty)} more item${dealLeft(t.qty) > 1 ? 's' : ''} to get ${t.discount ? 'another ' : ''}${money(d.off)} off</span></div>` : ''}
           ${shipping() === 'post' ? (boxSize() === 'tbc' ? `<div class="post-tbc-line"><span>Postage</span><span>we’ll confirm</span></div>` : `<div><span>Postage (${boxSize()} box)</span><span>${money(t.post)}</span></div>`) : ''}
           <div class="sum-where"><span id="sum-where">${esc(whereText())}</span></div>
           <div class="tot"><span>${postTbcNow() ? 'Total before postage' : 'Total'}</span><span id="sum-tot">${money(t.total)}</span></div>
@@ -1583,9 +1587,9 @@
     const first = String(o?.name || c?.name || '').trim();
     const items = (o?.lines || []).map((l) => `${l.qty}x ${l.name}${l.frozen ? ' (Frozen)' : ''}`).join('\n');
     const p = cfg().payment || {};
-    const pay = p.accountNumber ? `Please pay to ${p.accountName || ''} · sort code ${p.sortCode || ''} · account ${p.accountNumber} · reference ${o?.code || ''}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
+    const pay = p.accountNumber ? `Name: ${p.accountName || ''}\nSort code: ${p.sortCode || ''}\nAccount: ${p.accountNumber}` : /^https:\/\//.test(p.link || '') ? `Pay here: ${p.link}` : '';
     const post = o?.fulfilment === 'post';
-    const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Pre-order deal -${money(o.discount)}\n` : '',
+    const v = { name: first, code: o?.code || '', items, order_items: items, total: o ? money(o.total) : '', discount: o?.discount ? `Batch deal -${money(o.discount)}\n` : '',
       postage: post ? `Postage ${o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'free'}\n` : '', adjust: o?.adjust ? `${o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment')} ${o.adjust < 0 ? '-' : '+'}${money(Math.abs(o.adjust))}\n` : '', pickup: post ? 'by post' : o?.pickup || '', pickup_location: o?.pickup || '',
       address: addrText(o?.address) || addrText(c?.address), where: post ? `Posting to ${addrText(o.address)}` : o ? `Pick-up: ${o.pickup}` : '',
       pay, date: o?.createdAt ? fmtDate(o.createdAt, { day: 'numeric', month: 'short' }) : '', special_request: orderNotes(o || {}).req };
@@ -1596,7 +1600,7 @@
   function invoiceData(o) {
     const p = cfg().payment || {}, paid = !!o.paidAt || ['confirmed', 'ready', 'collected'].includes(o.status), post = o.fulfilment === 'post';
     const totals = [['Subtotal', money(o.subtotal)]];
-    if (o.discount) totals.push(['Pre-order deal', '−' + money(o.discount)]);
+    if (o.discount) totals.push(['Batch deal', '−' + money(o.discount)]);
     if (post) totals.push([`Postage${o.postSize && !['custom', 'tbc'].includes(o.postSize) ? ` (${o.postSize})` : ''}`, o.postSize === 'tbc' ? 'to confirm' : o.postFee ? money(o.postFee) : 'Free']);
     if (o.adjust) totals.push([o.adjustReason || (o.adjust < 0 ? 'Discount' : 'Adjustment'), (o.adjust < 0 ? '−' : '+') + money(Math.abs(o.adjust))]);
     totals.push(['Total', money(o.total), true]);
@@ -2234,7 +2238,6 @@
         <b class="ci-t" data-count="${r.total}">${r.total}</b>
         <div class="ci-prep">${[...r.preps].sort((a, b) => (a[0].startsWith('❄') ? 1 : 0) - (b[0].startsWith('❄') ? 1 : 0)).map(([k, v]) => `<span class="${k.startsWith('❄') ? 'p-frz' : 'p-fresh'}">${esc(k)} <b>${v}</b></span>`).join('')}</div>
         ${places.length > 1 ? `<div class="ci-by">${places.filter((p) => r.by[p.id]).map((p) => `<span class="${p.id === 'post' ? 'w-post' : 'w-pick'}">${p.id === 'post' ? '📦 Post' : '📍 ' + esc(p.label)} <b>${r.by[p.id]}</b></span>`).join('')}</div>` : ''}
-        ${r.req.length && !open ? `<div class="ci-req"><b>⚑ ${r.req.reduce((a, x) => a + x.qty, 0)} in orders with a special request</b>${r.req.map((x) => `<span><span class="code">${esc(x.code)}</span> ${esc(firstName(x.name))} · ${x.qty}${x.frozen ? ' ❄' : ''}: “${esc(x.text)}”</span>`).join('')}</div>` : ''}
         ${open ? `<ul class="ci-orders">${r.orders.map(({ o, l, n }) => `<li class="${isPost(o) ? 'w-post' : 'w-pick'}"><div class="cio-h"><span><span class="code">${esc(o.code)}</span> <b>${esc(o.name)}</b></span><b>${l.qty}×${l.frozen ? ' ❄' : ''}</b></div>
           <div class="cio-m">${isPost(o) ? '📦 Post' : '📍 ' + esc(placeName(o.pickupId))} · ${esc(l.frozen ? 'Frozen' : l.prep || 'Fresh')} · ${STATUS[o.status] || esc(o.status)}</div>${notesBlock(o)}</li>`).join('')}</ul>` : ''}
       </div>`; }).join('')}</div>
@@ -2964,6 +2967,12 @@
       <div class="pk-rows">${picks.map((r, i) => `<div class="pk-row"><label class="f">Place<input type="text" data-pk="${i}" data-pf="label" value="${esc(r.label)}" placeholder="e.g. UCL"></label><label class="f">Day and time<input type="text" data-pk="${i}" data-pf="when" value="${esc(r.when)}" placeholder="e.g. Thu 5 Nov, 3–4 pm"></label><button type="button" class="pk-x" data-act="pk-del" data-i="${i}" aria-label="Remove ${esc(r.label || 'this pick-up point')}">✕</button></div>`).join('')}</div>
       <button type="button" class="btn small ghost" data-act="pk-add">+ Add pick-up point</button>
       <p class="hint" style="margin:0">Customers pick one at checkout. Renaming a place doesn’t change orders already placed.</p>`)}
+    ${meSec('batchdeal', '🏷', 'Batch deal', +d.minItems >= 2 && +d.off > 0 ? esc(`${money(d.off)} off every ${d.minItems} portions`) : 'Off', `
+      <div class="grid2">
+        <label class="f">For every <span class="h">Portions in one order, e.g. 3</span><input type="number" min="0" max="50" step="1" inputmode="numeric" id="d-min" data-d="minItems" value="${esc(d.minItems || '')}" placeholder="3"></label>
+        <label class="f">Take off (£) <span class="h">e.g. 1</span><input type="number" min="0" max="50" step="0.5" inputmode="decimal" id="d-off" data-d="off" value="${esc(d.off || '')}" placeholder="1"></label>
+      </div>
+      <p class="hint" style="margin:0">Applies to orders placed or edited from now on, and repeats: £1 off every 3 means £2 off for 6. It shows on the invoice and the payment message as “Batch deal”. Leave empty for no deal.</p>`)}
     ${meSec('deal', '🎁', 'Joy Card', esc(`${d.stamps} stamps = ${d.rewardLabel || 'a reward'}`), `
       <div class="grid2">
         <label class="f">Stamps for a reward <span class="h">One stamp per collected order</span><input type="number" min="2" max="12" id="d-stamps" data-d="stamps" value="${esc(d.stamps)}"></label>
@@ -3143,18 +3152,18 @@
     const start = JSON.stringify(st);
     const el = document.createElement('div'); el.id = 'editdlg'; el.className = 'just-open';
     const priceOf = (l) => { const m = menu().find((x) => x.id === l.id); return m ? (l.frozen && m.freeze !== false ? frozenPrice(m) : +m.price) : l.price; };
-    const est = () => { const qty = st.lines.reduce((s2, l) => s2 + (+l.qty || 0), 0), sub = st.lines.reduce((s2, l) => s2 + (+l.qty || 0) * priceOf(l), 0), d = deal(), disc = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), sub) : 0;
+    const est = () => { const qty = st.lines.reduce((s2, l) => s2 + (+l.qty || 0), 0), sub = st.lines.reduce((s2, l) => s2 + (+l.qty || 0) * priceOf(l), 0), d = batchDeal(), disc = +d.minItems > 0 ? Math.min(Math.floor(qty / +d.minItems) * (+d.off || 0), sub) : 0;
       // Like admin_edit_order: an order switched to Post, or still 'tbc', has postage to confirm (£0) until the kitchen picks a box.
       const tbc = st.way === 'post' && !(o.fulfilment === 'post' && o.postSize !== 'tbc');
       const fee = st.way === 'post' && !tbc ? o.postFee : 0; return { sub, disc, fee, tbc, adj: +st.adj || 0, total: Math.max(0, sub - disc + fee + (+st.adj || 0)) }; };
     const pickups = [...(cfg().pickups || []), ...(o.fulfilment === 'pickup' && !(cfg().pickups || []).some((p) => p.id === o.pickupId) ? [{ id: o.pickupId, label: String(o.pickup).split(' · ')[0], when: 'older batch' }] : [])];
     const inp = (k, label, extra = '') => `<label class="f">${label}<input type="text" data-ed="${k}" value="${esc(st[k])}" ${extra}></label>`;
-    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>Pre-order deal</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div class="ed-post${t.tbc ? ' tbc' : ''}"><span>Postage</span><span>${t.tbc ? 'to confirm' : money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>${t.tbc ? 'New total, before postage' : 'New total'}</span><span>${money(t.total)}</span></div></div>`; };
+    const sumHtml = () => { const t = est(); return `<div class="sum ed-sum"><div><span>Dishes</span><span>${money(t.sub)}</span></div>${t.disc ? `<div class="deal"><span>${esc(batchDealLabel())}</span><span>−${money(t.disc)}</span></div>` : ''}${st.way === 'post' ? `<div class="ed-post${t.tbc ? ' tbc' : ''}"><span>Postage</span><span>${t.tbc ? 'to confirm' : money(t.fee)}</span></div>` : ''}${t.adj ? `<div><span>${esc(st.why || (t.adj < 0 ? 'Discount' : 'Adjustment'))}</span><span>${t.adj < 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></div>` : ''}<div class="tot"><span>${t.tbc ? 'New total, before postage' : 'New total'}</span><span>${money(t.total)}</span></div></div>`; };
     const paint = () => {
       el.innerHTML = `<div class="pin-card msg-card edit-card" role="dialog" aria-modal="true" aria-labelledby="ed-t">
         <h2 id="ed-t">Edit ${esc(o.code)}</h2><p class="hint" style="margin:0">${esc(o.name)} · prices come from the current menu</p>
-        <div class="ed-lines">${st.lines.map((l, i) => { const m = menu().find((x) => x.id === l.id); return `<div class="ed-line"><span class="ed-n"><b>${esc(l.name)}</b>${m && m.freeze !== false ? `<button type="button" class="frz-t" data-ed-act="frz" data-i="${i}" aria-pressed="${l.frozen}">${l.frozen ? '❄ Frozen' : esc(m.prep || 'Fresh')}</button>` : l.frozen ? ' <span class="frz">❄ Frozen</span>' : ''}<small>${money(priceOf(l))} each</small></span>
-          <div class="step"><button type="button" data-ed-act="dec" data-i="${i}" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-ed-act="inc" data-i="${i}" aria-label="One more">+</button></div></div>`; }).join('')}</div>
+        <div class="ed-lines">${st.lines.map((l, i) => { const m = menu().find((x) => x.id === l.id); return `<div class="ed-line${l.qty ? '' : ' ed-gone'}"><span class="ed-n"><b>${esc(l.name)}</b>${m && m.freeze !== false ? `<button type="button" class="frz-t" data-ed-act="frz" data-i="${i}" aria-pressed="${l.frozen}">${l.frozen ? '❄ Frozen' : esc(m.prep || 'Fresh')}</button>` : l.frozen ? ' <span class="frz">❄ Frozen</span>' : ''}<small>${l.qty ? `${money(priceOf(l))} each` : 'Removed · tap + to undo'}</small></span>
+          <div class="step"><button type="button" data-ed-act="dec" data-i="${i}" aria-label="One less" ${l.qty ? '' : 'disabled'}>−</button><output>${l.qty}</output><button type="button" data-ed-act="inc" data-i="${i}" aria-label="One more">+</button></div></div>`; }).join('')}</div>
         <label class="f">Add a dish<select data-ed-act="add"><option value="">Choose…</option>${menu().map((m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${money(m.price)}${m.available ? '' : ' (sold out)'}</option>`).join('')}</select></label>
         <div class="seg mini" role="group" aria-label="Pick up or post"><button type="button" data-ed-act="way" data-v="pickup" aria-pressed="${st.way === 'pickup'}">Pick up</button><button type="button" data-ed-act="way" data-v="post" aria-pressed="${st.way === 'post'}">Post</button></div>
         ${st.way === 'post' ? `<div class="grid2">${inp('a1', 'Address', 'maxlength="120"')}${inp('a2', 'Flat or building', 'maxlength="120"')}${inp('aCity', 'Town or city', 'maxlength="60"')}${inp('aPc', 'Postcode', 'maxlength="12"')}${inp('aPhone', 'Phone for the courier', 'maxlength="30"')}${inp('aSafe', 'Safe place', 'maxlength="120"')}${inp('aNote', 'Postage note', 'maxlength="200"')}</div>`
@@ -3176,7 +3185,7 @@
       const i = +b.dataset.i, act = b.dataset.edAct;
       if (act === 'close') return close();
       if (act === 'inc') { st.lines[i].qty++; paint(); }
-      else if (act === 'dec') { if (st.lines[i].qty > 1) st.lines[i].qty--; else if (st.lines.length > 1) st.lines.splice(i, 1); else return toast('An order needs at least one dish. Cancel the order instead.'); paint(); }
+      else if (act === 'dec') { if (st.lines[i].qty > 0) st.lines[i].qty--; paint(); }
       else if (act === 'frz') { st.lines[i].frozen = !st.lines[i].frozen; paint(); }
       else if (act === 'way') { st.way = b.dataset.v; if (st.way === 'post' && !st.a1) { const ad = (o.customer || {}).address || {}; Object.assign(st, { a1: ad.line1 || '', a2: ad.line2 || '', aCity: ad.city || '', aPc: ad.postcode || '' }); } paint(); }
       else if (act === 'save') {
@@ -3186,13 +3195,15 @@
         if (Number.isNaN(adj)) return bad('adj', 'The adjustment should be an amount in pounds.');
         if (Math.abs(adj) > 1000) return bad('adj', 'Adjustments stop at £1,000 either way.');
         if (adj && !String(st.why || '').trim()) return bad('why', 'Add a reason for the adjustment. It shows on the invoice.');
-        if (!st.lines.length) return toast('An order needs at least one dish. Cancel the order instead.');
-        const changed = editChanges(o, st, adj);
+        // Lines brought down to 0 are dropped when saving.
+        const keep = st.lines.filter((l) => +l.qty > 0);
+        if (!keep.length) return toast('An order needs at least one dish. Cancel the order instead.');
+        const changed = editChanges(o, { ...st, lines: keep }, adj);
         if (!changed.length) { el.remove(); toast('Nothing changed.'); return; }
         const before = o.total;
         st.busy = true; paint();
         try {
-          must(await S.sb.rpc('admin_edit_order', { target: o.id, lines: st.lines.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })),
+          must(await S.sb.rpc('admin_edit_order', { target: o.id, lines: keep.map((l) => ({ id: l.id, qty: l.qty, frozen: l.frozen })),
             note: [st.alg.trim() ? 'ALLERGIES: ' + st.alg.trim() : '', st.req.trim()].filter(Boolean).join('\n'), kitchen_note: st.kn.trim(),
             fulfilment: st.way, pickup_id: st.way === 'post' ? null : st.pickup, address: st.way === 'post' ? { line1: st.a1, line2: st.a2, city: st.aCity, postcode: st.aPc, phone: st.aPhone, safe: st.aSafe, note: st.aNote } : null,
             adjust: adj, adjust_reason: st.why.trim() }));
@@ -3224,7 +3235,7 @@
     return {
       title: d.title.trim(), batchId: newBatch || !d.batchId ? 'b' + Date.now().toString(36) : d.batchId,
       open: newBatch ? true : !!d.open, closesAt: d.closesAt ? new Date(d.closesAt).toISOString() : null, whatsapp: d.whatsapp.trim(),
-      pickups, deal: { minItems: 0, off: 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
+      pickups, deal: +d.minItems >= 2 && +d.off > 0 ? { minItems: Math.floor(+d.minItems), off: Math.round(+d.off * 100) / 100 } : { minItems: 0, off: 0 }, reward: { stamps: Math.max(2, +d.stamps || 6), label: d.rewardLabel.trim() },
       wishlist: d.wishlist.split(',').map((s) => s.trim()).filter(Boolean),
       allergens: String(d.allergens || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ALLERGENS.find((a) => a.toLowerCase() === s.toLowerCase()) || s),
       templates: Object.fromEntries([['invoice', d.tplInvoice], ['confirm', d.tplConfirm], ['ready', d.tplReady], ['posted', d.tplPosted], ['thanks', d.tplThanks]].map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v)),

@@ -1631,6 +1631,10 @@ label.f.bad input, label.f.bad textarea { border-color: var(--sambal); box-shado
 .who-picked { background: var(--mint); border-color: transparent; }
 .who-card { cursor: default; border-color: transparent; }
 .who-picked .check { margin: 0; }
+/* Edit order: a dish brought down to 0 stays visible as Removed until saved, so + undoes it */
+.ed-line.ed-gone { opacity: .55; }
+.ed-line.ed-gone .ed-n b { text-decoration: line-through; }
+.ed-line.ed-gone .frz-t { pointer-events: none; }
 </style>
 </head>
 <body>
