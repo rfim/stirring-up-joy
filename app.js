@@ -40,7 +40,7 @@
   const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
   const KITCHEN_EMAIL = 'kitchen@stirringupjoy.app';
   // Served from the website (built by pages.yml), so it works even if the GitHub repo is private.
-  const APK_URL = 'https://rfim.github.io/stirring-up-joy/app/stirring-up-joy.apk';
+  const APK_URL = 'https://joy.ibuk.org.uk/app/stirring-up-joy.apk';
   const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const REDIRECT = NATIVE ? 'com.stirringupjoy.app://login' : location.origin + location.pathname;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,7 +257,7 @@
   }
 
   // ---------- sharing: a picture card + a message + a link that opens on the right page ----------
-  const PUBLIC_URL = 'https://rfim.github.io/stirring-up-joy/';
+  const PUBLIC_URL = 'https://joy.ibuk.org.uk/';
   const shareLink = (go, via) => `${NATIVE ? PUBLIC_URL : location.origin + location.pathname}?go=${go}&via=${via}`;
   const firstName = (n) => String(n || '').trim().split(/\s+/)[0];
   const placeList = () => { const p = (cfg().pickups || []).map((x) => String(x.label || '').replace(/\s*\(.*\)/, '')).filter(Boolean); return p.length > 1 ? p.slice(0, -1).join(', ') + ' or ' + p.at(-1) : p[0] || ''; };

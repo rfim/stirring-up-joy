@@ -107,7 +107,7 @@
       pickups: (cfg.pickups || []).slice(0, 3),
       stamps: Math.max(2, Math.min(8, +(cfg.reward && cfg.reward.stamps) || 6)),
       reward: (cfg.reward && cfg.reward.label) || 'a free portion',
-      url: opts.url || 'rfim.github.io/stirring-up-joy',
+      url: opts.url || 'joy.ibuk.org.uk',
       ig: '@StirringUp_Joy',
     };
   }

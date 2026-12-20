@@ -11,7 +11,7 @@ The cheapest marketing a home kitchen has is customers telling friends. Sharing 
 
 - **The picture is the preview.** The site is static and draws itself with JavaScript, and WhatsApp's link preview doesn't run scripts, so a page can't have its own preview. Each share sends a 1080×1350 card (4:5, good in WhatsApp, Instagram feed and stories) made on the device by `share.js`, plus a message and a link.
 - **Share sheet** (`openShare(kind, id)` in `app.js`): preview of the card, **Share…** (phones: the system sheet sends picture and message together), **WhatsApp** (`wa.me/?text=`, message and link), **Save picture**, **Copy message**. On computers there's no file sharing, so WhatsApp is the main button.
-- **Deep links**: every shared link is `https://rfim.github.io/stirring-up-joy/?go=order&via=<card>`. `?go=` opens that tab (order, card, vote, home) and skips the welcome; `&via=` names the card that brought them (ready for counting referrals later).
+- **Deep links**: every shared link is `https://joy.ibuk.org.uk/?go=order&via=<card>`. `?go=` opens that tab (order, card, vote, home) and skips the welcome; `&via=` names the card that brought them (ready for counting referrals later).
 - **The site's own preview**: `og.jpg` (1200×630, under 300 KB or WhatsApp skips it) with `og:` and `twitter:` tags in `index.html`. Regenerate with `node scripts/render-share.mjs --og` after changing the look; it also renders every card to `share-out/` for review.
 
 ## The cards

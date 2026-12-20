@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 
 # Builds the website and the Android app together and publishes both on GitHub Pages, so the APK
-# download (https://rfim.github.io/stirring-up-joy/app/stirring-up-joy.apk) keeps working even if
+# download (https://joy.ibuk.org.uk/app/stirring-up-joy.apk) keeps working even if
 # the repository is private: release assets of a private repo are not downloadable by the public.
 
 on:

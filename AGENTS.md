@@ -2,7 +2,7 @@
 
 Pre-order site, Joy Card (stamp card) and kitchen admin for **Stirring Up Joy**, home-cooked Indonesian food in London. Customers are the Indonesian diaspora and Londoners who like the food.
 
-- Live: https://rfim.github.io/stirring-up-joy/ (GitHub Pages; every push to `main` deploys).
+- Live: https://joy.ibuk.org.uk/ (GitHub Pages; every push to `main` deploys).
 - Android test APK: rebuilt on every push; the link is in the README.
 - Data, sign-in and photos: Supabase project **stir_joy** (`mjxdymgsxeyrmgmkcwiu`).
 

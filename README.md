@@ -23,8 +23,8 @@ Customers sign in with a one-time email link, with no password.
 
 ### 2. Allow sign-in links back to the site
 **Authentication → URL Configuration**:
-- Site URL: `https://rfim.github.io/stirring-up-joy/`
-- Redirect URLs: add `https://rfim.github.io/stirring-up-joy/**`
+- Site URL: `https://joy.ibuk.org.uk/`
+- Redirect URLs: add `https://joy.ibuk.org.uk/**`
 
 The free Supabase email sender is limited to a few emails per hour. Before launch, add your own SMTP under **Authentication → Emails → SMTP Settings**. Resend, Brevo and Postmark all have free tiers.
 
@@ -34,7 +34,8 @@ Both values are safe to publish: the database's row level security decides what 
 
 ### 4. GitHub Pages
 Pages publishes from GitHub Actions (**Settings → Pages → Source: GitHub Actions**).
-`.github/workflows/pages.yml` deploys every push to `main` to `https://rfim.github.io/stirring-up-joy/`.
+`.github/workflows/pages.yml` deploys every push to `main` to `https://joy.ibuk.org.uk/`.
+The custom domain is set under **Settings → Pages → Custom domain** (with Enforce HTTPS); its DNS lives at GoDaddy with the rest of `ibuk.org.uk`, as a CNAME record `joy` → `rfim.github.io`. The old `rfim.github.io/stirring-up-joy/` links redirect to it.
 You can also run it by hand from the **Actions** tab.
 
 ### 5. Open the kitchen (admin)
@@ -168,7 +169,7 @@ The same site runs inside native apps built with [Capacitor](https://capacitorjs
 
 - `npm run build` copies the site into `www/` (GitHub Pages also deploys `www/`).
 - `npm run android` / `npm run ios` builds, syncs and opens the project in Android Studio / Xcode.
-- Every push to `main` builds the Android app together with the website and publishes it on the site itself: https://rfim.github.io/stirring-up-joy/app/stirring-up-joy.apk. Because it is served by GitHub Pages rather than a GitHub Release, the link keeps working even if the repository is made private (Pages on a private repo needs a paid GitHub plan, which this account has). `android.yml` now only runs by hand. It is a test build signed with a fixed test key kept in the repository secret `ANDROID_DEBUG_KEYSTORE` (base64 of a debug keystore), and its version number is the commit time, so each new APK installs over the last one. Without that secret every build gets a new key and Android says "App not installed" until the old app is removed; for the Play Store, build a signed release in Android Studio.
+- Every push to `main` builds the Android app together with the website and publishes it on the site itself: https://joy.ibuk.org.uk/app/stirring-up-joy.apk. Because it is served by GitHub Pages rather than a GitHub Release, the link keeps working even if the repository is made private (Pages on a private repo needs a paid GitHub plan, which this account has). `android.yml` now only runs by hand. It is a test build signed with a fixed test key kept in the repository secret `ANDROID_DEBUG_KEYSTORE` (base64 of a debug keystore), and its version number is the commit time, so each new APK installs over the last one. Without that secret every build gets a new key and Android says "App not installed" until the old app is removed; for the Play Store, build a signed release in Android Studio.
 - iOS uses Swift Package Manager (no CocoaPods). Open `ios/App/App.xcodeproj` in Xcode, pick your team under Signing, and run.
 
 **Google sign-in:** turn on Google in the stir_joy Supabase project (Authentication → Sign In / Providers → Google) with a Google OAuth client, then set `googleSignIn: true` in `config.js`.

@@ -26,7 +26,7 @@ p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`http://localhost:${PORT}/__share.html`);
 const images = await p.evaluate(async () => {
   await document.fonts.load('80px "Lilita One"'); await document.fonts.load('900 40px Nunito');
-  const seed = window.__seed, a = await SUJReel.prepare(seed), k = SUJReel.kit, link = 'rfim.github.io/stirring-up-joy';
+  const seed = window.__seed, a = await SUJReel.prepare(seed), k = SUJReel.kit, link = 'joy.ibuk.org.uk';
   const img = (id) => k.loadImage(seed.menu.find((m) => m.id === id).photo);
   const data = {
     menu: { link, open: true, title: seed.title, closes: 'Tue 3 Nov', deal: '£1 off 3+ dishes', places: 'Imperial College, UCL or N12' },
